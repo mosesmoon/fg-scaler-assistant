@@ -11,6 +11,17 @@
 //! steps already done are undone in reverse order, so the game folder is as it was before.
 //! The record is written last. Install followed by remove leaves the game tree byte-identical.
 //!
+//! Besides the six choices Scaler Assistant has, three are this tool's own: Valve's FSR 4.1.1
+//! Steam Deck build, AMD's FSR 4.1.2 Lite and OptiScaler + HelixSR (see [`crate::variants`] for
+//! what each places and sets). They place more files next to the `.exe` (`amdxcffx64.dll`,
+//! `amdxc64.dll`, `plugins/OptiPatcher.asi`) or inside `ScalerAssistant` (HelixSR's copies),
+//! use another OptiScaler DLL as the proxy and set more `OptiScaler.ini` keys. A game's own
+//! file of the same name goes into `backup/` like OptiScaler's; the folders created for them
+//! are listed in the record (`created_dirs`). The record keeps Scaler Assistant's schema, but
+//! the new `variant` / `upscaler` values (`valve_deck`, `amd_lite`, `opti_helix`) are unknown to
+//! the Python tool, which reads such a record as an outdated or FSR 3 install and does not
+//! remove their extra files.
+//!
 //! The caller guarantees the game is not running and applies the launch-option changes
 //! ([`InstallOutcome::override_add`] / `override_remove`) itself.
 
@@ -28,14 +39,17 @@ use serde_json::Value;
 use thiserror::Error;
 
 use crate::dlloverride::needs_override;
+use crate::helixsr::HelixSrFolder;
 use crate::ini::{self, FfxPaths, IniError};
 use crate::issues::{self, HelixSrKind, is_dropin, is_optiscaler, original, present};
-use crate::layout::{Api, GameLayout, OPTI_INI, Platform};
+use crate::layout::{Api, GameLayout, OPTI_INI, Platform, SCALER_FOLDER};
 use crate::naming::{self, NameInputs, NameReason};
+use crate::opti_helix;
 use crate::records::{
     self, BACKUP, FfxRole, Fsr4Variant, INSTALLED_BY, IniOrigin, OPTI_DLL, OPTI_EXTRA, OPTI_LOG,
     SCALER_NOTE, ScalerChoice, ScalerRecord, ScalerUpscaler, TOOL,
 };
+use crate::variants::{self, ComponentRole};
 
 /// The README written into the game's `ScalerAssistant` folder.
 pub const SCALER_NOTE_TEXT: &str = "FG-Scaler Assistant (or Scaler Assistant) made this folder: \
@@ -82,6 +96,18 @@ pub enum InstallError {
     /// A file the install copies is missing from its component folder.
     #[error("component file missing: {0}")]
     MissingComponentFile(PathBuf),
+    /// The choice needs a component of this role and [`PlanInputs`] has none.
+    #[error("no {0:?} component given")]
+    ComponentMissing(ComponentRole),
+    /// The choice (Valve Deck, AMD Lite) needs a DirectX 12 game.
+    #[error("the choice needs a DirectX 12 game, this one uses {0:?}")]
+    NotDx12(Api),
+    /// OptiScaler + HelixSR was chosen but no HelixSR folder was given.
+    #[error("no HelixSR folder given")]
+    NoHelixSr,
+    /// The HelixSR folder (or the game) cannot be used for OptiScaler + HelixSR.
+    #[error("OptiScaler + HelixSR: {0}")]
+    OptiHelix(#[from] opti_helix::Refusal),
     /// The game has no install record of this tool.
     #[error("no FSR install of this tool in the game")]
     NotInstalled,
@@ -168,6 +194,61 @@ impl ComponentFile {
     }
 }
 
+/// The components of the choices this tool adds to Scaler Assistant's (all `None` when only
+/// those are used). Which choice needs which is in [`crate::variants::CATALOGUE`].
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct VariantComponents {
+    /// Valve's FSR 4.1.1 Deck build (store key `fsr4-valve-deck`).
+    pub valve_deck: Option<ComponentId>,
+    /// The OptiScaler nightly (`optiscaler-nightly`).
+    pub nightly: Option<ComponentId>,
+    /// AMD's FSR 4.1.2 Lite library (`amd-fsr4-lite`, made by [`crate::amd_driver`]).
+    pub amd_lite: Option<ComponentId>,
+    /// OptiPatcher (`optipatcher`).
+    pub optipatcher: Option<ComponentId>,
+}
+
+/// Where a placed file comes from.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum FileSource {
+    /// A file of a component in the store.
+    Component(ComponentFile),
+    /// A file outside the store (HelixSR's built DLL in the user's folder).
+    Path(PathBuf),
+}
+
+impl FileSource {
+    fn path(&self, store: &Store) -> PathBuf {
+        match self {
+            FileSource::Component(file) => file.path(store),
+            FileSource::Path(path) => path.clone(),
+        }
+    }
+}
+
+/// A file a choice of this tool puts in the game besides OptiScaler's DLL, `OptiScaler.ini`
+/// and the four FidelityFX DLLs.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct PlacedFile {
+    /// Where it goes, relative to the folder of the `.exe` (`/` separated); also its key in
+    /// the record's `files`.
+    pub rel: String,
+    /// Where it comes from.
+    pub from: FileSource,
+}
+
+impl PlacedFile {
+    /// Inside the `ScalerAssistant` folder: only this tool's files are there.
+    fn own(&self) -> bool {
+        is_own(&self.rel)
+    }
+}
+
+fn is_own(rel: &str) -> bool {
+    rel.strip_prefix(SCALER_FOLDER)
+        .is_some_and(|rest| rest.starts_with('/'))
+}
+
 /// What [`plan_scaler`] needs besides the game.
 #[derive(Debug, Clone)]
 pub struct PlanInputs<'a> {
@@ -185,6 +266,10 @@ pub struct PlanInputs<'a> {
     pub blocked: &'a [&'a str],
     /// Name from the remote compatibility database.
     pub db_name: Option<&'a str>,
+    /// Components of Valve Deck and AMD Lite.
+    pub variant_components: VariantComponents,
+    /// The set-up HelixSR 1.x release for OptiScaler + HelixSR.
+    pub helixsr: Option<&'a HelixSrFolder>,
 }
 
 impl PlanInputs<'_> {
@@ -198,6 +283,8 @@ impl PlanInputs<'_> {
             chosen_name: None,
             blocked: &[],
             db_name: None,
+            variant_components: VariantComponents::default(),
+            helixsr: None,
         }
     }
 }
@@ -225,8 +312,13 @@ pub enum IniBase {
 /// One step of an install or removal, in the order it is carried out.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
-    /// Create a folder.
+    /// Create a folder (and the missing folders above it).
     CreateDir {
+        /// The folder.
+        path: PathBuf,
+    },
+    /// Delete a folder this tool created and that is empty now.
+    RemoveDir {
         /// The folder.
         path: PathBuf,
     },
@@ -265,6 +357,15 @@ pub enum Action {
     Copy {
         /// The component file.
         from: ComponentFile,
+        /// Destination.
+        to: PathBuf,
+        /// Key under which the copy's SHA-256 is recorded.
+        record_as: Option<String>,
+    },
+    /// Copy a file from outside the store into the game (skipped when identical).
+    CopyPath {
+        /// The source file.
+        from: PathBuf,
         /// Destination.
         to: PathBuf,
         /// Key under which the copy's SHA-256 is recorded.
@@ -315,6 +416,13 @@ pub struct ScalerPlan {
     pub optiscaler: ComponentId,
     /// The upscaler DLL to use.
     pub upscaler_dll: ComponentFile,
+    /// OptiScaler's own DLL as copied under [`optiscaler_name`](Self::optiscaler_name): the
+    /// release's, the pre-release injector (Valve Deck) or the nightly's (AMD Lite).
+    pub injector: ComponentFile,
+    /// The files of Valve Deck, AMD Lite or OptiScaler + HelixSR (empty for the others).
+    pub placed: Vec<PlacedFile>,
+    /// The component the choice is identified by in the record's `source`.
+    pub source_id: ComponentId,
     /// Install, switch or repair.
     pub kind: InstallKind,
     /// OptiScaler's previous file name when it changes.
@@ -328,9 +436,10 @@ pub struct ScalerPlan {
 }
 
 impl ScalerPlan {
-    /// `<key>-<version>` the upscaler DLL comes from.
+    /// `<key>-<version>` the choice comes from: the upscaler DLL's component, or for Valve
+    /// Deck, AMD Lite and OptiScaler + HelixSR the component that is theirs.
     pub fn source(&self) -> String {
-        self.upscaler_dll.component.source()
+        self.source_id.source()
     }
 }
 
@@ -423,8 +532,114 @@ fn upscaler_file(
     }
 }
 
+/// What a choice copies: the pieces [`plan_scaler`] works out from the inputs.
+struct Kit {
+    optiscaler: ComponentId,
+    upscaler_dll: ComponentFile,
+    injector: ComponentFile,
+    placed: Vec<PlacedFile>,
+    source_id: ComponentId,
+}
+
+impl Kit {
+    fn of(plan: &ScalerPlan) -> Kit {
+        Kit {
+            optiscaler: plan.optiscaler.clone(),
+            upscaler_dll: plan.upscaler_dll.clone(),
+            injector: plan.injector.clone(),
+            placed: plan.placed.clone(),
+            source_id: plan.source_id.clone(),
+        }
+    }
+}
+
+fn role_component(
+    role: ComponentRole,
+    inputs: &PlanInputs<'_>,
+) -> Result<ComponentId, InstallError> {
+    let given = match role {
+        ComponentRole::OptiScaler => Some(&inputs.optiscaler),
+        ComponentRole::Fsr4Pack => inputs.fsr4_pack.as_ref(),
+        ComponentRole::ValveDeck => inputs.variant_components.valve_deck.as_ref(),
+        ComponentRole::AmdLite => inputs.variant_components.amd_lite.as_ref(),
+        ComponentRole::OptiScalerNightly => inputs.variant_components.nightly.as_ref(),
+        ComponentRole::OptiPatcher => inputs.variant_components.optipatcher.as_ref(),
+        ComponentRole::HelixSr => None,
+    };
+    given.cloned().ok_or(InstallError::ComponentMissing(role))
+}
+
+fn build_kit(
+    layout: &GameLayout,
+    choice: ScalerChoice,
+    inputs: &PlanInputs<'_>,
+) -> Result<Kit, InstallError> {
+    let upscaler_dll = upscaler_file(choice, &inputs.optiscaler, inputs.fsr4_pack.as_ref())?;
+    let mut kit = Kit {
+        optiscaler: inputs.optiscaler.clone(),
+        injector: ComponentFile::new(&inputs.optiscaler, OPTI_DLL),
+        placed: Vec::new(),
+        source_id: upscaler_dll.component.clone(),
+        upscaler_dll,
+    };
+    if choice == ScalerChoice::OptiHelix {
+        let folder = inputs.helixsr.ok_or(InstallError::NoHelixSr)?;
+        let placement = opti_helix::prepare(folder, layout.api)?;
+        kit.placed = placement
+            .files
+            .into_iter()
+            .map(|(rel, path)| PlacedFile {
+                rel,
+                from: FileSource::Path(path),
+            })
+            .collect();
+        kit.source_id = ComponentId::new(variants::KEY_HELIXSR, placement.version);
+        return Ok(kit);
+    }
+    let recipe = variants::recipe(choice);
+    if recipe.injector.is_none() && recipe.files.is_empty() {
+        return Ok(kit);
+    }
+    if let Some(api) = layout.api.filter(|a| *a != Api::Dx12) {
+        return Err(InstallError::NotDx12(api));
+    }
+    if let Some((role, member)) = recipe.injector {
+        kit.injector = ComponentFile::new(&role_component(role, inputs)?, member);
+    }
+    for file in recipe.files {
+        kit.placed.push(PlacedFile {
+            rel: file.rel.to_owned(),
+            from: FileSource::Component(ComponentFile::new(
+                &role_component(file.role, inputs)?,
+                file.member,
+            )),
+        });
+    }
+    let own = match choice {
+        ScalerChoice::Fsr4(Fsr4Variant::ValveDeck) => ComponentRole::ValveDeck,
+        _ => ComponentRole::AmdLite,
+    };
+    kit.source_id = role_component(own, inputs)?;
+    Ok(kit)
+}
+
 fn check_components(store: &Store, plan: &ScalerPlan) -> Result<(), InstallError> {
-    for id in [&plan.optiscaler, &plan.upscaler_dll.component] {
+    let mut ids = vec![
+        &plan.optiscaler,
+        &plan.upscaler_dll.component,
+        &plan.injector.component,
+    ];
+    for placed in &plan.placed {
+        if let FileSource::Component(file) = &placed.from {
+            ids.push(&file.component);
+        }
+    }
+    let mut checked: Vec<&ComponentId> = Vec::new();
+    for id in ids {
+        if checked.contains(&id) {
+            continue;
+        }
+        checked.push(id);
         if !store.ready(&id.key, &id.version, &[]) {
             return Err(InstallError::ComponentNotReady {
                 key: id.key.clone(),
@@ -432,7 +647,7 @@ fn check_components(store: &Store, plan: &ScalerPlan) -> Result<(), InstallError
             });
         }
     }
-    let mut needed: Vec<ComponentFile> = [OPTI_DLL, OPTI_INI]
+    let mut needed: Vec<PathBuf> = [OPTI_INI]
         .into_iter()
         .chain(OPTI_EXTRA)
         .chain(
@@ -441,11 +656,12 @@ fn check_components(store: &Store, plan: &ScalerPlan) -> Result<(), InstallError
                 .filter(|r| **r != FfxRole::Upscaler)
                 .map(|r| r.file_name()),
         )
-        .map(|m| ComponentFile::new(&plan.optiscaler, m))
+        .map(|m| ComponentFile::new(&plan.optiscaler, m).path(store))
         .collect();
-    needed.push(plan.upscaler_dll.clone());
-    for file in needed {
-        let path = file.path(store);
+    needed.push(plan.injector.path(store));
+    needed.push(plan.upscaler_dll.path(store));
+    needed.extend(plan.placed.iter().map(|p| p.from.path(store)));
+    for path in needed {
         if !path.is_file() {
             return Err(InstallError::MissingComponentFile(path));
         }
@@ -460,6 +676,7 @@ fn check_components(store: &Store, plan: &ScalerPlan) -> Result<(), InstallError
 struct Virtual {
     gone: BTreeSet<PathBuf>,
     added: BTreeSet<PathBuf>,
+    dirs: BTreeSet<PathBuf>,
 }
 
 impl Virtual {
@@ -479,6 +696,23 @@ impl Virtual {
         self.gone.remove(path);
         self.added.insert(path.to_path_buf());
     }
+
+    fn dir_exists(&self, path: &Path) -> bool {
+        self.dirs.contains(path) || path.is_dir()
+    }
+
+    /// Nothing is left in the folder once the planned removals are done.
+    fn will_be_empty(&self, dir: &Path) -> bool {
+        if self.added.iter().any(|a| a.starts_with(dir))
+            || self.dirs.iter().any(|d| d != dir && d.starts_with(dir))
+        {
+            return false;
+        }
+        let Ok(entries) = fs::read_dir(dir) else {
+            return false;
+        };
+        entries.flatten().all(|e| self.gone.contains(&e.path()))
+    }
 }
 
 /// An install or removal worked out from the disk.
@@ -486,6 +720,7 @@ struct Draft {
     actions: Vec<Action>,
     moved: Vec<String>,
     created: Vec<String>,
+    dirs: Vec<String>,
     ini: IniOrigin,
     kind: InstallKind,
     renamed_from: Option<String>,
@@ -504,6 +739,7 @@ impl Draft {
             actions: Vec::new(),
             moved: Vec::new(),
             created: Vec::new(),
+            dirs: Vec::new(),
             ini: IniOrigin::Created,
             kind,
             renamed_from: None,
@@ -594,14 +830,167 @@ fn replaced_by_user(record: &ScalerRecord, key: &str, current: Option<&str>) -> 
     }
 }
 
+/// Makes sure the folders above `rel` exist (planning the missing ones, parents first) and
+/// remembers the ones this tool creates, except `ScalerAssistant` itself.
+fn ensure_dirs(exe: &Path, sc: &Path, rel: &str, v: &mut Virtual, draft: &mut Draft) {
+    let parts: Vec<&str> = rel.split('/').collect();
+    let mut path = exe.to_path_buf();
+    let mut acc = String::new();
+    for part in parts.iter().take(parts.len().saturating_sub(1)) {
+        path.push(part);
+        if !acc.is_empty() {
+            acc.push('/');
+        }
+        acc.push_str(part);
+        if v.dir_exists(&path) {
+            continue;
+        }
+        draft.actions.push(Action::CreateDir { path: path.clone() });
+        v.dirs.insert(path.clone());
+        if path != sc && !draft.dirs.contains(&acc) {
+            draft.dirs.push(acc.clone());
+        }
+    }
+}
+
+/// Takes a placed file of the earlier choice out again: deletes ours (a file the user
+/// replaced is left) and puts the game's own file back from `backup/`.
+fn release_placed(
+    exe: &Path,
+    backup: &Path,
+    rel: &str,
+    record: &ScalerRecord,
+    v: &mut Virtual,
+    draft: &mut Draft,
+) -> Result<(), InstallError> {
+    let path = exe.join(rel);
+    if v.present(&path) && placed_is_ours(rel, &path, record)? {
+        push_remove(&path, v, draft);
+    }
+    if let Some(at) = draft.moved.iter().position(|m| m == rel) {
+        draft.moved.remove(at);
+        let saved = backup.join(rel);
+        if v.present(&saved) {
+            if v.present(&path) {
+                draft.actions.push(Action::DropBackup {
+                    path: saved.clone(),
+                });
+            } else {
+                draft.actions.push(Action::PutBack {
+                    from: saved.clone(),
+                    to: path.clone(),
+                });
+                v.add(&path);
+                draft.restored.push(rel.to_owned());
+            }
+            v.remove(&saved);
+        }
+    }
+    Ok(())
+}
+
+/// The file at `path` is a copy this tool made and nobody replaced (no recorded hash: assumed).
+fn placed_is_ours(rel: &str, path: &Path, record: &ScalerRecord) -> Result<bool, InstallError> {
+    if is_own(rel) || !path.is_file() {
+        return Ok(true);
+    }
+    Ok(match record.files.get(rel) {
+        Some(recorded) => &sha(path)? == recorded,
+        None => true,
+    })
+}
+
+/// The files of Valve Deck, AMD Lite or OptiScaler + HelixSR: the earlier choice's go out, the
+/// new ones come in; a game file of the same name goes into `backup/` first.
+fn draft_placed(
+    exe: &Path,
+    record: &ScalerRecord,
+    same_choice: bool,
+    kit: &Kit,
+    v: &mut Virtual,
+    draft: &mut Draft,
+) -> Result<(), InstallError> {
+    let sc = records::scaler_dir(exe);
+    let backup = sc.join(BACKUP);
+    let wanted: BTreeSet<&str> = kit.placed.iter().map(|p| p.rel.as_str()).collect();
+    for old in record.placed_names() {
+        if !wanted.contains(old.as_str()) {
+            release_placed(exe, &backup, &old, record, v, draft)?;
+        }
+    }
+    for dir in draft.dirs.clone().iter().rev() {
+        let path = exe.join(dir);
+        let needed = wanted.iter().any(|rel| rel.starts_with(&format!("{dir}/")));
+        if !needed && v.will_be_empty(&path) {
+            draft.actions.push(Action::RemoveDir { path });
+            draft.dirs.retain(|d| d != dir);
+        }
+    }
+    for placed in &kit.placed {
+        let rel = placed.rel.as_str();
+        let dst = exe.join(rel);
+        ensure_dirs(exe, &sc, rel, v, draft);
+        let current = if v.present(&dst) && dst.is_file() {
+            Some(sha(&dst)?)
+        } else {
+            None
+        };
+        let saved = backup.join(rel);
+        let restored_by_game = draft.moved.iter().any(|m| m == rel)
+            && saved.is_file()
+            && dst.is_file()
+            && fsx::files_identical(&saved, &dst)?;
+        if same_choice && !restored_by_game && replaced_by_user(record, rel, current.as_deref()) {
+            draft.actions.push(Action::KeepUserFile {
+                path: dst.clone(),
+                record_as: rel.to_owned(),
+            });
+            draft.kept.push(rel.to_owned());
+            v.add(&dst);
+            continue;
+        }
+        let ours = current.is_some()
+            && (placed.own()
+                || draft.moved.iter().any(|m| m == rel)
+                || record
+                    .files
+                    .get(rel)
+                    .is_some_and(|h| Some(h) == current.as_ref()));
+        if v.present(&dst) && !ours {
+            draft.actions.push(Action::MoveAside {
+                from: dst.clone(),
+                to: saved,
+            });
+            v.remove(&dst);
+            draft.moved.push(rel.to_owned());
+            draft.moved_aside.push(rel.to_owned());
+        }
+        draft.actions.push(match &placed.from {
+            FileSource::Component(from) => Action::Copy {
+                from: from.clone(),
+                to: dst.clone(),
+                record_as: Some(rel.to_owned()),
+            },
+            FileSource::Path(from) => Action::CopyPath {
+                from: from.clone(),
+                to: dst.clone(),
+                record_as: Some(rel.to_owned()),
+            },
+        });
+        v.add(&dst);
+    }
+    Ok(())
+}
+
 fn draft_install(
     exe: &Path,
     record: Option<&ScalerRecord>,
     choice: ScalerChoice,
     name: &str,
-    optiscaler: &ComponentId,
-    upscaler_dll: &ComponentFile,
+    kit: &Kit,
 ) -> Result<Draft, InstallError> {
+    let optiscaler = &kit.optiscaler;
+    let upscaler_dll = &kit.upscaler_dll;
     let empty = ScalerRecord::default();
     let record_ref = record.unwrap_or(&empty);
     let (recorded_choice, legacy) = record_ref.choice();
@@ -617,9 +1006,11 @@ fn draft_install(
     let backup = sc.join(BACKUP);
     if !sc.is_dir() {
         draft.actions.push(Action::CreateDir { path: sc.clone() });
+        v.dirs.insert(sc.clone());
     }
     draft.moved = record.moved.clone();
     draft.created = record.created.clone();
+    draft.dirs = record.created_dirs.clone();
     let previous = record.optiscaler.clone();
     let target = exe.join(name);
     let same_name = previous.as_deref() == Some(name);
@@ -700,7 +1091,7 @@ fn draft_install(
         draft.kept.push(name.to_owned());
     } else {
         draft.actions.push(Action::Copy {
-            from: ComponentFile::new(optiscaler, OPTI_DLL),
+            from: kit.injector.clone(),
             to: target.clone(),
             record_as: Some(OPTI_DLL.to_owned()),
         });
@@ -739,6 +1130,7 @@ fn draft_install(
         }
         v.add(&dst);
     }
+    draft_placed(exe, record, same_choice, kit, &mut v, &mut draft)?;
     draft.actions.push(Action::WriteNote {
         path: sc.join(SCALER_NOTE),
     });
@@ -824,27 +1216,31 @@ pub fn plan_scaler(
     inputs: &PlanInputs<'_>,
 ) -> Result<ScalerPlan, InstallError> {
     let exe = install_guards(layout)?;
-    let upscaler_dll = upscaler_file(choice, &inputs.optiscaler, inputs.fsr4_pack.as_ref())?;
+    let kit = build_kit(layout, choice, inputs)?;
     let record = records::read(&exe);
     let (name, name_reason) = pick_name(layout, &exe, record.as_ref(), inputs);
-    let draft = draft_install(
-        &exe,
-        record.as_ref(),
-        choice,
-        &name,
-        &inputs.optiscaler,
-        &upscaler_dll,
-    )?;
+    let draft = draft_install(&exe, record.as_ref(), choice, &name, &kit)?;
     let (override_add, override_remove) = overrides(&name, draft.renamed_from.as_deref());
+    // Only FSR 4 through the pack / native DLL needs the INT8 model forced; the new choices
+    // set their own keys.
+    let force_int8 = inputs.force_int8
+        && !matches!(
+            choice,
+            ScalerChoice::Fsr4(Fsr4Variant::ValveDeck | Fsr4Variant::AmdLite)
+                | ScalerChoice::OptiHelix
+        );
     Ok(ScalerPlan {
         layout: layout.clone(),
         exe_dir: exe,
         choice,
         optiscaler_name: name,
         name_reason,
-        force_int8: inputs.force_int8,
-        optiscaler: inputs.optiscaler.clone(),
-        upscaler_dll,
+        force_int8,
+        optiscaler: kit.optiscaler,
+        upscaler_dll: kit.upscaler_dll,
+        injector: kit.injector,
+        placed: kit.placed,
+        source_id: kit.source_id,
         kind: draft.kind,
         renamed_from: draft.renamed_from,
         actions: draft.actions,
@@ -857,6 +1253,7 @@ pub fn plan_scaler(
 
 enum Undo {
     Dir(PathBuf),
+    RemovedDir(PathBuf),
     Moved { from: PathBuf, to: PathBuf },
     Created(PathBuf),
 }
@@ -881,13 +1278,29 @@ impl Txn {
         }
     }
 
+    /// Creates the folder and the missing folders above it, each one undoable.
     fn mkdir(&mut self, path: &Path) -> Result<(), InstallError> {
         if path.is_dir() {
             return Ok(());
         }
+        if let Some(parent) = path.parent() {
+            self.mkdir(parent)?;
+        }
         fs::create_dir(path).map_err(io_err(path))?;
         self.journal.push(Undo::Dir(path.to_path_buf()));
         Ok(())
+    }
+
+    /// Deletes an empty folder (one that is gone already is fine).
+    fn rmdir(&mut self, path: &Path) -> Result<(), InstallError> {
+        match fs::remove_dir(path) {
+            Ok(()) => {
+                self.journal.push(Undo::RemovedDir(path.to_path_buf()));
+                Ok(())
+            }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(io_err(path)(e)),
+        }
     }
 
     fn rename(&mut self, from: &Path, to: &Path) -> Result<(), InstallError> {
@@ -998,6 +1411,11 @@ impl Txn {
                     Err(e) if e.kind() == io::ErrorKind::NotFound => {}
                     Err(_) => failed.push(dir),
                 },
+                Undo::RemovedDir(dir) => {
+                    if !dir.is_dir() && fs::create_dir(&dir).is_err() {
+                        failed.push(dir);
+                    }
+                }
                 Undo::Moved { from, to } => {
                     if present(&from) || fs::rename(&to, &from).is_err() {
                         failed.push(from);
@@ -1049,6 +1467,7 @@ fn prepare_ini(
     plan: &ScalerPlan,
     store: &Store,
     actions: &[Action],
+    old: Option<&ScalerRecord>,
 ) -> Result<String, InstallError> {
     let base = actions
         .iter()
@@ -1073,9 +1492,30 @@ fn prepare_ini(
     };
     let upscaler = match plan.choice.upscaler() {
         ScalerUpscaler::Fsr4 => ini::Upscaler::Fsr4,
-        ScalerUpscaler::Fsr3 => ini::Upscaler::Fsr3,
+        ScalerUpscaler::Fsr3 | ScalerUpscaler::OptiHelix => ini::Upscaler::Fsr3,
     };
-    Ok(ini::configure(&text, upscaler, plan.force_int8, &paths)?)
+    let mut text = ini::configure(&text, upscaler, plan.force_int8, &paths)?;
+    let recipe = variants::recipe(plan.choice);
+    // Another choice than the installed one: the keys it set and this one does not are reset.
+    if let Some(old) = old {
+        let (before, _) = old.choice();
+        for key in variants::recipe(before).ini {
+            let kept = recipe
+                .ini
+                .iter()
+                .any(|k| k.section == key.section && k.key == key.key);
+            if before != plan.choice && !kept {
+                text = ini::set_value(&text, key.section, key.key, key.reset_value())?;
+            }
+        }
+    }
+    for key in recipe.ini {
+        text = ini::set_value(&text, key.section, key.key, key.value)?;
+    }
+    if plan.choice == ScalerChoice::OptiHelix {
+        text = opti_helix::apply_ini(&text, &plan.exe_dir)?;
+    }
+    Ok(text)
 }
 
 fn final_record(
@@ -1087,6 +1527,7 @@ fn final_record(
     let mut record = old.cloned().unwrap_or_default();
     record.moved = draft.moved.clone();
     record.created = draft.created.clone();
+    record.created_dirs = draft.dirs.clone();
     record.ini = Some(draft.ini);
     record.optiscaler = Some(plan.optiscaler_name.clone());
     record.tool = Some(TOOL.to_owned());
@@ -1115,10 +1556,9 @@ fn run_install(
         old.as_ref(),
         plan.choice,
         &plan.optiscaler_name,
-        &plan.optiscaler,
-        &plan.upscaler_dll,
+        &Kit::of(plan),
     )?;
-    let ini_text = prepare_ini(plan, store, &draft.actions)?;
+    let ini_text = prepare_ini(plan, store, &draft.actions, old.as_ref())?;
     let mut txn = Txn::new(records::scaler_dir(&exe));
     let mut files = BTreeMap::new();
     for (step, action) in draft.actions.iter().enumerate() {
@@ -1127,6 +1567,7 @@ fn run_install(
         } else {
             match action {
                 Action::CreateDir { path } => txn.mkdir(path),
+                Action::RemoveDir { path } => txn.rmdir(path),
                 Action::MoveAside { from, to } => txn.move_aside(from, to),
                 Action::PutBack { from, to } => txn.put_back(from, to),
                 Action::DropBackup { path } | Action::Remove { path } => txn.stash(path),
@@ -1136,6 +1577,16 @@ fn run_install(
                     to,
                     record_as,
                 } => txn.copy(&from.path(store), to).and_then(|()| {
+                    if let Some(key) = record_as {
+                        files.insert(key.clone(), sha(to)?);
+                    }
+                    Ok(())
+                }),
+                Action::CopyPath {
+                    from,
+                    to,
+                    record_as,
+                } => txn.copy(from, to).and_then(|()| {
                     if let Some(key) = record_as {
                         files.insert(key.clone(), sha(to)?);
                     }
@@ -1230,6 +1681,12 @@ fn draft_remove(exe: &Path, record: &ScalerRecord) -> Result<Draft, InstallError
     for extra in &record.created {
         push_remove(&exe.join(extra), &mut v, &mut draft);
     }
+    for rel in record.placed_names() {
+        let path = exe.join(&rel);
+        if v.present(&path) && placed_is_ours(&rel, &path, record)? {
+            push_remove(&path, &mut v, &mut draft);
+        }
+    }
     for name in &record.moved {
         let saved = backup.join(name);
         let back = exe.join(name);
@@ -1250,6 +1707,12 @@ fn draft_remove(exe: &Path, record: &ScalerRecord) -> Result<Draft, InstallError
         }
         v.remove(&saved);
     }
+    for dir in record.created_dirs.iter().rev() {
+        let path = exe.join(dir);
+        if v.will_be_empty(&path) {
+            draft.actions.push(Action::RemoveDir { path });
+        }
+    }
     draft_clear_dropin(&sc, &mut v, &mut draft)?;
     let ours = FfxRole::ALL
         .iter()
@@ -1259,6 +1722,20 @@ fn draft_remove(exe: &Path, record: &ScalerRecord) -> Result<Draft, InstallError
         push_remove(&sc.join(file), &mut v, &mut draft);
     }
     Ok(draft)
+}
+
+/// Deletes the empty folders below `dir` (and not `dir` itself): `backup/` keeps a folder for
+/// the game files that lived in a subfolder.
+fn prune_empty(dir: &Path) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if entry.file_type().is_ok_and(|t| t.is_dir()) {
+            prune_empty(&entry.path());
+            let _ = fs::remove_dir(entry.path());
+        }
+    }
 }
 
 fn run_remove(layout: &GameLayout, fail_at: Option<usize>) -> Result<RemoveOutcome, InstallError> {
@@ -1274,6 +1751,7 @@ fn run_remove(layout: &GameLayout, fail_at: Option<usize>) -> Result<RemoveOutco
             match action {
                 Action::PutBack { from, to } => txn.put_back(from, to),
                 Action::DropBackup { path } | Action::Remove { path } => txn.stash(path),
+                Action::RemoveDir { path } => txn.rmdir(path),
                 _ => Ok(()),
             }
         };
@@ -1282,6 +1760,7 @@ fn run_remove(layout: &GameLayout, fail_at: Option<usize>) -> Result<RemoveOutco
         }
     }
     txn.commit();
+    prune_empty(&sc.join(BACKUP));
     for dir in [sc.join(BACKUP), sc.clone()] {
         // Only empty folders go; anything else in them is not the install's.
         let _ = fs::remove_dir(dir);
