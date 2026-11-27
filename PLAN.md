@@ -176,8 +176,8 @@ key：`mako-renderer`（含 flatpak bundle、arch pkg）、`optiscaler`、`optis
 | 0 | T01 | ✅ 完成（22c83f2，haiku）|
 | 1 | T10 T12 T13 T14 T15 T19 | ✅ 完成並合併（sonnet；合併後 94 項測試通過）|
 | 1 | D01 | ✅ 完成並合併（opus）；等待 G1 審核 |
-| 1 | T18 | 進行中 |
-| 2 | T20 T21 T22 T25 T26 T27 T28 T17 | 待辦 |
+| 1 | T18 | ✅ 完成並合併（sonnet）|
+| 2 | T20 T21 T22 T25 T26 T27 T28 T17 | 進行中 |
 | 3 | T16(G1) T23 T29 T30 T31 T33 T83 | 待辦 |
 | 4 | T32 T34 T35 T36 T37 T38 T39 T41 T40 | 待辦 |
 | 5 | T50 T52 T51 | 待辦 |
@@ -200,3 +200,9 @@ G1（UI/UX 設計審核）：已送審（2026-11-28），等待使用者核准�
 - T13：`detect_executables` 的 launch 項目須由呼叫端依 launch key 字串排序後傳入；`graphics_api` 接收 DLL 名稱清單，由呼叫端合併多個 exe 的匯入表。
 - T14：`Store::install` 一次安裝一個 asset，由呼叫端依 `when.gpu_pack` 挑選；7z／bsdtar 的輸出未再檢查路徑穿越（依賴工具本身）。
 - T19：Heroic 的假資料欄位來自其 TypeScript 型別，非實機樣本；T22 實作時若與實機不符，需回頭修正 testkit。
+- T18 的發現（影響後續任務）：
+  - MAKO 5.0.0 的 tarball 自帶安裝程式（`Install MAKO Renderer`，支援 `MAKO_INSTALLER_ASSUME_YES=1`、`MAKO_INSTALLER_NO_LAUNCH=1` 與 `--uninstall`）。T33 改為**驅動上游安裝程式**，不重寫約 2000 行的安裝邏輯；本工具只負責下載、驗證、呼叫、偵測與清點。
+  - `mako-launch` 是 tarball 內的靜態腳本；`mako-cli` 沒有 `--version`，版本要從安裝狀態檔或 `libmako-render.so` 內的 `build=<ver>` 字串取得。
+  - GitHub 的 `releases/latest` 回傳的是 plugin 標籤，Renderer 要篩選 `render-v*`。
+  - 上游已有新版：OptiScaler 0.9.5、HelixSR 3.4.1、Cyboman `dll-2026-11-22`。manifest 初版（T17）以 T18 文件中驗證過的版本為準，新版相容性列為待驗證。
+  - HelixSR 是閉源免費軟體：只能在使用者裝置上下載並執行它自己的 setup，不可鏡像。
