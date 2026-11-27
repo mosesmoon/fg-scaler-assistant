@@ -175,7 +175,8 @@ key：`mako-renderer`（含 flatpak bundle、arch pkg）、`optiscaler`、`optis
 |---|---|---|
 | 0 | T01 | ✅ 完成（22c83f2，haiku）|
 | 1 | T10 T12 T13 T14 T15 T19 | ✅ 完成並合併（sonnet；合併後 94 項測試通過）|
-| 1 | T18 D01 | 進行中 |
+| 1 | D01 | ✅ 完成並合併（opus）；等待 G1 審核 |
+| 1 | T18 | 進行中 |
 | 2 | T20 T21 T22 T25 T26 T27 T28 T17 | 待辦 |
 | 3 | T16(G1) T23 T29 T30 T31 T33 T83 | 待辦 |
 | 4 | T32 T34 T35 T36 T37 T38 T39 T41 T40 | 待辦 |
@@ -185,7 +186,7 @@ key：`mako-renderer`（含 flatpak bundle、arch pkg）、`optiscaler`、`optis
 | 8 | T75 T80 T81 T82 T84 | 待辦 |
 | 9 | T90 | 待辦 |
 
-G1（UI/UX 設計審核）：尚未送審。
+G1（UI/UX 設計審核）：已送審（2026-11-28），等待使用者核准。審核頁：https://claude.ai/artifact/RqL8hg4XYD9GmyuXqt93wN
 
 ## 升級紀錄
 （無）
