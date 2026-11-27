@@ -19,6 +19,7 @@ thiserror = "2.0.21"
 toml_edit = "0.25.21"
 
 [dev-dependencies]
+fgsa-testkit = { path = "../fgsa-testkit" }
 tar = "0.4.46"
 tempfile = "3.27.0"
 xz2 = "0.1.7"
