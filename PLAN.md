@@ -173,8 +173,8 @@ key：`mako-renderer`（含 flatpak bundle、arch pkg）、`optiscaler`、`optis
 ## 狀態
 | 波次 | 任務 | 狀態 |
 |---|---|---|
-| 0 | T01 | 進行中 |
-| 1 | T10 T12 T13 T14 T15 T18 T19 D01 | 待辦 |
+| 0 | T01 | ✅ 完成（22c83f2，haiku）|
+| 1 | T10 T12 T13 T14 T15 T18 T19 D01 | 進行中 |
 | 2 | T20 T21 T22 T25 T26 T27 T28 T17 | 待辦 |
 | 3 | T16(G1) T23 T29 T30 T31 T33 T83 | 待辦 |
 | 4 | T32 T34 T35 T36 T37 T38 T39 T41 T40 | 待辦 |
