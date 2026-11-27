@@ -338,6 +338,9 @@ pub fn make_helixsr_ngx(folder: &Path, options: &HelixNgx) -> PathBuf {
 /// Name of the manifest Scaler Assistant keeps in every component folder.
 pub const COMPONENT_MANIFEST: &str = ".scaler-assistant.json";
 
+/// Record file of this project's component store (`fgsa_updater::store::RECORD_FILE`).
+pub const STORE_RECORD: &str = ".fgsa-component.json";
+
 /// A downloaded component (OptiScaler or an FSR 4 pack) as Scaler Assistant keeps it.
 #[derive(Debug, Clone)]
 pub struct ComponentSpec {
@@ -425,6 +428,18 @@ pub fn write_component(root: &Path, spec: &ComponentSpec) -> PathBuf {
     write(
         base.join(COMPONENT_MANIFEST),
         serde_json::json!({ "files": files }).to_string(),
+    );
+    // The record this project's own component store (`fgsa_updater::store`) reads, so the
+    // folder counts as an installed, ready component there too.
+    write(
+        base.join(STORE_RECORD),
+        serde_json::json!({
+            "key": spec.key,
+            "version": spec.version,
+            "url": format!("https://example.invalid/{}", spec.folder_name()),
+            "files": files,
+        })
+        .to_string(),
     );
     base
 }

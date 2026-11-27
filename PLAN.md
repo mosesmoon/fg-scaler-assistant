@@ -178,9 +178,9 @@ key：`mako-renderer`（含 flatpak bundle、arch pkg）、`optiscaler`、`optis
 | 1 | D01 | ✅ 完成並合併（opus）；等待 G1 審核 |
 | 1 | T18 | ✅ 完成並合併（sonnet）|
 | 2 | T20 T21 T22 T25 T26 T27 T28 T17 | ✅ 完成並合併（sonnet×7、haiku×1；合併後 260 項測試通過）|
-| 3 | T23 T29 T30 T31 T33 T83 | 進行中 |
+| 3 | T23 T29 T30 T31 T33 T83 | ✅ 完成並合併（opus×1、sonnet×5；合併後 476 項測試通過；T30 已由協調者審查交易與回滾核心）|
 | 3 | T16 | 等待 G1 |
-| 4 | T32 T34 T35 T36 T37 T38 T39 T41 T40 T42(新增) | 待辦 |
+| 4 | T32 T34 T35 T36 T37 T38 T39 T41 T40 T42 | 進行中 |
 | 5 | T50 T52 T51 | 待辦 |
 | 6 | T60(G1) T61 | 待辦 |
 | 7 | T70 T71 T72 T76 T73 T74 | 待辦 |
@@ -218,3 +218,14 @@ G1（UI/UX 設計審核）：已送審（2026-11-28），等待使用者核准�
 ## 計畫調整紀錄
 - 2026-11-28：T33 由 opus／high 改為 **sonnet／high**。原因：T18 查明 MAKO tarball 自帶安裝程式，T33 改為下載、驗證、呼叫上游安裝程式並清點結果，不再重寫約 2000 行安裝邏輯，複雜度與風險都下降。驗收不過仍依升級規則處理。
 - 2026-11-28：新增 **T42（第 4 波，sonnet／high）**：HelixSR 各安裝方式（1.x 的 direct／optiscaler／dlss，2.0+ 透過 bridge）。原計畫把它算在 T30 內，但它需要 T31 的 HelixSR 資料夾檢查與 bridge，而 T30、T31 同在第 3 波平行。T30 範圍縮為 OptiScaler／FSR 的安裝交易與狀態判定。檔案：`fgsa-scaler/src/hx_install.rs`（新模組）、`tests/hx_install.rs`。
+- 2026-11-28：T34 範圍擴大：T33 查明 MAKO 獨立安裝程式不建立 `conf.toml`，也沒有名為 `mako` 的預設 profile（只有 MAKO UI 首次執行或 Decky 會建立）。T34 需依 `docs/upstream/mako.md` 2.6 建立初始設定檔（寫入後以 `mako-cli validate` 驗證）。
+- 2026-11-28：協調者修正 testkit：`write_component` 另外寫出本專案元件庫的紀錄檔 `.fgsa-component.json`（T30 回報，原本只寫舊工具的 `.scaler-assistant.json`，導致假元件永遠不算「就緒」）。
+
+### 第 3 波回報摘要
+- T30：安裝失敗會完整回滾；被取代的檔案先移入 `ScalerAssistant/.fgsa-txn-*` 暫存，成功後才刪。若程式在交易中途當掉，暫存資料夾會留下（不會遺失資料，但需要清理）→ T51 啟動時應偵測並提示。遊戲上若有任何 HelixSR 標記，Scaler 安裝一律拒絕（舊工具會先移除 HelixSR）→ 切換由 T42／T51 以「先移除再安裝」組合。
+- T30：FSR4 各 GPU 套件在元件庫的 key 是 `fsr4-<pack>`（例如 `fsr4-rx7000`），安裝紀錄的 `source` 為 `<key>-<version>`，與舊工具一致；manifest 的 `fsr4-dll` 元件由服務層依 `when.gpu_pack` 對應到這些 key。
+- T31：HelixSR 預設搜尋位置為 `<data>/fg-scaler-assistant/helixsr`；T40 匯入舊資料時要納入舊的 `<data>/scaler-assistant/helixsr`。
+- T23：Lutris 的遊戲 YAML 經寫入後註解會消失（已知限制，寫入前有備份）。Heroic／Lutris 的遊戲設定會繼承全域預設，寫入時已先帶入全域值。
+- T29：只有證據完整的外部安裝會產生自動接手計畫；ANR FG、FSR4 Injector、無紀錄的 OptiScaler 一律列為手動。`apply_takeover` 只搬檔案，啟動選項與 ini 的還原步驟由呼叫端執行。
+- T33：系統套件、Decky 管理、來源不明的 layer 一律拒絕安裝。實際執行上游安裝程式未經測試，須實機驗證（遺留風險）。Flatpak 下 staging 目錄必須是主機看得到的路徑。
+- T83：自動 PR 只會改寫檔名可精確對應且有 digest 的元件，並標記 UNVERIFIED；不自動合併。
