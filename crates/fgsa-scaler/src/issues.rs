@@ -71,6 +71,10 @@ impl InstallState {
     pub fn choice(&self) -> Option<ScalerChoice> {
         match self {
             InstallState::Scaler {
+                upscaler: ScalerUpscaler::OptiHelix,
+                ..
+            } => Some(ScalerChoice::OptiHelix),
+            InstallState::Scaler {
                 variant: Some(v), ..
             } => Some(ScalerChoice::Fsr4(*v)),
             InstallState::Scaler { .. } => Some(ScalerChoice::Fsr3),
@@ -252,7 +256,12 @@ fn scaler_issues(exe: &Path, name: &str, expected_source: Option<&str>) -> Vec<I
     let ffx_missing = FfxRole::ALL
         .iter()
         .any(|r| !sc.join(r.file_name()).is_file());
-    if !present(&opti) || ffx_missing || is_dropin(&upscaler) {
+    // The files Valve Deck, AMD Lite and OptiScaler + HelixSR place next to the `.exe`.
+    let placed_missing = record
+        .placed_names()
+        .iter()
+        .any(|rel| !present(&exe.join(rel)));
+    if !present(&opti) || ffx_missing || placed_missing || is_dropin(&upscaler) {
         issues.push(Issue::FilesReplaced);
     }
     if present(&opti) && !is_optiscaler(&opti) {

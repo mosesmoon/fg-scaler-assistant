@@ -191,6 +191,12 @@ fn pick(text: &str, key: &str, wanted: [&'static str; 2]) -> &'static str {
         .unwrap_or(wanted[0])
 }
 
+/// How this OptiScaler version spells FSR 3.1 for `Dx12Upscaler` (`fsr31`, or `ffx` where the
+/// comment above the key lists it under that name; `fsr31` when it lists neither).
+pub fn dx12_upscaler_spelling(text: &str) -> &'static str {
+    pick(text, "Dx12Upscaler", ["fsr31", "ffx"])
+}
+
 /// A path as OptiScaler (running under Proton) reads it: the Linux root is `Z:`.
 ///
 /// The path is normalised lexically (`.`/`..` resolved, no symlink lookup).

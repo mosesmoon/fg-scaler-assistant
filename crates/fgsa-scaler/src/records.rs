@@ -63,21 +63,29 @@ impl FfxRole {
 }
 
 /// The upscaler OptiScaler is set up for.
+///
+/// `opti_helix` is this tool's own value (OptiScaler with HelixSR as its FSR 3.X upscaler):
+/// Scaler Assistant does not know it and reads such a record as an FSR 3 install.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
-#[serde(rename_all = "lowercase")]
 pub enum ScalerUpscaler {
     /// FSR 4 (one of [`Fsr4Variant`]).
+    #[serde(rename = "fsr4")]
     Fsr4,
     /// FSR 3.1.
+    #[serde(rename = "fsr3")]
     Fsr3,
+    /// OptiScaler + HelixSR (HelixSR 1.x as the FSR 3.X upscaler).
+    #[serde(rename = "opti_helix")]
+    OptiHelix,
 }
 
 impl ScalerUpscaler {
-    /// The record value (`fsr4` / `fsr3`).
+    /// The record value (`fsr4` / `fsr3` / `opti_helix`).
     pub fn as_str(self) -> &'static str {
         match self {
             ScalerUpscaler::Fsr4 => "fsr4",
             ScalerUpscaler::Fsr3 => "fsr3",
+            ScalerUpscaler::OptiHelix => "opti_helix",
         }
     }
 }
@@ -96,6 +104,12 @@ pub enum Fsr4Variant {
     LiteLossy,
     /// AMD's own DLL from the OptiScaler release (RDNA 4).
     Native,
+    /// Valve's FSR 4.1.1 Steam Deck build (`amdxcffx64.dll` + `amdxc64.dll`, pre-release
+    /// OptiScaler). This tool's own value (`valve_deck`): Scaler Assistant does not know it.
+    ValveDeck,
+    /// AMD's FSR 4.1.2 Lite library from AMD's driver installer, with an OptiScaler nightly
+    /// and OptiPatcher. This tool's own value (`amd_lite`): Scaler Assistant does not know it.
+    AmdLite,
 }
 
 impl Fsr4Variant {
@@ -107,6 +121,8 @@ impl Fsr4Variant {
             Fsr4Variant::Lite => "lite",
             Fsr4Variant::LiteLossy => "lite_lossy",
             Fsr4Variant::Native => "native",
+            Fsr4Variant::ValveDeck => "valve_deck",
+            Fsr4Variant::AmdLite => "amd_lite",
         }
     }
 
@@ -118,21 +134,24 @@ impl Fsr4Variant {
             "lite" => Fsr4Variant::Lite,
             "lite_lossy" => Fsr4Variant::LiteLossy,
             "native" => Fsr4Variant::Native,
+            "valve_deck" => Fsr4Variant::ValveDeck,
+            "amd_lite" => Fsr4Variant::AmdLite,
             "lossy2" => return Some((Fsr4Variant::Lossy, true)),
             _ => return None,
         };
         Some((variant, false))
     }
 
-    /// The folder inside an FSR 4 pack holding this variant's DLL; `None` for
-    /// [`Fsr4Variant::Native`], whose DLL comes from the OptiScaler release.
+    /// The folder inside an FSR 4 pack holding this variant's DLL; `None` for the variants
+    /// that need no pack ([`Fsr4Variant::Native`], [`Fsr4Variant::ValveDeck`],
+    /// [`Fsr4Variant::AmdLite`]): their upscaler DLL comes from the OptiScaler release.
     pub fn pack_folder(self) -> Option<&'static str> {
         match self {
             Fsr4Variant::Exact => Some("exact"),
             Fsr4Variant::Lossy => Some("lossy"),
             Fsr4Variant::Lite => Some("4.1.2l-exact"),
             Fsr4Variant::LiteLossy => Some("4.1.2l-lossy"),
-            Fsr4Variant::Native => None,
+            Fsr4Variant::Native | Fsr4Variant::ValveDeck | Fsr4Variant::AmdLite => None,
         }
     }
 }
@@ -144,10 +163,12 @@ pub enum ScalerChoice {
     Fsr4(Fsr4Variant),
     /// FSR 3.1.
     Fsr3,
+    /// OptiScaler with HelixSR as its FSR 3.X upscaler (see [`crate::opti_helix`]).
+    OptiHelix,
 }
 
 impl ScalerChoice {
-    /// Every choice, legacy names excluded.
+    /// The choices Scaler Assistant knows, legacy names excluded.
     pub const ALL: [ScalerChoice; 6] = [
         ScalerChoice::Fsr4(Fsr4Variant::Exact),
         ScalerChoice::Fsr4(Fsr4Variant::Lossy),
@@ -157,23 +178,39 @@ impl ScalerChoice {
         ScalerChoice::Fsr3,
     ];
 
+    /// Every choice of this tool: [`ALL`](Self::ALL) plus the three it adds (Valve Deck,
+    /// AMD Lite, OptiScaler + HelixSR).
+    pub const EVERY: [ScalerChoice; 9] = [
+        ScalerChoice::Fsr4(Fsr4Variant::Exact),
+        ScalerChoice::Fsr4(Fsr4Variant::Lossy),
+        ScalerChoice::Fsr4(Fsr4Variant::Lite),
+        ScalerChoice::Fsr4(Fsr4Variant::LiteLossy),
+        ScalerChoice::Fsr4(Fsr4Variant::Native),
+        ScalerChoice::Fsr4(Fsr4Variant::ValveDeck),
+        ScalerChoice::Fsr4(Fsr4Variant::AmdLite),
+        ScalerChoice::Fsr3,
+        ScalerChoice::OptiHelix,
+    ];
+
     /// The upscaler of the choice.
     pub fn upscaler(self) -> ScalerUpscaler {
         match self {
             ScalerChoice::Fsr4(_) => ScalerUpscaler::Fsr4,
             ScalerChoice::Fsr3 => ScalerUpscaler::Fsr3,
+            ScalerChoice::OptiHelix => ScalerUpscaler::OptiHelix,
         }
     }
 
-    /// The FSR 4 variant (`None` for FSR 3).
+    /// The FSR 4 variant (`None` for FSR 3 and OptiScaler + HelixSR).
     pub fn variant(self) -> Option<Fsr4Variant> {
         match self {
             ScalerChoice::Fsr4(v) => Some(v),
-            ScalerChoice::Fsr3 => None,
+            ScalerChoice::Fsr3 | ScalerChoice::OptiHelix => None,
         }
     }
 
-    /// Scaler Assistant's choice string (`fsr4:exact`, ..., `fsr3`).
+    /// Scaler Assistant's choice string (`fsr4:exact`, ..., `fsr3`), and this tool's
+    /// `fsr4:valve_deck`, `fsr4:amd_lite`, `opti_helix`.
     pub fn as_str(self) -> &'static str {
         match self {
             ScalerChoice::Fsr4(Fsr4Variant::Exact) => "fsr4:exact",
@@ -181,14 +218,19 @@ impl ScalerChoice {
             ScalerChoice::Fsr4(Fsr4Variant::Lite) => "fsr4:lite",
             ScalerChoice::Fsr4(Fsr4Variant::LiteLossy) => "fsr4:lite_lossy",
             ScalerChoice::Fsr4(Fsr4Variant::Native) => "fsr4:native",
+            ScalerChoice::Fsr4(Fsr4Variant::ValveDeck) => "fsr4:valve_deck",
+            ScalerChoice::Fsr4(Fsr4Variant::AmdLite) => "fsr4:amd_lite",
             ScalerChoice::Fsr3 => "fsr3",
+            ScalerChoice::OptiHelix => "opti_helix",
         }
     }
 
     /// A choice string; the flag is `true` for a legacy name (`fsr4:lossy2`).
     pub fn parse(text: &str) -> Option<(ScalerChoice, bool)> {
-        if text == "fsr3" {
-            return Some((ScalerChoice::Fsr3, false));
+        match text {
+            "fsr3" => return Some((ScalerChoice::Fsr3, false)),
+            "opti_helix" => return Some((ScalerChoice::OptiHelix, false)),
+            _ => {}
         }
         let variant = text.strip_prefix("fsr4:")?;
         Fsr4Variant::parse(variant).map(|(v, legacy)| (ScalerChoice::Fsr4(v), legacy))
@@ -238,13 +280,17 @@ pub struct ScalerRecord {
     pub optiscaler_version: Option<String>,
     /// `<component key>-<version>` the upscaler DLL came from.
     pub source: Option<String>,
-    /// SHA-256 of the copies made (`OptiScaler.dll` and the FidelityFX DLL names).
+    /// SHA-256 of the copies made (`OptiScaler.dll`, the FidelityFX DLL names and, for the
+    /// variants of this tool, the other files placed, by path relative to the `.exe`).
     pub files: BTreeMap<String, String>,
+    /// Folders (relative to the `.exe`) this tool created for such files, parents first;
+    /// written only when there are some. Not part of Scaler Assistant's schema.
+    pub created_dirs: Vec<String>,
     /// Fields this module does not know, kept on rewrite.
     pub extra: Map<String, Value>,
 }
 
-const KNOWN: [&str; 11] = [
+const KNOWN: [&str; 12] = [
     "moved",
     "created",
     "ini",
@@ -256,6 +302,7 @@ const KNOWN: [&str; 11] = [
     "optiscaler_version",
     "source",
     "files",
+    "created_dirs",
 ];
 
 fn string_list(value: Option<&Value>) -> Vec<String> {
@@ -302,6 +349,7 @@ impl ScalerRecord {
             optiscaler_version: string(map.get("optiscaler_version")),
             source: string(map.get("source")),
             files,
+            created_dirs: string_list(map.get("created_dirs")),
             extra: map
                 .iter()
                 .filter(|(k, _)| !KNOWN.contains(&k.as_str()))
@@ -349,6 +397,9 @@ impl ScalerRecord {
             .map(|(k, v)| (k.clone(), Value::String(v.clone())))
             .collect();
         map.insert("files".into(), Value::Object(files));
+        if !self.created_dirs.is_empty() {
+            map.insert("created_dirs".into(), list(&self.created_dirs));
+        }
         Value::Object(map)
     }
 
@@ -366,6 +417,20 @@ impl ScalerRecord {
         out
     }
 
+    /// The files the install placed besides OptiScaler's DLL and the FidelityFX DLLs, relative
+    /// to the `.exe` folder: those of the recorded choice and any other key of `files`.
+    pub fn placed_names(&self) -> Vec<String> {
+        let (choice, _) = self.choice();
+        let mut names = crate::variants::placed_names(choice);
+        for key in self.files.keys() {
+            let base = key == OPTI_DLL || FfxRole::ALL.iter().any(|r| r.file_name() == key);
+            if !base && !names.contains(key) {
+                names.push(key.clone());
+            }
+        }
+        names
+    }
+
     /// OptiScaler's file name, `dxgi.dll` when the record has none.
     pub fn optiscaler_name(&self) -> &str {
         self.optiscaler.as_deref().unwrap_or("dxgi.dll")
@@ -375,6 +440,9 @@ impl ScalerRecord {
     /// (such a record is outdated). An unknown upscaler reads as FSR 3 and an FSR 4 record
     /// without a variant as Exact, as Scaler Assistant reads them.
     pub fn choice(&self) -> (ScalerChoice, bool) {
+        if self.upscaler.as_deref() == Some("opti_helix") {
+            return (ScalerChoice::OptiHelix, false);
+        }
         if self.upscaler.as_deref() != Some("fsr4") {
             return (ScalerChoice::Fsr3, false);
         }
