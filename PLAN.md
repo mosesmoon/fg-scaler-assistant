@@ -177,9 +177,10 @@ key：`mako-renderer`（含 flatpak bundle、arch pkg）、`optiscaler`、`optis
 | 1 | T10 T12 T13 T14 T15 T19 | ✅ 完成並合併（sonnet；合併後 94 項測試通過）|
 | 1 | D01 | ✅ 完成並合併（opus）；等待 G1 審核 |
 | 1 | T18 | ✅ 完成並合併（sonnet）|
-| 2 | T20 T21 T22 T25 T26 T27 T28 T17 | 進行中 |
-| 3 | T16(G1) T23 T29 T30 T31 T33 T83 | 待辦 |
-| 4 | T32 T34 T35 T36 T37 T38 T39 T41 T40 | 待辦 |
+| 2 | T20 T21 T22 T25 T26 T27 T28 T17 | ✅ 完成並合併（sonnet×7、haiku×1；合併後 260 項測試通過）|
+| 3 | T23 T29 T30 T31 T33 T83 | 進行中 |
+| 3 | T16 | 等待 G1 |
+| 4 | T32 T34 T35 T36 T37 T38 T39 T41 T40 T42(新增) | 待辦 |
 | 5 | T50 T52 T51 | 待辦 |
 | 6 | T60(G1) T61 | 待辦 |
 | 7 | T70 T71 T72 T76 T73 T74 | 待辦 |
@@ -206,3 +207,14 @@ G1（UI/UX 設計審核）：已送審（2026-11-28），等待使用者核准�
   - GitHub 的 `releases/latest` 回傳的是 plugin 標籤，Renderer 要篩選 `render-v*`。
   - 上游已有新版：OptiScaler 0.9.5、HelixSR 3.4.1、Cyboman `dll-2026-11-22`。manifest 初版（T17）以 T18 文件中驗證過的版本為準，新版相容性列為待驗證。
   - HelixSR 是閉源免費軟體：只能在使用者裝置上下載並執行它自己的 setup，不可鏡像。
+- 第 2 波回報摘要：
+  - T17：haiku 把版本填成上游最新（OptiScaler 0.9.5、HelixSR 3.4.1、FSR4 `dll-2026-11-22`），不符「用驗證過的版本」的指示。協調者直接修正為 0.9.4、3.3.0、`dll-2026-11-05`，並補上 `dxc`、`dxc-2609`、`7zip`（大小取自 GitHub release API，SHA-256 與舊工具的釘選值一致）。`amd-driver-lite` 因 AMD 安裝檔沒有公開 SHA-256 而未列入，留給 T38 處理（首次下載後記錄雜湊，或改為由使用者同意後僅核對大小與簽章）。
+  - T25 與 T26 各自定義了 `PowerSet`（`fgsa_mako::config::PowerSet`、`fgsa_mako::settings::PowerSet`）。T50 接線時統一。
+  - T25：非 Steam 遊戲的 key 存在 `profile-metadata.json` 的 `fgsa_game_key` 欄位；尚未確認 MAKO Decky 重寫該檔時是否保留未知欄位（遺留風險）。
+  - T22：Heroic 的 Proton 遊戲實際 prefix 在 `<winePrefix>/pfx`，用 `LauncherGame::prefix_dir()`。`wrappers` 只是唯讀檢視，T23 寫入時必須直接編輯 `config_path`。Lutris 只讀遊戲層級設定，未套用 `system.yml` 的繼承。
+  - T20：`localconfig.vdf` 的寫入是定點位元組編輯，其餘內容完全不動。
+  - T27：因專案禁止 `unsafe`，exe 內容搜尋改用分塊串流，不用 memmap2。
+
+## 計畫調整紀錄
+- 2026-11-28：T33 由 opus／high 改為 **sonnet／high**。原因：T18 查明 MAKO tarball 自帶安裝程式，T33 改為下載、驗證、呼叫上游安裝程式並清點結果，不再重寫約 2000 行安裝邏輯，複雜度與風險都下降。驗收不過仍依升級規則處理。
+- 2026-11-28：新增 **T42（第 4 波，sonnet／high）**：HelixSR 各安裝方式（1.x 的 direct／optiscaler／dlss，2.0+ 透過 bridge）。原計畫把它算在 T30 內，但它需要 T31 的 HelixSR 資料夾檢查與 bridge，而 T30、T31 同在第 3 波平行。T30 範圍縮為 OptiScaler／FSR 的安裝交易與狀態判定。檔案：`fgsa-scaler/src/hx_install.rs`（新模組）、`tests/hx_install.rs`。
