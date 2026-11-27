@@ -295,9 +295,11 @@ dependencies = [
  "regex",
  "serde",
  "serde_json",
+ "tar",
  "tempfile",
  "thiserror",
  "toml_edit",
+ "xz2",
 ]
 
 [[package]]
