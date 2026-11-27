@@ -326,3 +326,201 @@ fn power_source_detection() {
     supply("ucsi", &[("type", "USB"), ("online", "1")]);
     assert_eq!(power::detect(sys), PowerSource::Docked);
 }
+
+// ---- extended report, extra dirs ----
+
+#[test]
+fn parse_extended_report_old_and_new_line_kinds() {
+    let text = "@21\nSteamAppId=9\n>/mnt/lib/steamapps/common/G/game.exe\n:/mnt/lib/steamapps/common/G/game.exe\n\
+                :--name=with space\n:\n+/mnt/lib/steamapps/common/G/bin/x.dll\n+/with space/lib.so\n\
+                +/with space/lib.so\n+libmako-render.so\n\
+                =21 (game.exe) S 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 99 19\n\
+                junk line\n@bad\n>/ignored\n@22\n>\n:only\n";
+    let found = procscan::parse_process_report(text);
+    assert_eq!(found.len(), 2);
+    let a = &found[0];
+    assert_eq!(a.pid, 21);
+    assert_eq!(
+        a.exe.as_deref(),
+        Some(Path::new("/mnt/lib/steamapps/common/G/game.exe"))
+    );
+    assert_eq!(
+        a.cmdline,
+        [
+            "/mnt/lib/steamapps/common/G/game.exe",
+            "--name=with space",
+            ""
+        ]
+    );
+    assert_eq!(
+        a.libraries,
+        [
+            "/mnt/lib/steamapps/common/G/bin/x.dll",
+            "/with space/lib.so",
+            "libmako-render.so"
+        ]
+    );
+    assert_eq!(a.comm, "game.exe");
+    assert_eq!(a.start_ticks, 99);
+    assert_eq!(procscan::steam_app_id(a), Some(9));
+    assert_eq!(found[1].exe, None);
+    assert_eq!(found[1].cmdline, ["only"]);
+}
+
+#[test]
+fn normalize_and_under() {
+    assert_eq!(
+        procscan::normalize_path("Z:\\Home\\U\\Game\\"),
+        "/home/u/game"
+    );
+    assert_eq!(procscan::normalize_path("/Home/U/Game/"), "/home/u/game");
+    assert_eq!(procscan::normalize_path("/"), "/");
+    assert!(procscan::is_under("/home/u/game", "/home/u/game/bin/x.exe"));
+    assert!(procscan::is_under("/home/u/game", "/home/u/game"));
+    assert!(!procscan::is_under("/home/u/game", "/home/u/game2/x"));
+}
+
+#[test]
+fn scan_proc_reads_maps_of_processes_under_extra_dirs() {
+    let tmp = tempfile::tempdir().unwrap();
+    let proc = tmp.path().join("proc");
+    fs::create_dir(&proc).unwrap();
+    let game = "/home/u/Games/Lutris Game";
+    // 51: exe under the dir. 52: wine preloader, maps and a Z: argument.
+    // 53: maps a file under the dir only. 54: unrelated.
+    add_proc(
+        &proc,
+        51,
+        "game.exe",
+        b"",
+        &format!("7f00 r--p 0 0:0 1 {game}/bin/up.dll\n"),
+        Some(&format!("{game}/game.exe")),
+    );
+    add_proc(
+        &proc,
+        52,
+        "wine64-preloader",
+        b"",
+        &format!("7f00 r--p 0 0:0 1 {game}/Bin/UP.DLL\n"),
+        Some("/opt/wine/bin/wine64-preloader"),
+    );
+    fs::write(
+        proc.join("52/cmdline"),
+        "Z:\\home\\u\\Games\\Lutris Game\\game.exe\0",
+    )
+    .unwrap();
+    add_proc(
+        &proc,
+        53,
+        "helper",
+        b"",
+        &format!("7f00 r--p 0 0:0 1 {game}/data/pack.bin\n"),
+        Some("/usr/bin/helper"),
+    );
+    add_proc(
+        &proc,
+        54,
+        "plain",
+        b"",
+        "7f00 r--p 0 0:0 1 /usr/lib/libc.so\n",
+        Some("/usr/bin/plain"),
+    );
+    let uid = uid_of(&proc);
+
+    let dirs = [PathBuf::from(game)];
+    let found = procscan::scan_proc_with(&proc, uid, &dirs);
+    assert_eq!(found.len(), 4);
+    assert_eq!(found[0].libraries, [format!("{game}/bin/up.dll")]);
+    assert_eq!(
+        found[0].exe.as_deref(),
+        Some(Path::new(&format!("{game}/game.exe")))
+    );
+    assert_eq!(found[1].libraries, [format!("{game}/Bin/UP.DLL")]);
+    assert_eq!(found[2].libraries, [format!("{game}/data/pack.bin")]);
+    assert!(found[3].libraries.is_empty());
+
+    // Without directories nothing but Steam processes gets its maps read.
+    let plain = procscan::scan_proc_with(&proc, uid, &[]);
+    assert!(plain.iter().all(|p| p.libraries.is_empty()));
+
+    // `scan_with` outside Flatpak does the same through the entry point.
+    let env = HostEnv::default();
+    let via = procscan::scan_with(&env, &proc, &dirs);
+    assert_eq!(via[0].libraries.len(), 1);
+    assert!(procscan::scan(&env, &proc)[0].libraries.is_empty());
+}
+
+#[test]
+fn host_script_reports_selected_processes() {
+    use fgsa_core::hostenv::PROCESS_SCRIPT;
+    use std::process::Command;
+
+    let tmp = tempfile::tempdir().unwrap();
+    let proc = tmp.path().join("proc");
+    fs::create_dir(&proc).unwrap();
+    let game = tmp.path().join("my games/Foo Game");
+    let game_s = game.to_str().unwrap();
+    add_proc(
+        &proc,
+        61,
+        "steamgame",
+        b"SteamAppId=70\0HOME=/h\0",
+        "7f00 r--p 0 0:0 1 /usr/lib/libc.so\n7f01 r--p 0 0:0 1 /usr/lib/libc.so\n",
+        Some("/x/steamgame"),
+    );
+    add_proc(
+        &proc,
+        62,
+        "wine64-preloader",
+        b"",
+        &format!("7f00 r--p 0 0:0 1 {game_s}/bin/up dll.dll\n"),
+        Some("/opt/wine"),
+    );
+    add_proc(
+        &proc,
+        63,
+        "foo.exe",
+        b"",
+        "",
+        Some(&format!("{game_s}/foo.exe")),
+    );
+    add_proc(
+        &proc,
+        64,
+        "plain",
+        b"",
+        "7f00 r--p 0 0:0 1 /usr/lib/x.so\n",
+        Some("/bin/p"),
+    );
+
+    let run = |dirs: &[&str]| {
+        let out = Command::new("sh")
+            .args(["-c", PROCESS_SCRIPT, "sh"])
+            .args(dirs)
+            .env("FGSA_PROC_ROOT", &proc)
+            .output()
+            .unwrap();
+        assert!(out.status.success());
+        procscan::parse_process_report(&String::from_utf8_lossy(&out.stdout))
+    };
+
+    let none = run(&[]);
+    assert_eq!(none.iter().map(|p| p.pid).collect::<Vec<_>>(), [61]);
+    assert_eq!(none[0].libraries, ["/usr/lib/libc.so"]);
+    assert_eq!(none[0].cmdline, ["/x/steamgame", "--flag"]);
+    assert_eq!(none[0].exe.as_deref(), Some(Path::new("/x/steamgame")));
+    assert_eq!(none[0].start_ticks, 500);
+
+    // A directory with spaces, passed as an argument (no shell quoting involved).
+    let with = run(&[game_s]);
+    assert_eq!(with.iter().map(|p| p.pid).collect::<Vec<_>>(), [61, 62, 63]);
+    assert_eq!(with[1].libraries, [format!("{game_s}/bin/up dll.dll")]);
+    assert_eq!(
+        with[2].exe.as_deref(),
+        Some(Path::new(&format!("{game_s}/foo.exe")))
+    );
+    // A hostile directory name is just text.
+    let odd = run(&["$(touch pwned); '\"x"]);
+    assert_eq!(odd.len(), 1);
+    assert!(!Path::new("pwned").exists());
+}
