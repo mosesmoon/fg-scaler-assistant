@@ -17,4 +17,5 @@ tungstenite = "0.30.0"
 ureq = "3.5.2"
 
 [dev-dependencies]
+fgsa-testkit = { path = "../fgsa-testkit" }
 tempfile = "3.27.0"

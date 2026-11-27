@@ -343,6 +343,7 @@ name = "fgsa-steam"
 version = "0.1.0"
 dependencies = [
  "fgsa-core",
+ "fgsa-testkit",
  "log",
  "serde",
  "serde_json",
