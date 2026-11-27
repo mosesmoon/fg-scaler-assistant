@@ -1,0 +1,25 @@
+[package]
+name = "fgsa-scaler"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+fgsa-core = { version = "0.1.0", path = "../fgsa-core" }
+fgsa-updater = { version = "0.1.0", path = "../fgsa-updater" }
+hex = "0.4.3"
+log = "0.4.35"
+memmap2 = "0.9.12"
+regex = "1.13.2"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sha2 = "0.11.2"
+thiserror = "2.0.21"
+walkdir = "2.5.1"
+
+[dev-dependencies]
+fgsa-testkit = { path = "../fgsa-testkit" }
+tempfile = "3.27.0"

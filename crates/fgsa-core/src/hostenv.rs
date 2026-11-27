@@ -1,0 +1,1 @@
+//! hostenv module (placeholder).

@@ -1,0 +1,1 @@
+//! heroic module (placeholder).

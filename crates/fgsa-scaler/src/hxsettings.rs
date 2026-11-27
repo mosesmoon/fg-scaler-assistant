@@ -1,0 +1,1 @@
+//! hxsettings module (placeholder).
