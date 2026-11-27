@@ -2032,6 +2032,58 @@ fn wine_comes_from_proton_newest_first() {
     );
 }
 
+#[test]
+fn proton_folders_are_ordered_by_version_numbers() {
+    let host_dir = TestDir::new();
+    let host = host_with_path(&host_dir.join("bin"));
+    let pick = |names: &[&str]| {
+        let tmp = TestDir::new();
+        let common = tmp.join("common");
+        for name in names {
+            make_wine(&common.join(name).join("files/bin/wine"));
+        }
+        let wine = toolchain::find_wine(std::slice::from_ref(&common), &[], &host).unwrap();
+        Path::new(&wine)
+            .ancestors()
+            .nth(3)
+            .and_then(|p| p.file_name())
+            .unwrap()
+            .to_string_lossy()
+            .into_owned()
+    };
+    assert_eq!(
+        pick(&["Proton 8.0", "Proton 9.0-4", "Proton 10.0"]),
+        "Proton 10.0"
+    );
+    assert_eq!(pick(&["Proton 9.0", "Proton 9.0-4"]), "Proton 9.0-4");
+    assert_eq!(
+        pick(&["Proton 9.0", "Proton 9.0-4", "Proton 8.0"]),
+        "Proton 9.0-4"
+    );
+    // named builds keep coming before numbered ones
+    assert_eq!(
+        pick(&["Proton 10.0", "Proton Hotfix", "Proton 9.0"]),
+        "Proton Hotfix"
+    );
+
+    // custom builds, every name counts
+    let tmp = TestDir::new();
+    let compat = tmp.join("compat");
+    for name in ["GE-Proton9-27", "GE-Proton10-12", "GE-Proton10-4"] {
+        make_wine(&compat.join(name).join("files/bin/wine"));
+    }
+    let wine = toolchain::find_wine(&[], std::slice::from_ref(&compat), &host).unwrap();
+    assert_eq!(
+        Path::new(&wine)
+            .ancestors()
+            .nth(3)
+            .unwrap()
+            .file_name()
+            .unwrap(),
+        "GE-Proton10-12"
+    );
+}
+
 // ---- the default runner --------------------------------------------------------------------
 
 #[test]

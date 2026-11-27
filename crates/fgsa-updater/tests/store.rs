@@ -186,3 +186,189 @@ fn stale_and_installed_versions() {
             .is_empty()
     );
 }
+
+fn plain(name: &str, body: &[u8]) -> Asset {
+    Asset {
+        name: name.into(),
+        url: serve(body.to_vec(), 1),
+        sha256: sha256(body),
+        size: body.len() as u64,
+        archive: ArchiveKind::None,
+        members: Vec::new(),
+        when: None,
+    }
+}
+
+fn comp(assets: &[&Asset]) -> ComponentEntry {
+    ComponentEntry {
+        version: "1".into(),
+        supported: None,
+        notes: None,
+        experimental: false,
+        assets: assets.iter().map(|a| (*a).clone()).collect(),
+    }
+}
+
+fn dir_entries(path: &std::path::Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(path)
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn three_plain_assets_share_one_folder() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = Store::new(tmp.path());
+    let (a, b, c) = (
+        plain("a.dll", b"AA"),
+        plain("b.dll", b"BB"),
+        plain("c.ini", b"CC"),
+    );
+    let all = [&a, &b, &c];
+    let mut last = (0, 0);
+    let dir = store
+        .install_all("k", &comp(&all), &all, &UreqOpener, &mut |d, t| {
+            last = (d, t)
+        })
+        .unwrap();
+    assert_eq!(dir, store.folder("k", "1"));
+    assert_eq!(last, (6, 6));
+    for (n, body) in [("a.dll", "AA"), ("b.dll", "BB"), ("c.ini", "CC")] {
+        assert_eq!(
+            std::fs::read_to_string(store.path("k", "1", n)).unwrap(),
+            body
+        );
+    }
+    assert!(store.ready_assets("k", "1", &all));
+    assert!(store.ready_assets("k", "1", &[&a]));
+    assert_eq!(dir_entries(tmp.path()), vec!["k-1"]);
+    let record: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.join(RECORD_FILE)).unwrap()).unwrap();
+    assert_eq!(record["files"]["b.dll"], sha256(b"BB"));
+}
+
+#[test]
+fn zip_and_plain_mixed() {
+    let body = make_zip(&[("x/1", b"1", 0o644), ("2", b"2", 0o644)]);
+    let z = asset(serve(body.clone(), 1), &body, &[]);
+    let p = plain("extra.txt", b"E");
+    let all = [&z, &p];
+    let tmp = tempfile::tempdir().unwrap();
+    let store = Store::new(tmp.path());
+    assert!(!store.ready_assets("k", "1", &all));
+    store
+        .install_all("k", &comp(&all), &all, &UreqOpener, &mut |_, _| {})
+        .unwrap();
+    assert!(store.path("k", "1", "x/1").is_file());
+    assert!(store.path("k", "1", "2").is_file());
+    assert!(store.path("k", "1", "extra.txt").is_file());
+    assert!(store.ready_assets("k", "1", &all));
+}
+
+#[test]
+fn complete_folder_returns_early() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = Store::new(tmp.path());
+    let (a, b) = (plain("a", b"A"), plain("b", b"B"));
+    let all = [&a, &b];
+    store
+        .install_all("k", &comp(&all), &all, &UreqOpener, &mut |_, _| {})
+        .unwrap();
+    // The servers accepted one request each: a second run must not download.
+    let mut calls = 0;
+    store
+        .install_all("k", &comp(&all), &all, &UreqOpener, &mut |_, _| calls += 1)
+        .unwrap();
+    assert_eq!(calls, 0);
+}
+
+#[test]
+fn incomplete_folder_is_completed() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = Store::new(tmp.path());
+    let (a, b, c) = (plain("a", b"A"), plain("b", b"B"), plain("c", b"C"));
+    store
+        .install("k", &comp(&[&a]), &a, &UreqOpener, &mut |_, _| {})
+        .unwrap();
+    assert!(store.ready_assets("k", "1", &[&a]));
+    let all = [&a, &b, &c];
+    assert!(!store.ready_assets("k", "1", &all));
+    let mut last = (0, 0);
+    store
+        .install_all("k", &comp(&all), &all, &UreqOpener, &mut |d, t| {
+            last = (d, t)
+        })
+        .unwrap();
+    // Only the two missing assets were fetched (a's server is spent).
+    assert_eq!(last, (2, 2));
+    assert!(store.ready_assets("k", "1", &all));
+    assert_eq!(
+        std::fs::read_to_string(store.path("k", "1", "a")).unwrap(),
+        "A"
+    );
+    assert_eq!(dir_entries(tmp.path()), vec!["k-1"]);
+}
+
+#[test]
+fn colliding_paths_are_rejected_before_download() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = Store::new(tmp.path());
+    let a = plain("same.bin", b"A");
+    let body = make_zip(&[("same.bin", b"Z", 0o644)]);
+    let z = asset("http://127.0.0.1:1/never".into(), &body, &["same.bin"]);
+    for pair in [[&a, &a], [&a, &z]] {
+        let err = store
+            .install_all("k", &comp(&pair), &pair, &UreqOpener, &mut |_, _| {})
+            .unwrap_err();
+        assert!(
+            matches!(err, StoreError::PathCollision(ref p) if p == "same.bin"),
+            "{err}"
+        );
+    }
+    assert!(dir_entries(tmp.path()).is_empty());
+}
+
+#[test]
+fn failed_second_download_leaves_nothing() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = Store::new(tmp.path());
+    let a = plain("a", b"A");
+    let mut b = plain("b", b"B");
+    b.sha256 = sha256(b"wrong");
+    let all = [&a, &b];
+    let err = store
+        .install_all("k", &comp(&all), &all, &UreqOpener, &mut |_, _| {})
+        .unwrap_err();
+    assert!(matches!(err, StoreError::Fetch(_)), "{err}");
+    assert!(dir_entries(tmp.path()).is_empty());
+    assert!(!store.ready_assets("k", "1", &all));
+}
+
+#[test]
+fn old_record_without_assets_field_reads() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = Store::new(tmp.path());
+    let dir = tmp.path().join("k-1");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("a"), "A").unwrap();
+    std::fs::write(
+        dir.join(RECORD_FILE),
+        format!(
+            r#"{{"key":"k","version":"1","url":"u","files":{{"a":"{}"}}}}"#,
+            sha256(b"A")
+        ),
+    )
+    .unwrap();
+    let a = plain("a", b"A");
+    assert!(store.ready_assets("k", "1", &[&a]));
+    assert!(store.ready("k", "1", &[]));
+    assert_eq!(store.installed_versions("k"), vec!["1"]);
+    // An archive without members needs the marker an old record lacks.
+    let body = make_zip(&[("a", b"A", 0o644)]);
+    let z = asset("u".into(), &body, &[]);
+    assert!(!store.ready_assets("k", "1", &[&z]));
+}

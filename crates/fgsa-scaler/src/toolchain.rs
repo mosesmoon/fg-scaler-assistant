@@ -607,10 +607,29 @@ fn is_executable(path: &Path) -> bool {
     fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
 }
 
+/// Digit runs of a folder name as a version tuple (`GE-Proton10-12` gives `[10, 12]`).
+fn version_numbers(name: &str) -> Vec<u64> {
+    name.split(|c: char| !c.is_ascii_digit())
+        .filter(|part| !part.is_empty())
+        .map(|part| part.parse().unwrap_or(u64::MAX))
+        .collect()
+}
+
+/// Newest first: names without a number come before numbered ones (reverse name order among
+/// themselves, as before), numbered ones by descending version tuple, ties by reverse name.
+fn proton_order(a: &str, b: &str) -> std::cmp::Ordering {
+    let (va, vb) = (version_numbers(a), version_numbers(b));
+    match (va.is_empty(), vb.is_empty()) {
+        (true, false) => std::cmp::Ordering::Less,
+        (false, true) => std::cmp::Ordering::Greater,
+        _ => vb.cmp(&va).then_with(|| b.cmp(a)),
+    }
+}
+
 /// Wine from Steam's Proton first (`steam_common`: library `steamapps/common` folders, only
 /// `Proton*` entries; then `compat_tools`: `compatibilitytools.d` folders, every entry), each
-/// folder's entries in reverse name order (plain string order, as the Python); else the host's
-/// `wine` or `wine64`.
+/// folder's entries newest first (by the version numbers in the name, unnumbered names
+/// before numbered ones); else the host's `wine` or `wine64`.
 pub fn find_wine(
     steam_common: &[PathBuf],
     compat_tools: &[PathBuf],
@@ -626,7 +645,7 @@ pub fn find_wine(
                 .flatten()
                 .map(|e| e.file_name().to_string_lossy().into_owned())
                 .collect();
-            names.sort_by(|a, b| b.cmp(a));
+            names.sort_by(|a, b| proton_order(a, b));
             for name in names {
                 if only_proton && !name.starts_with("Proton") {
                     continue;
