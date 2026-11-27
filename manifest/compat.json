@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "games": {
+    "aquietplacetheroadahead": {"optiscaler_name": "winmm.dll"},
+    "deadoralive6": {"optiscaler_name": "d3d12.dll"},
+    "deadoralive6lastround": {"optiscaler_name": "d3d12.dll"},
+    "dragonagetheveilguard": {"optiscaler_name": "winmm.dll"},
+    "forspoken": {"optiscaler_name": "d3d12.dll"},
+    "grandtheftautosanandreasthedefinitiveedition": {"optiscaler_name": "d3d12.dll"},
+    "grandtheftautovicecitythedefinitiveedition": {"optiscaler_name": "d3d12.dll"},
+    "grandtheftautoiiithedefinitiveedition": {"optiscaler_name": "d3d12.dll"},
+    "immortalsofaveum": {"optiscaler_name": "d3d12.dll"},
+    "indika": {"optiscaler_name": "d3d12.dll"},
+    "marvelsmidnightsuns": {"optiscaler_name": "d3d12.dll"},
+    "needforspeedunbound": {"optiscaler_name": "d3d12.dll"},
+    "redfall": {"optiscaler_name": "winmm.dll"},
+    "thecastingoffrankstone": {"optiscaler_name": "winmm.dll"},
+    "wildhearts": {"optiscaler_name": "winmm.dll"},
+    "enshrouded": {
+      "optiscaler_name": "dbghelp.dll",
+      "hide": ["helixsr-dropin"],
+      "notes_key": "compat.enshrouded.vulkan"
+    },
+    "gearsofwaredday": {
+      "hide": ["helixsr-dropin"],
+      "notes_key": "compat.gears-of-war-e-day.anti-cheat"
+    },
+    "diabloiv": {
+      "hide": ["helixsr-dropin"],
+      "notes_key": "compat.diablo-iv.drop-in-crash"
+    },
+    "1091500": {
+      "hide": ["helixsr-dropin"],
+      "notes_key": "compat.cyberpunk-2077.fsr4-option"
+    },
+    "4115450": {
+      "hide": ["helixsr-dropin"],
+      "notes_key": "compat.phantom-blade-zero.fsr4-files"
+    }
+  }
+}

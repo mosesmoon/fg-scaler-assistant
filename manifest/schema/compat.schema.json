@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "FG-Scaler Assistant game compatibility database",
+  "description": "Per-game compatibility data parsed by fgsa_updater::manifest::CompatDb. Keys are Steam appids (digits) or normalised titles (lower-case alphanumerics); xtask validate-manifest checks the key rule that a schema cannot express.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema"],
+  "properties": {
+    "schema": {
+      "description": "Schema version of this file; this build understands version 1.",
+      "const": 1
+    },
+    "games": {
+      "description": "Games by Steam appid or normalised title.",
+      "type": "object",
+      "propertyNames": {"minLength": 1},
+      "additionalProperties": {"$ref": "#/$defs/game"}
+    }
+  },
+  "$defs": {
+    "game": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "optiscaler_name": {
+          "description": "Proxy DLL name OptiScaler should use for this game.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.-]+\\.(dll|asi)$"
+        },
+        "hide": {
+          "description": "Backend ids hidden for this game.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": ["helixsr-dropin", "helixsr-scaler", "optiscaler", "opti-helix", "anr-fg"]
+          },
+          "default": []
+        },
+        "notes_key": {
+          "description": "Stable translation key of the note shown for this game, e.g. compat.enshrouded.vulkan.",
+          "type": "string",
+          "pattern": "^compat\\.[a-z0-9][a-z0-9.-]*$"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,257 @@
+{
+  "schema": 1,
+  "generated": "2026-11-28",
+  "components": {
+    "mako-renderer": {
+      "version": "5.0.0",
+      "supported": "Renderer release render-v5.0.0 (paired with MAKO Decky plugin-v5.0.0)",
+      "notes": "Renderer releases are tagged render-v*; no SHA256SUMS asset is published, per-file hashes are inside the linux tarball.",
+      "experimental": false,
+      "assets": [
+        {
+          "name": "MAKO-Renderer-v5.0.0-linux.tar.xz",
+          "url": "https://github.com/eugeniosegala/MAKO/releases/download/render-v5.0.0/MAKO-Renderer-v5.0.0-linux.tar.xz",
+          "sha256": "c59eda9681aab614474fc74a99194fe6445190fcea500eed89367e09b299fb9f",
+          "size": 8734820,
+          "archive": "tar.xz",
+          "members": [],
+          "when": {"kind": "native"}
+        },
+        {
+          "name": "MAKO-Renderer-v5.0.0-flatpaks.tar.xz",
+          "url": "https://github.com/eugeniosegala/MAKO/releases/download/render-v5.0.0/MAKO-Renderer-v5.0.0-flatpaks.tar.xz",
+          "sha256": "683037a3643fae40b02e7d2ce2ba443c1b2c70191707aa284fe46a9adb009ff5",
+          "size": 156694940,
+          "archive": "tar.xz",
+          "members": [],
+          "when": {"kind": "flatpak"}
+        },
+        {
+          "name": "mako-renderer-bin-5.0.0-1-x86_64.pkg.tar.zst",
+          "url": "https://github.com/eugeniosegala/MAKO/releases/download/render-v5.0.0/mako-renderer-bin-5.0.0-1-x86_64.pkg.tar.zst",
+          "sha256": "acad8403f68914e3d5a7ae4227f3ff47472f2523de553af2423e5ff3a36934f1",
+          "size": 12393248,
+          "archive": "none",
+          "members": [],
+          "when": {"kind": "arch"}
+        }
+      ]
+    },
+    "optiscaler": {
+      "version": "0.9.5",
+      "supported": "Latest stable upstream (v0.9.5, 2026-11-16); Decky Framegen v0.17 and DMFG still pin 0.9.4",
+      "notes": "7z archive; needs a BCJ2-capable extractor (7zz).",
+      "experimental": false,
+      "assets": [
+        {
+          "name": "Optiscaler_0.9.5-final.20261116.7z",
+          "url": "https://github.com/optiscaler/OptiScaler/releases/download/v0.9.5/Optiscaler_0.9.5-final.20261116.7z",
+          "sha256": "77e3ed76bed04e1fb32bacb5a72799ff172f3da22ed5231c0cf3e84fe6761662",
+          "size": 70418897,
+          "archive": "7z",
+          "members": [],
+          "when": null
+        }
+      ]
+    },
+    "optiscaler-nightly": {
+      "version": "nightly-20261108",
+      "supported": "Pinned nightly used for the FSR 4.1.2 Lite injector",
+      "notes": "Pre-release; nightlies are pruned after about three months. Asset names of newer nightlies carry a commit suffix.",
+      "experimental": false,
+      "assets": [
+        {
+          "name": "OptiScaler_v10.0.0-pre1_20261108.7z",
+          "url": "https://github.com/optiscaler/OptiScaler-nightly/releases/download/nightly-20261108/OptiScaler_v10.0.0-pre1_20261108.7z",
+          "sha256": "e068504b84c892507602688bba357f7f66fad6a43c661ad60c15bb4947ac6417",
+          "size": 72359584,
+          "archive": "7z",
+          "members": [],
+          "when": null
+        }
+      ]
+    },
+    "optipatcher": {
+      "version": "0.39",
+      "supported": "Pinned build (base v0.39, commit 3c4a858c364a56c33219627cefe261782037a870, built 2026-04-17) from the Bleeding-Edge mirror",
+      "notes": "Mirror of the mutable upstream rolling asset; upstream OptiPatcher.asi is not pinned here.",
+      "experimental": false,
+      "assets": [
+        {
+          "name": "OptiPatcher_rolling.asi",
+          "url": "https://github.com/xXJSONDeruloXx/OptiScaler-Bleeding-Edge/releases/download/bins-for-optipatcher-rolling/OptiPatcher_rolling.asi",
+          "sha256": "88b9e1be3559737cd205fdf5f2c8550cf1923fb1def4c603e5bf03c3e84131b1",
+          "size": 75264,
+          "archive": "none",
+          "members": [],
+          "when": null
+        }
+      ]
+    },
+    "fsr4-dll": {
+      "version": "4.1.2-cyboman-dll-2026-11-22",
+      "supported": "Cyboman FSR 4.1.2 override packs, release dll-2026-11-22",
+      "notes": "Single-player only; never for Radeon RX 9000 (RDNA 4), which runs AMD's own FSR 4. Each pack holds four folders (exact, lossy, 4.1.2l-exact, 4.1.2l-lossy); members are not listed here.",
+      "experimental": false,
+      "assets": [
+        {
+          "name": "fsr4.1.2-cyboman-rx7000-2026-11-22.7z",
+          "url": "https://github.com/zgauthier2000/fsr4-shader-performance-overrides/releases/download/dll-2026-11-22/fsr4.1.2-cyboman-rx7000-2026-11-22.7z",
+          "sha256": "bcd719dca0bfb791aec8987bad796eceb65fc887b3d1d45a4969d7b55e6f195d",
+          "size": 13284673,
+          "archive": "7z",
+          "members": [],
+          "when": {"gpu_pack": "rx7000"}
+        },
+        {
+          "name": "fsr4.1.2-cyboman-rx6000-2026-11-22.7z",
+          "url": "https://github.com/zgauthier2000/fsr4-shader-performance-overrides/releases/download/dll-2026-11-22/fsr4.1.2-cyboman-rx6000-2026-11-22.7z",
+          "sha256": "4dfb9c0cec1267aae759ed787aaac70d5dd0ef1a8125fcb8cef259bcc24f0181",
+          "size": 9877271,
+          "archive": "7z",
+          "members": [],
+          "when": {"gpu_pack": "rx6000"}
+        },
+        {
+          "name": "fsr4.1.2-igpu-cyboman-rdna3-2026-11-22.7z",
+          "url": "https://github.com/zgauthier2000/fsr4-shader-performance-overrides/releases/download/dll-2026-11-22/fsr4.1.2-igpu-cyboman-rdna3-2026-11-22.7z",
+          "sha256": "0443047f44cbfb9670dbc719e069df77be37cabcde02b76176d59f682d79091d",
+          "size": 9826318,
+          "archive": "7z",
+          "members": [],
+          "when": {"gpu_pack": "igpu_rdna3"}
+        },
+        {
+          "name": "fsr4.1.2-igpu-cyboman-rdna2-2026-11-22.7z",
+          "url": "https://github.com/zgauthier2000/fsr4-shader-performance-overrides/releases/download/dll-2026-11-22/fsr4.1.2-igpu-cyboman-rdna2-2026-11-22.7z",
+          "sha256": "8dd65d22b20f968f0d6529716cbcd05b12ca93d8e543f1e878fc5e08bbb1099c",
+          "size": 9889144,
+          "archive": "7z",
+          "members": [],
+          "when": {"gpu_pack": "igpu_rdna2"}
+        }
+      ]
+    },
+    "fsr4-valve-deck": {
+      "version": "4.1.1-valve-2.3.0.2913",
+      "supported": "Steam Deck / RDNA2 build used with the pre10 injector (FSR4 ForceModel=2)",
+      "notes": "The archive-native upscaler (sha256 d0dcccc74a43c44ba435b7a369b456e0970d8a4464e4bd683119b374f2c9fb46) comes from OptiScaler 0.9.4 and has no size here, so it is not listed.",
+      "experimental": false,
+      "assets": [
+        {
+          "name": "amdxcffx64_valve_2.3.0.2913.dll",
+          "url": "https://github.com/xXJSONDeruloXx/OptiScaler-Bleeding-Edge/releases/download/fsr-4-1-1-rdna2/amdxcffx64.dll",
+          "sha256": "4e7dc37aebea3a90e3d3cc43e24cb2b54176b2535315f20dbe63b3b7cfc56b1e",
+          "size": 65657608,
+          "archive": "none",
+          "members": [],
+          "when": null
+        },
+        {
+          "name": "amdxc64.dll",
+          "url": "https://github.com/xXJSONDeruloXx/OptiScaler-Bleeding-Edge/releases/download/fsr-4-1-1-rdna2/amdxc64.dll",
+          "sha256": "a0a0af61d475e30a70966b3459f3793df772faf8f26ae3261d10554ff592cbd5",
+          "size": 72656088,
+          "archive": "none",
+          "members": [],
+          "when": null
+        },
+        {
+          "name": "OptiScaler_0.10.0-pre1.20260622_135940.dll",
+          "url": "https://github.com/xXJSONDeruloXx/OptiScaler-Bleeding-Edge/releases/download/fsr-4-1-1-rdna2/OptiScaler_0.10.0-pre1.20260622_135940.dll",
+          "sha256": "b374b19081cc066365d0c6da4808d768e16469b0cbdfc478b6e95999947d5364",
+          "size": 25691136,
+          "archive": "none",
+          "members": [],
+          "when": null
+        }
+      ]
+    },
+    "helixsr": {
+      "version": "3.4.1",
+      "supported": "Latest stable HelixSR release (2026-11-17); official GitHub release asset only, not mirrored",
+      "notes": "HelixSR Freeware License: redistribution only unmodified and complete. The entry points at the official release; the client downloads it and runs HelixSR's own setup.",
+      "experimental": false,
+      "assets": [
+        {
+          "name": "HelixSR-3.4.1.zip",
+          "url": "https://github.com/lonewolf0622/HelixSR/releases/download/v3.4.1/HelixSR-3.4.1.zip",
+          "sha256": "31ab3fcee0aa385712c123c6717dc579c60aeaeff40f705dbe91753f96ac46da",
+          "size": 294792182,
+          "archive": "zip",
+          "members": [],
+          "when": null
+        }
+      ]
+    },
+    "helixsr-legacy": {
+      "version": "1.9.3",
+      "supported": "OptiScaler + HelixSR (stock OptiScaler runs the 1.9.x DLL; HelixSR 2.0+ needs its own OptiScaler build)",
+      "notes": "Official GitHub release assets only, not mirrored. HelixSR Scaler 1.0.6 is the companion build for HelixSR Scaler.",
+      "experimental": false,
+      "assets": [
+        {
+          "name": "HelixSR-1.9.3.zip",
+          "url": "https://github.com/lonewolf0622/HelixSR/releases/download/v1.9.3/HelixSR-1.9.3.zip",
+          "sha256": "7094b7afd006ab56231c880fcd358f115b114ee0734baa19d497a3e42da0a1d1",
+          "size": 136076974,
+          "archive": "zip",
+          "members": [],
+          "when": null
+        },
+        {
+          "name": "HelixSR-Scaler-1.0.6.zip",
+          "url": "https://github.com/lonewolf0622/HelixSR/releases/download/v1.9.3/HelixSR-Scaler-1.0.6.zip",
+          "sha256": "1256a5c51ba0db804d60c5ad896a06a17134f8b130a68fabda41621e8dc650af",
+          "size": 133228253,
+          "archive": "zip",
+          "members": [],
+          "when": null
+        },
+        {
+          "name": "HelixSR-Scaler-1.0.6-linux.tar.gz",
+          "url": "https://github.com/lonewolf0622/HelixSR/releases/download/v1.9.3/HelixSR-Scaler-1.0.6-linux.tar.gz",
+          "sha256": "ddd28a2b6f2bb125ba361a000bea21b0fb3b9a74a47e7f649f8857cea03ea667",
+          "size": 132259214,
+          "archive": "tar.gz",
+          "members": [],
+          "when": null
+        }
+      ]
+    },
+    "anr-fg": {
+      "version": "V.B20",
+      "supported": "Beta release FG-V.B20 (2026-11-19); closed-source, used only through its own installer",
+      "notes": "Experimental. Only the full package (the one DMFG uses) is listed. Newer beta releases appear every 1-3 days and are untested until checked.",
+      "experimental": true,
+      "assets": [
+        {
+          "name": "anr-fg-V.B20-full.zip",
+          "url": "https://github.com/apex-compute/ANR/releases/download/FG-V.B20/anr-fg-V.B20-full.zip",
+          "sha256": "999e8b08ac177749880d75018bbe02f6d184730bbd3bb13b68633860bf491598",
+          "size": 11729994,
+          "archive": "zip",
+          "members": [],
+          "when": null
+        }
+      ]
+    },
+    "python-portable": {
+      "version": "3.14.8+20261003",
+      "supported": "python-build-standalone build used by the HelixSR setup (numpy and zstd capable)",
+      "notes": "Install-only CPython archive.",
+      "experimental": false,
+      "assets": [
+        {
+          "name": "cpython-3.14.8+20261003-x86_64-unknown-linux-gnu-install_only.tar.gz",
+          "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261003/cpython-3.14.8%2B20261003-x86_64-unknown-linux-gnu-install_only.tar.gz",
+          "sha256": "371b6c281bbb09b29279e9e3a2996bab4ae2ea03cca52bf869f8bd89286b0ae8",
+          "size": 75007267,
+          "archive": "tar.gz",
+          "members": [],
+          "when": null
+        }
+      ]
+    }
+  }
+}
