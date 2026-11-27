@@ -3,4 +3,4 @@
 /**
  * The FSR 4 DLL in use.
  */
-export type Fsr4Build = "exact" | "lossy" | "lite" | "lite_lossy" | "native";
+export type Fsr4Build = "exact" | "lossy" | "lite" | "lite_lossy" | "native" | "valve_deck" | "amd_lite";

@@ -180,8 +180,9 @@ key：`mako-renderer`（含 flatpak bundle、arch pkg）、`optiscaler`、`optis
 | 2 | T20 T21 T22 T25 T26 T27 T28 T17 | ✅ 完成並合併（sonnet×7、haiku×1；合併後 260 項測試通過）|
 | 3 | T23 T29 T30 T31 T33 T83 | ✅ 完成並合併（opus×1、sonnet×5；合併後 476 項測試通過；T30 已由協調者審查交易與回滾核心）|
 | 3 | T16 | 等待 G1 |
-| 4 | T32 T34 T35 T36 T37 T38 T39 T41 T40 T42 | 進行中 |
-| 5 | T50 T52 T51 | 待辦 |
+| 4 | T32 T34 T35 T36 T37 T38 T39 T41 T40 T42 T43 | ✅ 完成並合併（opus×1、sonnet×10；合併後 832 項測試通過）|
+| 5a | T50 | 進行中 |
+| 5b | T51 T52 | 待辦（等 T50）|
 | 6 | T60(G1) T61 | 待辦 |
 | 7 | T70 T71 T72 T76 T73 T74 | 待辦 |
 | 8 | T75 T80 T81 T82 T84 | 待辦 |
@@ -229,3 +230,17 @@ G1（UI/UX 設計審核）：已送審（2026-11-28），等待使用者核准�
 - T29：只有證據完整的外部安裝會產生自動接手計畫；ANR FG、FSR4 Injector、無紀錄的 OptiScaler 一律列為手動。`apply_takeover` 只搬檔案，啟動選項與 ini 的還原步驟由呼叫端執行。
 - T33：系統套件、Decky 管理、來源不明的 layer 一律拒絕安裝。實際執行上游安裝程式未經測試，須實機驗證（遺留風險）。Flatpak 下 staging 目錄必須是主機看得到的路徑。
 - T83：自動 PR 只會改寫檔名可精確對應且有 digest 的元件，並標記 UNVERIFIED；不自動合併。
+- 2026-11-28：新增 **T43（第 4 波，sonnet／medium）**：元件庫 `Store::install_all` 支援多檔案元件（T38 回報 Valve Deck 版需要三個檔案同一資料夾），並把 Proton 資料夾排序改為依版本數字（T32 沿用舊工具的字串排序，`Proton 9.0` 會排在 `Proton 10.0` 前）。
+- 2026-11-28：第 5 波拆成 **5a（T50）→ 5b（T51、T52）**。原因：T51 寫入 `WINEDLLOVERRIDES` 需要 T50 的三啟動器啟動設定寫入層（`launch_apply`），且三個任務都會動到 `dto.rs`／`lib.rs`，同波平行會衝突。
+- 2026-11-28：協調者整合修正：T40 的 DTO（`Fsr4Build`、`FsrUpscaler`）補上 T38 同波新增的 `ValveDeck`、`AmdLite`、`OptiHelix`。
+
+### 第 4 波回報摘要
+- T35：著色器啟用狀態寫在各 profile 的 vkBasalt `.conf` 的 `effects` 行，不寫 `conf.toml`（上游規格：MAKO UI 會丟棄 `conf.toml` 的未知鍵）。參數鍵名用效果別名（如 `makoVibrance`），為推定值，須實機確認（遺留風險）。
+- T34：初始 `conf.toml` 依 MAKO Decky 的格式產生並以 `mako-cli validate` 驗證，失敗不留檔；已存在的檔案不動。`upsert_game` 需要範本參數（T50 處理）。
+- T36：Flatpak「相關 app」清單為自選（Steam、Heroic、Lutris、Bottles、Dolphin、PCSX2、RPCS3、RetroArch），待設計審核時確認。
+- T37：Remote Play 為自行實作（非呼叫 `mako-remote-play`），樣板只核對過 DMFG 帶的版本，須實機確認。診斷報告可能含路徑與程序名稱，介面須提醒使用者分享前先看過。
+- T38：AMD Lite 從約 1.7 GB 的驅動安裝檔抽 DLL 的流程未用真檔試過；`LoadAsiPlugins` 的 ini 區段為推定；Valve Deck、AMD Lite、OptiHelix 的 catalogue 標為 `verified: false`。RDNA2 內顯上會有多個「推薦」，介面只標一個，待 G1 決定。OptiHelix 的 HelixSR 檔案放在 `<exe>/ScalerAssistant/HelixSR-OptiScaler/`（避免被當成 DMFG 的安裝）。
+- T39：ANR FG 一律加 `WINEDLLOVERRIDES="dxgi=n,b"`（依其文件）；安裝前後以清點比對驗證，差異只回報不自動修。
+- T41：Flatpak 主機回報已含 exe、cmdline 與完整 maps；非 Steam 遊戲的執行中判斷用 `procscan::scan_with(.., extra_dirs)`。T40 開發時尚無此功能，T50／T51 接線時改用。
+- T42：測試用假 bridge 的 remove 是空操作，還原靠本工具的紀錄；真實 HelixSR bridge 行為須實機確認。
+- T40：「可更新」目前只對舊的 `lossy2` 觸發，預期元件版本要由 T51 傳入 `DtoContext`。標題排序未做中文筆畫排序。Heroic 遊戲沒有封面（Heroic 只快取遠端網址）。

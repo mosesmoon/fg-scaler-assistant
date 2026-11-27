@@ -3,4 +3,4 @@
 /**
  * FSR through OptiScaler.
  */
-export type FsrUpscaler = "fsr4" | "fsr3";
+export type FsrUpscaler = "fsr4" | "fsr3" | "opti_helix";

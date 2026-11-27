@@ -343,6 +343,8 @@ pub enum FsrUpscaler {
     Fsr4,
     /// FSR 3.1.
     Fsr3,
+    /// HelixSR 1.x running as OptiScaler's FSR 3.X upscaler ("OptiScaler + HelixSR").
+    OptiHelix,
 }
 
 /// The FSR 4 DLL in use.
@@ -360,6 +362,10 @@ pub enum Fsr4Build {
     LiteLossy,
     /// AMD's own DLL (RDNA 4).
     Native,
+    /// Valve's FSR 4.1.1 Steam Deck build.
+    ValveDeck,
+    /// AMD's FSR 4.1.2 Lite from the driver package.
+    AmdLite,
 }
 
 impl From<Fsr4Variant> for Fsr4Build {
@@ -370,6 +376,8 @@ impl From<Fsr4Variant> for Fsr4Build {
             Fsr4Variant::Lite => Fsr4Build::Lite,
             Fsr4Variant::LiteLossy => Fsr4Build::LiteLossy,
             Fsr4Variant::Native => Fsr4Build::Native,
+            Fsr4Variant::ValveDeck => Fsr4Build::ValveDeck,
+            Fsr4Variant::AmdLite => Fsr4Build::AmdLite,
         }
     }
 }
@@ -1249,6 +1257,7 @@ pub fn game_dto(
                 upscaler: match upscaler {
                     ScalerUpscaler::Fsr4 => FsrUpscaler::Fsr4,
                     ScalerUpscaler::Fsr3 => FsrUpscaler::Fsr3,
+                    ScalerUpscaler::OptiHelix => FsrUpscaler::OptiHelix,
                 },
                 variant: variant.map(Fsr4Build::from),
                 proxy_dll: optiscaler_name.clone(),
