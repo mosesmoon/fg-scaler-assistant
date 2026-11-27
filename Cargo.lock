@@ -290,11 +290,13 @@ name = "fgsa-mako"
 version = "0.1.0"
 dependencies = [
  "fgsa-core",
+ "fgsa-testkit",
  "fgsa-updater",
  "log",
  "regex",
  "serde",
  "serde_json",
+ "sha2",
  "tar",
  "tempfile",
  "thiserror",
