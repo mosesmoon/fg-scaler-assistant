@@ -10,7 +10,11 @@
 //! * [`games`]: the unified game model ([`games::Game`]), the scan and the merge rule, search,
 //!   filter and sort;
 //! * [`migrate`]: the one-time import of `mako-assistant` and `scaler-assistant` state;
-//! * [`dto`]: the serialisable types sent to the UIs (TypeScript bindings via `ts-rs`).
+//! * [`dto`]: the serialisable types sent to the UIs (TypeScript bindings via `ts-rs`);
+//! * [`launch_apply`]: the launch-settings layer (MAKO wrapper and `WINEDLLOVERRIDES` entry on
+//!   Steam, shortcut, Heroic and Lutris targets) and the machine actions behind it;
+//! * [`mako_ops`]: the MAKO operations of the service (status, install, enable, disable, import,
+//!   path sync, settings, live state, game start).
 
 pub mod combo;
 pub mod confirm;
@@ -24,6 +28,7 @@ pub mod scaler_ops;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use fgsa_core::gpu::{self, Fsr4Pack, Gpu, LegacyFsr4Setting};
@@ -36,7 +41,7 @@ use fgsa_mako::install::{HostArch, MakoEnv};
 use fgsa_scaler::dlloverride::OverrideRecord;
 use fgsa_scaler::helixsr::{self, SearchRoot};
 use fgsa_steam::discover::SteamInstallation;
-use fgsa_updater::manifest::CompatDb;
+use fgsa_updater::manifest::{CompatDb, ComponentEntry};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
@@ -776,6 +781,9 @@ pub struct Service {
     migration: Option<MigrationReport>,
     notices: Vec<WarningDto>,
     working: BTreeMap<GameId, Working>,
+    actions: Arc<dyn launch_apply::SystemActions>,
+    mako_backends: mako_ops::MakoBackends,
+    mako_component: Option<ComponentEntry>,
 }
 
 impl Service {
@@ -795,6 +803,9 @@ impl Service {
             store.save(&state)?;
         }
         Ok(Self {
+            actions: Arc::new(launch_apply::RealActions::new(&env)),
+            mako_backends: mako_ops::MakoBackends::system(&env),
+            mako_component: None,
             env,
             store,
             state,
@@ -876,7 +887,8 @@ impl Service {
         let Some(scan) = &self.scan else {
             return Vec::new();
         };
-        let ctx = dto::DtoContext::gather(&self.env, &self.state, &scan.games);
+        let ctx = dto::DtoContext::gather(&self.env, &self.state, &scan.games)
+            .with_live_options(self.live_launch_options());
         let mut list: Vec<GameDto> = scan
             .games
             .iter()
@@ -889,7 +901,8 @@ impl Service {
     /// One game for the UI.
     pub fn game_dto(&self, id: &GameId) -> Option<GameDto> {
         let game = self.game(id)?;
-        let ctx = dto::DtoContext::gather(&self.env, &self.state, std::slice::from_ref(game));
+        let ctx = dto::DtoContext::gather(&self.env, &self.state, std::slice::from_ref(game))
+            .with_live_options(self.live_launch_options());
         Some(dto::game_dto(game, &ctx, &self.state, self.working.get(id)))
     }
 

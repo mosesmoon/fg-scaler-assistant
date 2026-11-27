@@ -1160,7 +1160,12 @@ fn initial_configuration_is_usable_by_the_config_store() {
     let mut config = MakoConfig::open(sb.env.config_dir()).unwrap();
     assert_eq!(ensure_default_profile(&config), DefaultProfile::Present);
     let (name, created) = config
-        .upsert_game(&GameKey::Steam(42), "Some Game", &["Game.exe".to_string()])
+        .upsert_game(
+            &GameKey::Steam(42),
+            "Some Game",
+            &["Game.exe".to_string()],
+            None,
+        )
         .unwrap();
     assert!(created);
     let doc = parse_doc(&config.to_toml());

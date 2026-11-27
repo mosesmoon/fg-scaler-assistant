@@ -700,14 +700,18 @@ impl MakoConfig {
 
     /// Creates or refreshes the game's profile. Returns (profile name, created).
     ///
-    /// A new profile is a deep copy of the default profile `mako` (including
-    /// `handheld`/`docked` tables). The automatically detected processes are
-    /// replaced by `processes`; user-added aliases in `active_in` are kept.
+    /// A new profile is a deep copy of the template (including `handheld`/`docked`
+    /// tables): the profile named by `template` when given and present, else the
+    /// default profile `mako`, else the first profile. A configuration written by
+    /// MAKO's own UI has no `mako`; `crate::update::ensure_default_profile` names the
+    /// profile to copy then. The automatically detected processes are replaced by
+    /// `processes`; user-added aliases in `active_in` are kept.
     pub fn upsert_game(
         &mut self,
         key: &GameKey,
         display_name: &str,
         processes: &[String],
+        template: Option<&str>,
     ) -> Result<(String, bool), MakoConfigError> {
         if self.tables().next().is_none() {
             return Err(MakoConfigError::NoProfiles);
@@ -717,7 +721,7 @@ impl MakoConfig {
         let created = found.is_none();
         let name = match found {
             Some(name) => name,
-            None => self.create_profile(&safe_profile_name(display_name, key))?,
+            None => self.create_profile(&safe_profile_name(display_name, key), template)?,
         };
 
         let previous_captured: Vec<String> = self
@@ -759,10 +763,15 @@ impl MakoConfig {
         Ok((name, created))
     }
 
-    /// Appends a copy of the default profile under a unique name derived from `base`.
-    fn create_profile(&mut self, base: &str) -> Result<String, MakoConfigError> {
-        let source = self
-            .table(DEFAULT_PROFILE_NAME)
+    /// Appends a copy of the template profile under a unique name derived from `base`.
+    fn create_profile(
+        &mut self,
+        base: &str,
+        template: Option<&str>,
+    ) -> Result<String, MakoConfigError> {
+        let source = template
+            .and_then(|name| self.table(name))
+            .or_else(|| self.table(DEFAULT_PROFILE_NAME))
             .or_else(|| self.tables().next())
             .ok_or(MakoConfigError::NoProfiles)?;
         let mut copy = source.clone();

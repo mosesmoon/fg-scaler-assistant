@@ -1,0 +1,1048 @@
+#![allow(clippy::unwrap_used)]
+//! The launch-settings layer on the four write-target kinds: both fragments in every order,
+//! Steam running without a client, a running launcher, record-less removal, records, switching
+//! the proxy DLL, moving fragments with the write target and closing Steam.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::os::unix::fs::symlink;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+use fgsa_core::hostenv::HostError;
+use fgsa_launchers::model::LauncherKind;
+use fgsa_service::dto::FgSlot;
+use fgsa_service::games::{GameId, LaunchKind};
+use fgsa_service::launch_apply::{
+    ApplyOutcome, ApplyRoute, LaunchChange, LaunchError, SteamWrapperRecord, SystemActions,
+};
+use fgsa_service::{RecordKind, Service, ServiceEnv};
+use fgsa_steam::cef::CefError;
+use fgsa_steam::client::ClientError;
+use fgsa_testkit::launchers::{
+    FakeHeroic, FakeLutris, HeroicGame, HeroicStore, LutrisGame, LutrisLayout, heroic_native_root,
+};
+use fgsa_testkit::steam::{FakeSteam, GameSpec, Shortcut};
+use fgsa_testkit::{TestDir, mkdir, write};
+
+const USER: u32 = 12345;
+const SHORTCUT_1: u32 = 3_000_000_001;
+const SHORTCUT_2: u32 = 3_000_000_002;
+
+// ---------------------------------------------------------------------------------------------
+// Fixtures
+// ---------------------------------------------------------------------------------------------
+
+struct Fx {
+    _dir: TestDir,
+    env: ServiceEnv,
+}
+
+impl Fx {
+    fn new() -> Self {
+        let dir = TestDir::new();
+        let env = ServiceEnv::under(dir.path());
+        mkdir(&env.home);
+        Self { _dir: dir, env }
+    }
+
+    fn home(&self) -> &Path {
+        &self.env.home
+    }
+
+    fn steam_root(&self) -> PathBuf {
+        self.home().join(".local/share/Steam")
+    }
+
+    fn launcher(&self) -> PathBuf {
+        self.home().join(".local/bin/mako-launch")
+    }
+
+    fn localconfig(&self) -> PathBuf {
+        self.steam_root()
+            .join(format!("userdata/{USER}/config/localconfig.vdf"))
+    }
+
+    fn shortcuts_vdf(&self) -> PathBuf {
+        self.steam_root()
+            .join(format!("userdata/{USER}/config/shortcuts.vdf"))
+    }
+
+    /// Steam apps 200 (`FOO=1 %command%`), 300 (no options) and 400 (arguments only), and two
+    /// shortcuts that start their own program.
+    fn steam(&self) {
+        let mut steam = FakeSteam::new(self.steam_root());
+        for (id, name) in [(200, "Two"), (300, "Three"), (400, "Four")] {
+            steam.add_game(GameSpec::new(id, name).exe("bin/game.exe"));
+        }
+        steam.launch_option(USER, 200, "FOO=1 %command%");
+        steam.launch_option(USER, 400, "-dx12 -skipintro");
+        let games = self.home().join("Games");
+        let mut shortcuts = Vec::new();
+        for (app_id, name, options) in [
+            (SHORTCUT_1, "Sc One", ""),
+            (SHORTCUT_2, "Sc Two", "ENV=1 %command% --x"),
+        ] {
+            let folder = games.join(name);
+            let exe = folder.join("sc.exe");
+            write(&exe, b"MZ");
+            shortcuts.push(Shortcut {
+                app_id,
+                app_name: name.into(),
+                exe: format!("\"{}\"", exe.display()),
+                start_dir: format!("\"{}\"", folder.display()),
+                launch_options: options.into(),
+                ..Shortcut::default()
+            });
+        }
+        steam.shortcuts(USER, shortcuts);
+        steam.build();
+    }
+
+    fn heroic(&self, games: Vec<HeroicGame>) {
+        let mut fake = FakeHeroic::new(heroic_native_root(self.home()));
+        for game in games {
+            fake.add_game(game);
+        }
+        fake.build();
+    }
+
+    fn heroic_game(&self, app: &str) -> HeroicGame {
+        HeroicGame::new(
+            HeroicStore::Epic,
+            app,
+            &format!("Heroic {app}"),
+            &self.home().join("Games/Heroic").join(app),
+        )
+        .exe("bin/game.exe")
+    }
+
+    fn lutris(&self, games: Vec<LutrisGame>) {
+        let mut fake = FakeLutris::native(self.home(), LutrisLayout::ConfigDir);
+        for game in games {
+            fake.add_game(game);
+        }
+        fake.build();
+    }
+
+    fn lutris_game(&self, id: i64, name: &str) -> LutrisGame {
+        LutrisGame::new(
+            id,
+            name,
+            "wine",
+            &self.home().join("Games/Lutris").join(name),
+        )
+    }
+
+    fn service(&self) -> (Service, Arc<Fake>) {
+        let fake = Arc::new(Fake::default());
+        let mut service = Service::open(self.env.clone()).unwrap();
+        service.set_actions(fake.clone());
+        service.scan().unwrap();
+        (service, fake)
+    }
+
+    /// A running Steam client (`comm` steam, executable below `ubuntu12_32`).
+    fn steam_process(&self) -> PathBuf {
+        let dir = self.env.proc_root.join("100");
+        write(dir.join("comm"), "steam\n");
+        symlink(
+            "/home/u/.local/share/Steam/ubuntu12_32/steam",
+            dir.join("exe"),
+        )
+        .unwrap();
+        dir
+    }
+
+    fn launcher_process(&self, pid: u32, comm: &str) {
+        write(
+            self.env.proc_root.join(pid.to_string()).join("comm"),
+            format!("{comm}\n"),
+        );
+    }
+
+    /// An executable `mako-launch` in MAKO's usual place.
+    fn install_launcher(&self) {
+        use std::os::unix::fs::PermissionsExt;
+        write(self.launcher(), "#!/bin/sh\n");
+        fs::set_permissions(self.launcher(), fs::Permissions::from_mode(0o755)).unwrap();
+    }
+}
+
+/// Fake Steam client and program starts.
+#[derive(Default)]
+struct Fake {
+    inner: Mutex<FakeInner>,
+}
+
+#[derive(Default)]
+struct FakeInner {
+    cef: bool,
+    options: BTreeMap<u32, String>,
+    reject_set: bool,
+    /// The proc folder to remove when Steam is asked to shut down; `None` never closes.
+    closes: Option<PathBuf>,
+    calls: Vec<String>,
+}
+
+impl Fake {
+    fn with_cef(&self, options: &[(u32, &str)]) {
+        let mut inner = self.inner.lock().unwrap();
+        inner.cef = true;
+        inner.options = options.iter().map(|(a, o)| (*a, o.to_string())).collect();
+    }
+
+    fn reject_set(&self) {
+        self.inner.lock().unwrap().reject_set = true;
+    }
+
+    fn closes(&self, proc_dir: PathBuf) {
+        self.inner.lock().unwrap().closes = Some(proc_dir);
+    }
+
+    fn calls(&self) -> Vec<String> {
+        self.inner.lock().unwrap().calls.clone()
+    }
+
+    fn live(&self, app: u32) -> Option<String> {
+        self.inner.lock().unwrap().options.get(&app).cloned()
+    }
+}
+
+impl SystemActions for Fake {
+    fn cef_available(&self) -> bool {
+        self.inner.lock().unwrap().cef
+    }
+
+    fn cef_get_launch_options(&self, app_ids: &[u32]) -> Result<BTreeMap<u32, String>, CefError> {
+        let inner = self.inner.lock().unwrap();
+        Ok(app_ids
+            .iter()
+            .filter_map(|id| inner.options.get(id).map(|o| (*id, o.clone())))
+            .collect())
+    }
+
+    fn cef_set_launch_options(&self, app_id: u32, options: &str) -> Result<(), CefError> {
+        let mut inner = self.inner.lock().unwrap();
+        inner.calls.push(format!("set {app_id} {options}"));
+        if inner.reject_set {
+            return Err(CefError::Mismatch { app_id });
+        }
+        inner.options.insert(app_id, options.to_owned());
+        Ok(())
+    }
+
+    fn shutdown_steam(&self) -> Result<bool, ClientError> {
+        let mut inner = self.inner.lock().unwrap();
+        inner.calls.push("shutdown".into());
+        match &inner.closes {
+            Some(dir) => {
+                fs::remove_dir_all(dir).unwrap();
+                Ok(true)
+            }
+            None => Ok(false),
+        }
+    }
+
+    fn start_steam(&self) -> Result<(), ClientError> {
+        self.inner.lock().unwrap().calls.push("start".into());
+        Ok(())
+    }
+
+    fn launch_steam_game(&self, game_id: u64) -> Result<(), ClientError> {
+        self.inner
+            .lock()
+            .unwrap()
+            .calls
+            .push(format!("launch {game_id}"));
+        Ok(())
+    }
+
+    fn spawn(&self, argv: &[String]) -> Result<(), HostError> {
+        self.inner
+            .lock()
+            .unwrap()
+            .calls
+            .push(format!("spawn {}", argv.join(" ")));
+        Ok(())
+    }
+
+    fn recent_launch_options(&self) -> BTreeMap<u32, String> {
+        self.inner.lock().unwrap().options.clone()
+    }
+}
+
+fn gid(text: &str) -> GameId {
+    GameId::parse(text).unwrap()
+}
+
+fn read(path: &Path) -> String {
+    fs::read_to_string(path).unwrap()
+}
+
+fn add_mako(fx: &Fx) -> LaunchChange {
+    LaunchChange::AddMakoWrapper {
+        launcher_path: fx.launcher(),
+    }
+}
+
+fn add_dll(dll: &str) -> LaunchChange {
+    LaunchChange::AddDllOverride { dll: dll.into() }
+}
+
+fn remove_dll(dll: &str) -> LaunchChange {
+    LaunchChange::RemoveDllOverride { dll: dll.into() }
+}
+
+/// What a target's launch settings look like in the file the layer writes: Steam options come
+/// from the view, a launcher's from its configuration file (`None`: no file).
+fn snapshot(service: &Service, id: &GameId) -> Option<String> {
+    let game = service.game(id).unwrap();
+    let source = game.write_target().unwrap();
+    match source.launch {
+        LaunchKind::SteamLaunchOptions | LaunchKind::ShortcutLaunchOptions => {
+            service.launch_view(id).unwrap().raw
+        }
+        LaunchKind::HeroicConfig | LaunchKind::LutrisConfig => {
+            let path = source.launcher_game().unwrap().config_path.clone().unwrap();
+            path.exists().then(|| read(&path))
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Both fragments, in every order
+// ---------------------------------------------------------------------------------------------
+
+fn cycle(service: &mut Service, fx: &Fx, id: &GameId, wrapper_first: bool, remove_first: bool) {
+    let before = snapshot(service, id);
+    let steps = [add_mako(fx), add_dll("winmm.dll")];
+    let (first, second) = if wrapper_first { (0, 1) } else { (1, 0) };
+    for step in [first, second] {
+        let report = service.apply_launch(id, steps[step].clone()).unwrap();
+        assert_eq!(report.outcome, ApplyOutcome::Added, "{id} {step}");
+    }
+    let view = service.launch_view(id).unwrap();
+    assert!(
+        view.has_mako_wrapper && view.has_dll_override("winmm"),
+        "{id}"
+    );
+    let removals = [LaunchChange::RemoveMakoWrapper, remove_dll("winmm.dll")];
+    let (first, second) = if remove_first == wrapper_first {
+        (0, 1)
+    } else {
+        (1, 0)
+    };
+    for step in [first, second] {
+        let report = service.apply_launch(id, removals[step].clone()).unwrap();
+        assert!(
+            matches!(
+                report.outcome,
+                ApplyOutcome::Restored | ApplyOutcome::Removed
+            ),
+            "{id} {step}: {:?}",
+            report.outcome
+        );
+    }
+    let view = service.launch_view(id).unwrap();
+    assert!(
+        !view.has_mako_wrapper && !view.has_dll_override("winmm"),
+        "{id}"
+    );
+    assert_eq!(
+        snapshot(service, id),
+        before,
+        "{id} wf={wrapper_first} rf={remove_first}"
+    );
+    assert!(
+        service.state().games.is_empty(),
+        "records left behind for {id}: {:?}",
+        service.state().games
+    );
+}
+
+fn all_orders(service: &mut Service, fx: &Fx, id: &str) {
+    let id = gid(id);
+    for wrapper_first in [true, false] {
+        for remove_first in [true, false] {
+            cycle(service, fx, &id, wrapper_first, remove_first);
+        }
+    }
+}
+
+#[test]
+fn fragments_commute_on_steam_and_shortcut_options() {
+    let fx = Fx::new();
+    fx.steam();
+    let (mut service, _) = fx.service();
+    for id in [
+        "steam:200",
+        "steam:300",
+        "steam:400",
+        &format!("shortcut:{SHORTCUT_1}"),
+        &format!("shortcut:{SHORTCUT_2}"),
+    ] {
+        all_orders(&mut service, &fx, id);
+    }
+    // The text of a game with options the layer never touches stays byte for byte.
+    assert!(read(&fx.localconfig()).contains("\"-dx12 -skipintro\""));
+}
+
+#[test]
+fn fragments_commute_on_heroic_config() {
+    let fx = Fx::new();
+    fx.heroic(vec![
+        fx.heroic_game("Plain"),
+        fx.heroic_game("Busy")
+            .wrapper("/usr/bin/gamemoderun", "")
+            .env("WINEDLLOVERRIDES", "mscoree=d")
+            .env("FOO", "1"),
+        fx.heroic_game("NoFile").without_config(),
+    ]);
+    let (mut service, _) = fx.service();
+    for id in [
+        "heroic:epic:Plain",
+        "heroic:epic:Busy",
+        "heroic:epic:NoFile",
+    ] {
+        all_orders(&mut service, &fx, id);
+    }
+}
+
+#[test]
+fn fragments_commute_on_lutris_config() {
+    let fx = Fx::new();
+    fx.lutris(vec![
+        fx.lutris_game(7, "Plain"),
+        fx.lutris_game(8, "Busy")
+            .env("WINEDLLOVERRIDES", "mscoree=d")
+            .env("FOO", "1")
+            .prefix_command("gamemoderun"),
+        fx.lutris_game(9, "NoFile").without_config(),
+    ]);
+    let (mut service, _) = fx.service();
+    for id in ["lutris:7", "lutris:8", "lutris:9"] {
+        // Lutris rewrites a hand-written file in its own form on the first write (comments
+        // are lost); one round trip first makes the text comparable.
+        let id_ = gid(id);
+        if snapshot(&service, &id_).is_some() {
+            service.apply_launch(&id_, add_mako(&fx)).unwrap();
+            service
+                .apply_launch(&id_, LaunchChange::RemoveMakoWrapper)
+                .unwrap();
+        }
+        all_orders(&mut service, &fx, id);
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Records
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn records_are_kept_per_target_with_their_tags() {
+    let fx = Fx::new();
+    fx.steam();
+    fx.heroic(vec![fx.heroic_game("H")]);
+    fx.lutris(vec![fx.lutris_game(7, "L")]);
+    let (mut service, _) = fx.service();
+    let expected = [
+        (
+            "steam:200",
+            "steam:200",
+            RecordKind::SteamWrapper,
+            RecordKind::SteamOverride,
+        ),
+        (
+            "heroic:epic:H",
+            "heroic:epic:H",
+            RecordKind::HeroicWrapper,
+            RecordKind::LauncherEnv,
+        ),
+        (
+            "lutris:7",
+            "lutris:7",
+            RecordKind::LutrisWrapper,
+            RecordKind::LauncherEnv,
+        ),
+    ];
+    for (game, target, wrapper, dll) in expected {
+        let id = gid(game);
+        let report = service.apply_launch(&id, add_mako(&fx)).unwrap();
+        assert_eq!(report.target, gid(target));
+        service.apply_launch(&id, add_dll("winmm.dll")).unwrap();
+        let launch = service
+            .state()
+            .record(&id)
+            .and_then(|r| r.launch_for(&gid(target)))
+            .unwrap();
+        assert_eq!(launch.mako_wrapper.as_ref().unwrap().kind, wrapper);
+        assert_eq!(launch.dll_override.as_ref().unwrap().kind, dll);
+    }
+    // The Steam wrapper record has the documented shape and the state file keeps it.
+    let id = gid("steam:200");
+    let stored = service
+        .state()
+        .record(&id)
+        .and_then(|r| r.launch_for(&id))
+        .and_then(|l| l.mako_wrapper.clone())
+        .unwrap();
+    let record: SteamWrapperRecord = stored.decode().unwrap();
+    assert_eq!(record.wrapper, "~/.local/bin/mako-launch");
+    assert_eq!(record.before, "FOO=1 %command%");
+    assert!(record.after.contains("mako-launch"));
+    let reopened = Service::open(fx.env.clone()).unwrap();
+    assert!(reopened.state().record(&id).is_some());
+}
+
+#[test]
+fn removal_restores_the_users_text_exactly_even_with_odd_spacing() {
+    let fx = Fx::new();
+    let mut steam = FakeSteam::new(fx.steam_root());
+    steam.add_game(GameSpec::new(200, "Two").exe("bin/game.exe"));
+    steam.launch_option(USER, 200, "  FOO=1   %command%   -w  ");
+    steam.build();
+    let (mut service, _) = fx.service();
+    let id = gid("steam:200");
+    service.apply_launch(&id, add_mako(&fx)).unwrap();
+    let report = service
+        .apply_launch(&id, LaunchChange::RemoveMakoWrapper)
+        .unwrap();
+    assert_eq!(report.outcome, ApplyOutcome::Restored);
+    assert_eq!(
+        service.launch_view(&id).unwrap().raw.as_deref(),
+        Some("  FOO=1   %command%   -w  ")
+    );
+}
+
+#[test]
+fn adding_twice_changes_nothing_and_a_user_override_is_left_alone() {
+    let fx = Fx::new();
+    let mut steam = FakeSteam::new(fx.steam_root());
+    steam.add_game(GameSpec::new(200, "Two").exe("bin/game.exe"));
+    steam.launch_option(USER, 200, "WINEDLLOVERRIDES=\"winmm=n,b\" %command%");
+    steam.build();
+    let (mut service, _) = fx.service();
+    let id = gid("steam:200");
+    let report = service.apply_launch(&id, add_dll("winmm.dll")).unwrap();
+    assert_eq!(report.outcome, ApplyOutcome::AlreadyPresent);
+    assert_eq!(report.route, None);
+    assert!(service.state().games.is_empty());
+
+    service.apply_launch(&id, add_mako(&fx)).unwrap();
+    let again = service.apply_launch(&id, add_mako(&fx)).unwrap();
+    assert_eq!(again.outcome, ApplyOutcome::AlreadyPresent);
+    assert_eq!(again.route, None);
+}
+
+#[test]
+fn a_conflicting_user_override_is_refused_without_changes() {
+    let fx = Fx::new();
+    let mut steam = FakeSteam::new(fx.steam_root());
+    steam.add_game(GameSpec::new(200, "Two").exe("bin/game.exe"));
+    steam.launch_option(USER, 200, "WINEDLLOVERRIDES=\"winmm=d\" %command%");
+    steam.build();
+    fx.heroic(vec![fx.heroic_game("H").env("WINEDLLOVERRIDES", "winmm=d")]);
+    let (mut service, _) = fx.service();
+    let before = read(&fx.localconfig());
+    let err = service
+        .apply_launch(&gid("steam:200"), add_dll("winmm.dll"))
+        .unwrap_err();
+    assert!(matches!(err, LaunchError::DllConflict { dll } if dll == "winmm"));
+    assert_eq!(read(&fx.localconfig()), before);
+    let err = service
+        .apply_launch(&gid("heroic:epic:H"), add_dll("winmm.dll"))
+        .unwrap_err();
+    assert!(matches!(err, LaunchError::DllConflict { .. }));
+    assert!(service.state().games.is_empty());
+}
+
+#[test]
+fn switching_the_proxy_name_replaces_the_old_entry() {
+    let fx = Fx::new();
+    fx.steam();
+    fx.heroic(vec![
+        fx.heroic_game("H").env("WINEDLLOVERRIDES", "mscoree=d"),
+    ]);
+    let (mut service, _) = fx.service();
+    for id in ["steam:200", "heroic:epic:H"] {
+        let id = gid(id);
+        let before = snapshot(&service, &id);
+        service.apply_launch(&id, add_dll("winmm.dll")).unwrap();
+        service.apply_launch(&id, add_dll("version.dll")).unwrap();
+        let view = service.launch_view(&id).unwrap();
+        assert!(view.has_dll_override("version"), "{id}");
+        assert!(!view.has_dll_override("winmm"), "{id}");
+        service
+            .apply_launch(&id, remove_dll("version.dll"))
+            .unwrap();
+        assert_eq!(snapshot(&service, &id), before, "{id}");
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Steam must be closed / launcher must be closed
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn steam_running_without_a_client_is_refused_and_nothing_changes() {
+    let fx = Fx::new();
+    fx.steam();
+    fx.steam_process();
+    let (mut service, fake) = fx.service();
+    let local = read(&fx.localconfig());
+    let shortcuts = fs::read(fx.shortcuts_vdf()).unwrap();
+
+    for id in ["steam:200", &format!("shortcut:{SHORTCUT_1}")] {
+        let id = gid(id);
+        for change in [add_mako(&fx), add_dll("winmm.dll")] {
+            let err = service.apply_launch(&id, change).unwrap_err();
+            assert!(matches!(err, LaunchError::SteamMustClose), "{id}: {err}");
+        }
+        assert!(matches!(
+            service.check_launch_writable(&id),
+            Err(LaunchError::SteamMustClose)
+        ));
+    }
+    assert_eq!(read(&fx.localconfig()), local);
+    assert_eq!(fs::read(fx.shortcuts_vdf()).unwrap(), shortcuts);
+    assert!(!fgsa_core::fsx::backup_path(&fx.localconfig()).exists());
+    assert!(service.state().games.is_empty());
+    assert!(fake.calls().is_empty());
+
+    // Removing what is not there needs no write, so it is not refused.
+    let report = service
+        .apply_launch(&gid("steam:200"), LaunchChange::RemoveMakoWrapper)
+        .unwrap();
+    assert_eq!(report.outcome, ApplyOutcome::NotPresent);
+}
+
+#[test]
+fn steam_with_a_client_takes_the_change_live() {
+    let fx = Fx::new();
+    fx.steam();
+    fx.steam_process();
+    let (mut service, fake) = fx.service();
+    fake.with_cef(&[(200, "FOO=1 %command%")]);
+    let local = read(&fx.localconfig());
+    let id = gid("steam:200");
+    assert!(service.check_launch_writable(&id).is_ok());
+
+    let report = service.apply_launch(&id, add_mako(&fx)).unwrap();
+    assert_eq!(report.route, Some(ApplyRoute::Live));
+    assert_eq!(
+        fake.live(200).unwrap(),
+        "FOO=1 ~/.local/bin/mako-launch %command%"
+    );
+    assert_eq!(read(&fx.localconfig()), local, "the file is left to Steam");
+    // The view asks the client, and so do the cards while Steam runs.
+    assert!(service.launch_view(&id).unwrap().has_mako_wrapper);
+    assert_eq!(
+        service.game_dto(&id).unwrap().frame_generation,
+        FgSlot::WrapperWithoutProfile
+    );
+
+    let report = service
+        .apply_launch(&id, LaunchChange::RemoveMakoWrapper)
+        .unwrap();
+    assert_eq!(report.outcome, ApplyOutcome::Restored);
+    assert_eq!(fake.live(200).unwrap(), "FOO=1 %command%");
+    assert!(service.state().games.is_empty());
+}
+
+#[test]
+fn a_shortcut_is_file_only_even_when_the_client_is_reachable() {
+    let fx = Fx::new();
+    fx.steam();
+    fx.steam_process();
+    let (mut service, fake) = fx.service();
+    fake.with_cef(&[]);
+    let id = gid(&format!("shortcut:{SHORTCUT_1}"));
+    let before = fs::read(fx.shortcuts_vdf()).unwrap();
+    let err = service.apply_launch(&id, add_mako(&fx)).unwrap_err();
+    assert!(matches!(err, LaunchError::SteamMustClose));
+    assert_eq!(fs::read(fx.shortcuts_vdf()).unwrap(), before);
+    assert!(fake.calls().is_empty());
+}
+
+#[test]
+fn a_rejected_live_write_asks_for_steam_to_be_closed_and_changes_nothing() {
+    let fx = Fx::new();
+    fx.steam();
+    fx.steam_process();
+    let (mut service, fake) = fx.service();
+    fake.with_cef(&[(200, "FOO=1 %command%")]);
+    fake.reject_set();
+    let err = service
+        .apply_launch(&gid("steam:200"), add_mako(&fx))
+        .unwrap_err();
+    assert!(matches!(err, LaunchError::SteamMustClose));
+    assert_eq!(fake.live(200).unwrap(), "FOO=1 %command%");
+    assert!(service.state().games.is_empty());
+}
+
+#[test]
+fn a_running_launcher_is_refused_and_nothing_changes() {
+    let fx = Fx::new();
+    fx.heroic(vec![fx.heroic_game("H")]);
+    fx.lutris(vec![fx.lutris_game(7, "L")]);
+    let (mut service, _) = fx.service();
+    let heroic = service
+        .game(&gid("heroic:epic:H"))
+        .unwrap()
+        .write_target()
+        .unwrap()
+        .launcher_game()
+        .unwrap()
+        .config_path
+        .clone()
+        .unwrap();
+    let lutris = service
+        .game(&gid("lutris:7"))
+        .unwrap()
+        .write_target()
+        .unwrap()
+        .launcher_game()
+        .unwrap()
+        .config_path
+        .clone()
+        .unwrap();
+    let (heroic_before, lutris_before) = (read(&heroic), read(&lutris));
+
+    fx.launcher_process(200, "heroic");
+    fx.launcher_process(201, "lutris");
+    for (id, launcher) in [
+        ("heroic:epic:H", LauncherKind::Heroic),
+        ("lutris:7", LauncherKind::Lutris),
+    ] {
+        for change in [add_mako(&fx), add_dll("winmm.dll")] {
+            let err = service.apply_launch(&gid(id), change).unwrap_err();
+            assert!(
+                matches!(err, LaunchError::LauncherMustClose { launcher: l } if l == launcher),
+                "{id}: {err}"
+            );
+        }
+        assert!(matches!(
+            service.check_launch_writable(&gid(id)),
+            Err(LaunchError::LauncherMustClose { .. })
+        ));
+    }
+    assert_eq!(read(&heroic), heroic_before);
+    assert_eq!(read(&lutris), lutris_before);
+    assert!(service.state().games.is_empty());
+}
+
+// ---------------------------------------------------------------------------------------------
+// Removal without a record (an install by the old tools or by hand)
+// ---------------------------------------------------------------------------------------------
+
+fn steam_with(fx: &Fx, options: &str) -> (Service, Arc<Fake>) {
+    let mut steam = FakeSteam::new(fx.steam_root());
+    steam.add_game(GameSpec::new(200, "Two").exe("bin/game.exe"));
+    steam.launch_option(USER, 200, options);
+    steam.build();
+    fx.service()
+}
+
+#[test]
+fn record_less_steam_removal_uses_patterns() {
+    let fx = Fx::new();
+    let (mut service, _) = steam_with(
+        &fx,
+        "WINEDLLOVERRIDES=\"winmm=n,b\" FOO=1 \"/opt/My Tools/mako-launch\" %command% -w",
+    );
+    let id = gid("steam:200");
+    let view = service.launch_view(&id).unwrap();
+    assert!(view.has_mako_wrapper && view.has_dll_override("winmm"));
+
+    let report = service
+        .apply_launch(&id, LaunchChange::RemoveMakoWrapper)
+        .unwrap();
+    assert_eq!(report.outcome, ApplyOutcome::Removed);
+    assert_eq!(report.route, Some(ApplyRoute::File));
+    let report = service.apply_launch(&id, remove_dll("winmm.dll")).unwrap();
+    assert_eq!(report.outcome, ApplyOutcome::Removed);
+    assert_eq!(
+        service.launch_view(&id).unwrap().raw.as_deref(),
+        Some("FOO=1 %command% -w")
+    );
+}
+
+#[test]
+fn record_less_dll_removal_takes_only_an_exact_entry() {
+    let fx = Fx::new();
+    let (mut service, _) = steam_with(&fx, "WINEDLLOVERRIDES=\"mscoree=d;winmm=n,b\" %command%");
+    let id = gid("steam:200");
+    let report = service.apply_launch(&id, remove_dll("winmm.dll")).unwrap();
+    assert_eq!(report.outcome, ApplyOutcome::Removed);
+    assert_eq!(
+        service.launch_view(&id).unwrap().raw.as_deref(),
+        Some("WINEDLLOVERRIDES=\"mscoree=d\" %command%")
+    );
+
+    for kept in [
+        "WINEDLLOVERRIDES=\"winmm=n\" %command%",
+        "WINEDLLOVERRIDES=\"winmm=b,n\" %command%",
+        "WINEDLLOVERRIDES=\"winmm=d\" %command%",
+        "-skipintro",
+    ] {
+        let fx = Fx::new();
+        let (mut service, _) = steam_with(&fx, kept);
+        let report = service.apply_launch(&id, remove_dll("winmm.dll")).unwrap();
+        assert_eq!(report.outcome, ApplyOutcome::NotPresent, "{kept}");
+        assert_eq!(service.launch_view(&id).unwrap().raw.as_deref(), Some(kept));
+    }
+}
+
+#[test]
+fn record_less_launcher_removal_uses_the_files_content() {
+    let fx = Fx::new();
+    let mako = fx.launcher().to_string_lossy().into_owned();
+    fx.heroic(vec![
+        fx.heroic_game("H")
+            .wrapper("/usr/bin/gamemoderun", "")
+            .wrapper(&mako, "")
+            .env("WINEDLLOVERRIDES", "winmm=n,b")
+            .env("FOO", "1"),
+    ]);
+    fx.lutris(vec![
+        fx.lutris_game(7, "L")
+            .prefix_command(&format!("{mako} gamemoderun"))
+            .env("WINEDLLOVERRIDES", "mscoree=d;winmm=n,b"),
+    ]);
+    let (mut service, _) = fx.service();
+    for id in ["heroic:epic:H", "lutris:7"] {
+        let id = gid(id);
+        let view = service.launch_view(&id).unwrap();
+        assert!(
+            view.has_mako_wrapper && view.has_dll_override("winmm"),
+            "{id}"
+        );
+        let report = service
+            .apply_launch(&id, LaunchChange::RemoveMakoWrapper)
+            .unwrap();
+        assert_eq!(report.route, Some(ApplyRoute::LauncherFile), "{id}");
+        service.apply_launch(&id, remove_dll("winmm.dll")).unwrap();
+        let view = service.launch_view(&id).unwrap();
+        assert!(!view.has_mako_wrapper, "{id}");
+        assert!(!view.has_dll_override("winmm"), "{id}");
+    }
+    // What the user had around it stays.
+    let view = service.launch_view(&gid("lutris:7")).unwrap();
+    assert_eq!(
+        view.dll_overrides.get("mscoree").map(String::as_str),
+        Some("d")
+    );
+    let game = service.game(&gid("lutris:7")).unwrap();
+    let path = game
+        .write_target()
+        .unwrap()
+        .launcher_game()
+        .unwrap()
+        .config_path
+        .clone()
+        .unwrap();
+    let text = read(&path);
+    assert!(
+        text.contains("gamemoderun") && !text.contains("mako-launch"),
+        "{text}"
+    );
+    let game = service.game(&gid("heroic:epic:H")).unwrap();
+    let path = game
+        .write_target()
+        .unwrap()
+        .launcher_game()
+        .unwrap()
+        .config_path
+        .clone()
+        .unwrap();
+    let text = read(&path);
+    assert!(
+        text.contains("gamemoderun") && text.contains("FOO"),
+        "{text}"
+    );
+    assert!(
+        !text.contains("mako-launch") && !text.contains("winmm"),
+        "{text}"
+    );
+}
+
+#[test]
+fn removing_what_is_not_there_is_reported_not_failed() {
+    let fx = Fx::new();
+    fx.steam();
+    fx.heroic(vec![fx.heroic_game("H")]);
+    let (mut service, _) = fx.service();
+    for id in ["steam:300", "heroic:epic:H"] {
+        for change in [LaunchChange::RemoveMakoWrapper, remove_dll("winmm.dll")] {
+            let report = service.apply_launch(&gid(id), change).unwrap();
+            assert_eq!(report.outcome, ApplyOutcome::NotPresent, "{id}");
+            assert_eq!(report.route, None);
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The write target changes
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn migrating_the_write_target_moves_the_fragments() {
+    let fx = Fx::new();
+    // A Heroic game and the shortcut that starts it through Heroic (the launcher's settings are
+    // the default target).
+    let game = fx
+        .heroic_game("Fortnite")
+        .wrapper("/usr/bin/gamemoderun", "");
+    fx.heroic(vec![game]);
+    let mut steam = FakeSteam::new(fx.steam_root());
+    steam.shortcuts(
+        USER,
+        vec![Shortcut {
+            app_id: SHORTCUT_1,
+            app_name: "Fortnite".into(),
+            exe: "\"heroic\"".into(),
+            launch_options: "--no-gui \"heroic://launch?appName=Fortnite&runner=legendary\"".into(),
+            ..Shortcut::default()
+        }],
+    );
+    steam.build();
+    fx.install_launcher();
+
+    let (mut service, _) = fx.service();
+    let heroic_id = gid("heroic:epic:Fortnite");
+    let shortcut_id = gid(&format!("shortcut:{SHORTCUT_1}"));
+    let game = service.game(&heroic_id).unwrap();
+    assert_eq!(game.write_target().unwrap().id, heroic_id);
+    assert!(game.source(&shortcut_id).is_some());
+    let heroic_path = game
+        .write_target()
+        .unwrap()
+        .launcher_game()
+        .unwrap()
+        .config_path
+        .clone()
+        .unwrap();
+    let heroic_before = read(&heroic_path);
+    service.apply_launch(&heroic_id, add_mako(&fx)).unwrap();
+    service
+        .apply_launch(&heroic_id, add_dll("winmm.dll"))
+        .unwrap();
+    assert_ne!(read(&heroic_path), heroic_before);
+
+    // The user picks the shortcut; the next scan makes it the write target.
+    service
+        .set_write_target(&heroic_id, Some(shortcut_id.clone()))
+        .unwrap();
+    service.scan().unwrap();
+    assert_eq!(
+        service.game(&heroic_id).unwrap().write_target().unwrap().id,
+        shortcut_id
+    );
+    let moved = service
+        .migrate_write_target(&heroic_id, &heroic_id)
+        .unwrap();
+    assert!(moved.mako_wrapper);
+    assert_eq!(moved.dll_overrides, ["winmm"]);
+
+    // The launcher's file is as it was; the shortcut carries both fragments.
+    assert_eq!(read(&heroic_path), heroic_before);
+    let view = service.launch_view(&heroic_id).unwrap();
+    assert!(view.has_mako_wrapper && view.has_dll_override("winmm"));
+    let raw = view.raw.unwrap();
+    assert!(raw.contains("heroic://launch?appName=Fortnite"), "{raw}");
+    // Records follow the target.
+    let record = service.state().record(&heroic_id).unwrap();
+    assert!(record.launch_for(&heroic_id).is_none());
+    let launch = record.launch_for(&shortcut_id).unwrap();
+    assert_eq!(
+        launch.mako_wrapper.as_ref().unwrap().kind,
+        RecordKind::SteamWrapper
+    );
+    assert_eq!(
+        launch.dll_override.as_ref().unwrap().kind,
+        RecordKind::SteamOverride
+    );
+
+    // Moving back restores the shortcut's own text.
+    service.set_write_target(&heroic_id, None).unwrap();
+    service.scan().unwrap();
+    service
+        .migrate_write_target(&heroic_id, &shortcut_id)
+        .unwrap();
+    assert_eq!(
+        service.launch_view(&heroic_id).unwrap().raw,
+        None,
+        "write target is Heroic again"
+    );
+    let shortcuts = fgsa_steam::shortcuts::read_shortcuts(&fx.shortcuts_vdf()).unwrap();
+    assert_eq!(
+        shortcuts[0].launch_options,
+        "--no-gui \"heroic://launch?appName=Fortnite&runner=legendary\""
+    );
+    assert!(service.launch_view(&heroic_id).unwrap().has_mako_wrapper);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Closing Steam
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn close_steam_and_retry_closes_applies_and_starts_steam_again() {
+    let fx = Fx::new();
+    fx.steam();
+    let proc_dir = fx.steam_process();
+    let (mut service, fake) = fx.service();
+    fake.closes(proc_dir);
+    let id = gid("steam:200");
+    assert!(matches!(
+        service.apply_launch(&id, add_mako(&fx)),
+        Err(LaunchError::SteamMustClose)
+    ));
+    let report = service.close_steam_and_retry(&id, add_mako(&fx)).unwrap();
+    assert_eq!(report.route, Some(ApplyRoute::File));
+    assert_eq!(fake.calls(), ["shutdown", "start"]);
+    assert!(read(&fx.localconfig()).contains("mako-launch"));
+    assert!(service.state().record(&id).is_some());
+}
+
+#[test]
+fn close_steam_and_retry_gives_up_when_steam_does_not_exit() {
+    let fx = Fx::new();
+    fx.steam();
+    fx.steam_process();
+    let (mut service, fake) = fx.service();
+    let before = read(&fx.localconfig());
+    let err = service
+        .close_steam_and_retry(&gid("steam:200"), add_mako(&fx))
+        .unwrap_err();
+    assert!(matches!(err, LaunchError::SteamDidNotClose));
+    assert_eq!(fake.calls(), ["shutdown"]);
+    assert_eq!(read(&fx.localconfig()), before);
+}
+
+#[test]
+fn close_steam_and_retry_does_not_start_a_steam_that_was_not_running() {
+    let fx = Fx::new();
+    fx.steam();
+    let (mut service, fake) = fx.service();
+    service
+        .close_steam_and_retry(&gid("steam:200"), add_mako(&fx))
+        .unwrap();
+    assert!(fake.calls().is_empty());
+}
+
+#[test]
+fn unknown_and_sourceless_games_are_refused() {
+    let fx = Fx::new();
+    fx.steam();
+    let (mut service, _) = fx.service();
+    assert!(matches!(
+        service.apply_launch(&gid("steam:999"), add_mako(&fx)),
+        Err(LaunchError::UnknownGame(_))
+    ));
+    assert!(matches!(
+        service.launch_view(&gid("steam:999")),
+        Err(LaunchError::UnknownGame(_))
+    ));
+}

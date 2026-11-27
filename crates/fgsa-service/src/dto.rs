@@ -1022,6 +1022,7 @@ pub struct DtoContext {
     running_ids: BTreeMap<u32, Vec<u32>>,
     mako: Option<MakoConfig>,
     launch: LaunchReader,
+    live: BTreeMap<u32, String>,
     language: Option<String>,
 }
 
@@ -1036,8 +1037,31 @@ impl DtoContext {
             processes,
             mako: MakoConfig::open(env.mako_config_dir()).ok(),
             launch: LaunchReader::new(env, games),
+            live: BTreeMap::new(),
             language: state.settings.language.clone(),
         }
+    }
+
+    /// Launch options of Steam apps that the running client holds and `localconfig.vdf` does
+    /// not yet (set through the client by this tool): they replace the file's text.
+    pub fn with_live_options(mut self, live: BTreeMap<u32, String>) -> Self {
+        self.live = live;
+        self
+    }
+
+    /// The current launch settings of a source: the live options of a Steam app when known,
+    /// else what the files hold.
+    fn snapshot(&self, source: &GameSource) -> games::LaunchSnapshot {
+        if let SourceDetail::Steam { game } = &source.detail
+            && let Some(options) = self.live.get(&game.app_id)
+        {
+            return games::LaunchSnapshot {
+                mako_wrapper: fgsa_mako::launch::has_mako(options),
+                options: Some(options.clone()),
+                env: BTreeMap::new(),
+            };
+        }
+        self.launch.snapshot(source)
     }
 
     /// The launch settings reader.
@@ -1204,11 +1228,8 @@ pub fn game_dto(
     working: Option<&Working>,
 ) -> GameDto {
     let record = state.record_for(game);
-    let snapshots: Vec<(&GameSource, games::LaunchSnapshot)> = game
-        .sources
-        .iter()
-        .map(|s| (s, ctx.launch.snapshot(s)))
-        .collect();
+    let snapshots: Vec<(&GameSource, games::LaunchSnapshot)> =
+        game.sources.iter().map(|s| (s, ctx.snapshot(s))).collect();
 
     // Frame generation.
     let wrapper = snapshots.iter().any(|(_, snap)| snap.mako_wrapper);

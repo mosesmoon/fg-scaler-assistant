@@ -370,7 +370,7 @@ fn install_creates_profile_copy_and_metadata() {
     let fx = Fixture::new(BASIC_CONF);
     let mut config = fx.open();
     let (name, created) = config
-        .upsert_game(&witcher(), "Witcher", &s(&["witcher3.exe"]))
+        .upsert_game(&witcher(), "Witcher", &s(&["witcher3.exe"]), None)
         .unwrap();
     assert!(created);
     assert_eq!(name, "Witcher");
@@ -409,7 +409,7 @@ fn active_in_is_an_array_for_several_processes() {
     let fx = Fixture::new(BASIC_CONF);
     let mut config = fx.open();
     config
-        .upsert_game(&witcher(), "Witcher", &s(&["a.exe", "b.exe"]))
+        .upsert_game(&witcher(), "Witcher", &s(&["a.exe", "b.exe"]), None)
         .unwrap();
     config.save().unwrap();
     let text = fx.conf_text();
@@ -424,7 +424,7 @@ fn new_profile_is_a_deep_copy_including_power_tables() {
     let fx = Fixture::new(POWER_CONF);
     let mut config = fx.open();
     config
-        .upsert_game(&witcher(), "Witcher", &s(&["witcher3.exe"]))
+        .upsert_game(&witcher(), "Witcher", &s(&["witcher3.exe"]), None)
         .unwrap();
     config
         .set_values("Witcher", PowerSet::Handheld, [("target_fps", 50_i64)])
@@ -454,14 +454,55 @@ fn new_profile_is_a_deep_copy_including_power_tables() {
 }
 
 #[test]
+fn new_profile_is_copied_from_the_template_when_there_is_no_default_profile() {
+    // A configuration written by MAKO's own UI: no profile named `mako`.
+    let conf = "version = 2\ncurrent_profile = \"Deck\"\n\n[[profile]]\nname = \"Other\"\nmultiplier = 3\n\n\
+                [[profile]]\nname = \"Deck\"\nmultiplier = 4\nflow_scale = 0.5\n";
+    let fx = Fixture::new(conf);
+
+    // The template named by the caller (`ensure_default_profile` picks `current_profile`).
+    let mut config = fx.open();
+    let template = fgsa_mako::update::ensure_default_profile(&config);
+    assert_eq!(template.template(), Some("Deck"));
+    config
+        .upsert_game(
+            &witcher(),
+            "Witcher",
+            &s(&["witcher3.exe"]),
+            template.template(),
+        )
+        .unwrap();
+    config.save().unwrap();
+    let game = fx.profile("Witcher");
+    assert_eq!(game["multiplier"].as_integer(), Some(4));
+    assert_eq!(game["flow_scale"].as_float(), Some(0.5));
+
+    // Without a template the first profile is copied, as before.
+    let mut config = fx.open();
+    config
+        .upsert_game(&GameKey::Steam(2), "Second", &s(&["b.exe"]), None)
+        .unwrap();
+    config.save().unwrap();
+    assert_eq!(fx.profile("Second")["multiplier"].as_integer(), Some(3));
+
+    // A template that does not exist falls back to `mako`, then to the first profile.
+    let mut config = fx.open();
+    config
+        .upsert_game(&GameKey::Steam(3), "Third", &s(&["c.exe"]), Some("missing"))
+        .unwrap();
+    config.save().unwrap();
+    assert_eq!(fx.profile("Third")["multiplier"].as_integer(), Some(3));
+}
+
+#[test]
 fn profile_names_are_unique_and_safe() {
     let fx = Fixture::new(BASIC_CONF);
     let mut config = fx.open();
     let (a, _) = config
-        .upsert_game(&GameKey::Steam(1), "My Game: 2", &s(&["a.exe"]))
+        .upsert_game(&GameKey::Steam(1), "My Game: 2", &s(&["a.exe"]), None)
         .unwrap();
     let (b, _) = config
-        .upsert_game(&GameKey::Steam(2), "My Game: 2", &s(&["b.exe"]))
+        .upsert_game(&GameKey::Steam(2), "My Game: 2", &s(&["b.exe"]), None)
         .unwrap();
     assert_eq!(a, "My-Game:-2");
     assert_eq!(b, "My-Game:-2-2");
@@ -485,7 +526,7 @@ fn uninstall_effects_on_config() {
     let fx = Fixture::new(BASIC_CONF);
     let mut config = fx.open();
     config
-        .upsert_game(&witcher(), "Witcher", &s(&["witcher3.exe"]))
+        .upsert_game(&witcher(), "Witcher", &s(&["witcher3.exe"]), None)
         .unwrap();
     config.save().unwrap();
 
@@ -510,7 +551,7 @@ fn sync_updates_only_managed_processes_and_keeps_aliases() {
     let fx = Fixture::new(BASIC_CONF);
     let mut config = fx.open();
     config
-        .upsert_game(&witcher(), "Witcher", &s(&["witcher3.exe"]))
+        .upsert_game(&witcher(), "Witcher", &s(&["witcher3.exe"]), None)
         .unwrap();
     config.save().unwrap();
 
@@ -528,7 +569,7 @@ fn sync_updates_only_managed_processes_and_keeps_aliases() {
         ["witcher3.exe", "alias.exe"]
     );
     let (name, created) = config
-        .upsert_game(&witcher(), "Witcher", &s(&["witcher3_v2.exe"]))
+        .upsert_game(&witcher(), "Witcher", &s(&["witcher3_v2.exe"]), None)
         .unwrap();
     assert!(!created);
     config.save().unwrap();
@@ -545,7 +586,7 @@ fn upsert_adopts_an_unowned_profile_that_matches_the_process() {
     let fx = Fixture::new(&conf);
     let mut config = fx.open();
     let (name, created) = config
-        .upsert_game(&witcher(), "Witcher", &s(&["witcher3.exe"]))
+        .upsert_game(&witcher(), "Witcher", &s(&["witcher3.exe"]), None)
         .unwrap();
     assert_eq!((name.as_str(), created), ("by-hand", false));
     config.save().unwrap();
@@ -565,7 +606,7 @@ fn install_releases_default_profile_match() {
     let fx = Fixture::new(&conf);
     let mut config = fx.open();
     let (name, _) = config
-        .upsert_game(&witcher(), "Witcher", &s(&["witcher3.exe"]))
+        .upsert_game(&witcher(), "Witcher", &s(&["witcher3.exe"]), None)
         .unwrap();
     let released = config.release_default_matches(&witcher());
     assert_eq!(released, ["witcher3.exe"]);
@@ -583,7 +624,7 @@ fn sync_releases_existing_default_conflict_and_is_idempotent() {
     let fx = Fixture::new(BASIC_CONF);
     let mut config = fx.open();
     config
-        .upsert_game(&witcher(), "Witcher", &s(&["witcher3.exe"]))
+        .upsert_game(&witcher(), "Witcher", &s(&["witcher3.exe"]), None)
         .unwrap();
     config.save().unwrap();
     // The user later points the default at the same exe.
@@ -614,7 +655,12 @@ fn install_warns_when_another_game_profile_matches() {
     let fx = Fixture::new(BASIC_CONF);
     let mut config = fx.open();
     config
-        .upsert_game(&GameKey::Steam(999), "Other Game", &s(&["witcher3.exe"]))
+        .upsert_game(
+            &GameKey::Steam(999),
+            "Other Game",
+            &s(&["witcher3.exe"]),
+            None,
+        )
         .unwrap();
     config.save().unwrap();
 
@@ -622,7 +668,7 @@ fn install_warns_when_another_game_profile_matches() {
     // Another game's profile owns the process, so the Witcher gets its own copy
     // that shares the executable name.
     config
-        .upsert_game(&witcher(), "Witcher", &s(&["witcher3.exe"]))
+        .upsert_game(&witcher(), "Witcher", &s(&["witcher3.exe"]), None)
         .unwrap();
     config.save().unwrap();
     let config = fx.open();
@@ -680,7 +726,7 @@ fn config_without_profiles_cannot_get_a_game() {
     let fx = Fixture::new("version = 2\n");
     let mut config = fx.open();
     assert!(matches!(
-        config.upsert_game(&witcher(), "W", &s(&["w.exe"])),
+        config.upsert_game(&witcher(), "W", &s(&["w.exe"]), None),
         Err(MakoConfigError::NoProfiles)
     ));
 }
@@ -717,7 +763,7 @@ fn validator_runs_on_the_new_file_and_passes() {
     let (run, calls) = runner(0, "");
     let mut config = fx.open().with_validator(PathBuf::from("/x/mako-cli"), run);
     config
-        .upsert_game(&witcher(), "Witcher", &s(&["witcher3.exe"]))
+        .upsert_game(&witcher(), "Witcher", &s(&["witcher3.exe"]), None)
         .unwrap();
     config.save().unwrap();
     let calls = calls.lock().unwrap();
@@ -735,7 +781,7 @@ fn validator_failure_restores_the_file_and_keeps_the_backup() {
     let (run, calls) = runner(1, "unsupported configuration version\n");
     let mut config = fx.open().with_validator(PathBuf::from("/x/mako-cli"), run);
     config
-        .upsert_game(&witcher(), "Witcher", &s(&["witcher3.exe"]))
+        .upsert_game(&witcher(), "Witcher", &s(&["witcher3.exe"]), None)
         .unwrap();
     let err = config.save().unwrap_err();
     match err {
@@ -764,7 +810,7 @@ fn validator_that_cannot_run_restores_the_file() {
     let run = |_: &[String]| -> Result<CommandOutput, HostError> { Err(HostError::Timeout) };
     let mut config = fx.open().with_validator(PathBuf::from("/x/mako-cli"), run);
     config
-        .upsert_game(&witcher(), "Witcher", &s(&["witcher3.exe"]))
+        .upsert_game(&witcher(), "Witcher", &s(&["witcher3.exe"]), None)
         .unwrap();
     assert!(matches!(
         config.save().unwrap_err(),
@@ -781,7 +827,12 @@ fn non_steam_game_key_round_trip() {
     let key = GameKey::Other("heroic:Fortnite_abc123".to_string());
     let mut config = fx.open();
     let (name, created) = config
-        .upsert_game(&key, "Fortnite", &s(&["FortniteClient-Win64-Shipping.exe"]))
+        .upsert_game(
+            &key,
+            "Fortnite",
+            &s(&["FortniteClient-Win64-Shipping.exe"]),
+            None,
+        )
         .unwrap();
     assert!(created);
     config.save().unwrap();
@@ -806,7 +857,7 @@ fn non_steam_game_key_round_trip() {
     assert!(config.profile_for_game(&GameKey::Steam(123)).is_none());
     // Updating finds the same profile again.
     let (again, created) = config
-        .upsert_game(&key, "Fortnite", &s(&["Other.exe"]))
+        .upsert_game(&key, "Fortnite", &s(&["Other.exe"]), None)
         .unwrap();
     assert_eq!((again, created), (name.clone(), false));
     assert_eq!(config.remove_game(&key), Some(name));
@@ -946,7 +997,7 @@ fn reload_discards_unsaved_changes() {
     let fx = Fixture::new(BASIC_CONF);
     let mut config = fx.open();
     config
-        .upsert_game(&witcher(), "Witcher", &s(&["witcher3.exe"]))
+        .upsert_game(&witcher(), "Witcher", &s(&["witcher3.exe"]), None)
         .unwrap();
     assert_eq!(config.profiles().len(), 2);
     config.reload().unwrap();
@@ -1052,7 +1103,7 @@ fn saving_preserves_unknown_metadata_fields_of_known_profiles() {
     .unwrap();
     let mut config = fx.open();
     config
-        .upsert_game(&witcher(), "Witcher", &s(&["witcher3.exe"]))
+        .upsert_game(&witcher(), "Witcher", &s(&["witcher3.exe"]), None)
         .unwrap();
     config.save().unwrap();
     let meta = fx.meta_json();
