@@ -24,8 +24,10 @@ pub struct ProcessInfo {
     pub cmdline: Vec<String>,
     /// Selected environment variables (`PROCESS_ENV_KEYS`).
     pub env: HashMap<String, String>,
-    /// Mapped file paths (read only for processes with a Steam app id; the
-    /// Flatpak host report lists just the watched library names).
+    /// Full paths of the mapped files, without duplicates. Filled for Steam
+    /// itself, processes with a Steam app id and processes matched by a
+    /// caller-supplied directory; empty for the rest. (Reports from older host
+    /// scripts may carry bare library names.)
     pub libraries: Vec<String>,
     /// Start time in clock ticks since boot (0 when unknown).
     pub start_ticks: u64,
@@ -54,19 +56,79 @@ pub fn current_uid() -> Option<u32> {
 /// (falling back to `proc_root` when the host is unreachable), otherwise
 /// `proc_root` is read directly.
 pub fn scan(env: &HostEnv, proc_root: &Path) -> Vec<ProcessInfo> {
+    scan_with(env, proc_root, &[])
+}
+
+/// Like [`scan`], but also reports (with `exe`, `cmdline` and mapped files)
+/// the processes whose executable, command line or mapped files lie under any
+/// of `extra_dirs` (install dirs and Wine prefixes of non-Steam games).
+pub fn scan_with(env: &HostEnv, proc_root: &Path, extra_dirs: &[PathBuf]) -> Vec<ProcessInfo> {
     if env.in_flatpak
-        && let Some(found) = host_processes(env)
+        && let Some(found) = host_processes(env, extra_dirs)
     {
         return found;
     }
     match current_uid() {
-        Some(uid) => scan_proc(proc_root, uid),
+        Some(uid) => scan_proc_with(proc_root, uid, extra_dirs),
         None => Vec::new(),
     }
 }
 
 /// Read the processes owned by `uid` under `proc_root`, sorted by pid.
 pub fn scan_proc(proc_root: &Path, uid: u32) -> Vec<ProcessInfo> {
+    scan_proc_with(proc_root, uid, &[])
+}
+
+/// Normalise a path for comparison: Windows separators become `/`, a leading
+/// drive letter (`Z:`) is dropped, case is folded and a trailing `/` removed.
+/// Wine shows the same file as `Z:\home\u\Game` or `/home/u/game`.
+pub fn normalize_path(text: &str) -> String {
+    let flat = text.replace('\\', "/").to_lowercase();
+    let bytes = flat.as_bytes();
+    let rest = if bytes.len() >= 3 && bytes[0].is_ascii_alphabetic() && &flat[1..3] == ":/" {
+        &flat[2..]
+    } else {
+        flat.as_str()
+    };
+    let trimmed = rest.trim_end_matches('/');
+    if trimmed.is_empty() && rest.starts_with('/') {
+        "/".to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
+/// Whether the normalised `path` is `dir` or inside it (`dir` normalised too).
+pub fn is_under(dir: &str, path: &str) -> bool {
+    dir == "/"
+        || path == dir
+        || path
+            .strip_prefix(dir)
+            .is_some_and(|rest| rest.starts_with('/'))
+}
+
+/// Whether the process runs from, or maps a file in, any of the normalised `dirs`.
+fn in_dirs(process: &ProcessInfo, dirs: &[String]) -> bool {
+    let exe = process
+        .exe
+        .as_deref()
+        .map(|e| normalize_path(&e.to_string_lossy()));
+    let args = process.cmdline.iter().map(|a| normalize_path(a));
+    let mut texts = exe.into_iter().chain(args);
+    texts.any(|t| dirs.iter().any(|d| is_under(d, &t)))
+        || process
+            .libraries
+            .iter()
+            .any(|l| dirs.iter().any(|d| is_under(d, &normalize_path(l))))
+}
+
+/// [`scan_proc`] that also reads the mapped files of processes found under
+/// `extra_dirs` (by executable, command line or a mapped file).
+pub fn scan_proc_with(proc_root: &Path, uid: u32, extra_dirs: &[PathBuf]) -> Vec<ProcessInfo> {
+    let dirs: Vec<String> = extra_dirs
+        .iter()
+        .map(|d| normalize_path(&d.to_string_lossy()))
+        .collect();
     let Ok(entries) = fs::read_dir(proc_root) else {
         return Vec::new();
     };
@@ -78,14 +140,14 @@ pub fn scan_proc(proc_root: &Path, uid: u32) -> Vec<ProcessInfo> {
             if fs::metadata(&dir).ok()?.uid() != uid {
                 return None;
             }
-            Some(read_process(&dir, pid))
+            Some(read_process(&dir, pid, &dirs))
         })
         .collect();
     found.sort_by_key(|p| p.pid);
     found
 }
 
-fn read_process(dir: &Path, pid: u32) -> ProcessInfo {
+fn read_process(dir: &Path, pid: u32, dirs: &[String]) -> ProcessInfo {
     let text = |name: &str| fs::read_to_string(dir.join(name)).unwrap_or_default();
     let stat = text("stat");
     let mut comm = text("comm").trim().to_string();
@@ -116,8 +178,16 @@ fn read_process(dir: &Path, pid: u32) -> ProcessInfo {
         libraries: Vec::new(),
         start_ticks: start_ticks_from_stat(&stat).unwrap_or(0),
     };
-    if steam_app_id(&info).is_some() {
+    let steam = steam_app_id(&info).is_some() || is_steam_process(&info);
+    if steam {
         info.libraries = read_maps(&dir.join("maps"));
+    } else if !dirs.is_empty() {
+        // Wine games often run from `wine64-preloader`: the files they map
+        // are the only link to the game directory.
+        info.libraries = read_maps(&dir.join("maps"));
+        if !in_dirs(&info, dirs) {
+            info.libraries.clear();
+        }
     }
     info
 }
@@ -155,8 +225,10 @@ fn read_maps(path: &Path) -> Vec<String> {
     libs
 }
 
-/// Parse the host shell-script report (`@pid`, `KEY=val`, `+lib`, `=<stat>`).
-/// Lines before the first valid `@pid` and after a malformed one are ignored.
+/// Parse the host shell-script report: `@pid` starts a process; then
+/// `KEY=val` (environment), `>exe`, `:arg` (one command-line argument per
+/// line), `+path` (a mapped file) and `=<stat line>`. Other lines are ignored,
+/// as are lines before the first valid `@pid` and after a malformed one.
 pub fn parse_process_report(text: &str) -> Vec<ProcessInfo> {
     let mut processes: Vec<ProcessInfo> = Vec::new();
     let mut active = false;
@@ -177,7 +249,11 @@ pub fn parse_process_report(text: &str) -> Vec<ProcessInfo> {
         let (true, Some(current)) = (active, processes.last_mut()) else {
             continue;
         };
-        if let Some(lib) = line.strip_prefix('+') {
+        if let Some(exe) = line.strip_prefix('>') {
+            current.exe = (!exe.is_empty()).then(|| PathBuf::from(exe));
+        } else if let Some(arg) = line.strip_prefix(':') {
+            current.cmdline.push(arg.to_string());
+        } else if let Some(lib) = line.strip_prefix('+') {
             if !current.libraries.iter().any(|l| l == lib) {
                 current.libraries.push(lib.to_string());
             }
@@ -195,11 +271,13 @@ pub fn parse_process_report(text: &str) -> Vec<ProcessInfo> {
     processes
 }
 
-/// Steam processes on the host (Flatpak only); `None` when the host is unreachable.
-pub fn host_processes(env: &HostEnv) -> Option<Vec<ProcessInfo>> {
-    let out = env
-        .run(&["sh", "-c", PROCESS_SCRIPT], Duration::from_secs(10))
-        .ok()?;
+/// Steam processes, plus processes under `extra_dirs`, on the host (Flatpak
+/// only); `None` when the host is unreachable. The directories are passed to
+/// the script as positional arguments, so no quoting is involved.
+pub fn host_processes(env: &HostEnv, extra_dirs: &[PathBuf]) -> Option<Vec<ProcessInfo>> {
+    let mut argv: Vec<String> = ["sh", "-c", PROCESS_SCRIPT, "sh"].map(String::from).into();
+    argv.extend(extra_dirs.iter().map(|d| d.to_string_lossy().into_owned()));
+    let out = env.run(&argv, Duration::from_secs(10)).ok()?;
     out.success().then(|| parse_process_report(&out.stdout))
 }
 

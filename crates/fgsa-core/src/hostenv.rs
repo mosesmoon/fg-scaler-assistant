@@ -27,15 +27,33 @@ pub const PROCESS_ENV_KEYS: [&str; 5] = [
     "SDL_AUDIODRIVER",
 ];
 
-/// Host script: reports the user's Steam processes (see `procscan::parse_process_report`).
+/// Host script: reports the user's Steam processes (Steam itself and those with a
+/// Steam app id) and the processes that run from, or map a file in, any directory
+/// given as a positional argument (non-Steam games). Per process it prints `@pid`,
+/// the selected environment (`KEY=val`), `>exe`, `:arg` per command-line argument,
+/// `+path` per mapped file (deduplicated) and `=<stat line>`; see
+/// `procscan::parse_process_report`. `FGSA_PROC_ROOT` overrides `/proc` (tests).
 pub const PROCESS_SCRIPT: &str = r#"
-for f in $(grep -l -a -E 'SteamAppId=|SteamGameId=|STEAM_COMPAT_APP_ID=' /proc/[0-9]*/environ 2>/dev/null); do
-    d=${f%/environ}
+P=${FGSA_PROC_ROOT:-/proc}
+{
+    grep -l -a -E 'SteamAppId=|SteamGameId=|STEAM_COMPAT_APP_ID=' "$P"/[0-9]*/environ 2>/dev/null
+    grep -l -x -F steam "$P"/[0-9]*/comm 2>/dev/null
+    for dir in "$@"; do
+        dir=${dir%/}
+        [ -n "$dir" ] || continue
+        grep -l -a -F -e "$dir/" "$P"/[0-9]*/maps "$P"/[0-9]*/cmdline 2>/dev/null
+        for f in "$P"/[0-9]*/exe; do
+            case $(readlink "$f" 2>/dev/null) in "$dir"/*) echo "$f";; esac
+        done
+    done
+} | sed -n "s#^$P/\([0-9][0-9]*\)/.*#\1#p" | sort -un | while read -r pid; do
+    d=$P/$pid
     [ -O "$d" ] || continue
-    printf '@%s\n' "${d#/proc/}"
-    tr '\0' '\n' < "$f" 2>/dev/null | grep -E '^(SteamAppId|SteamGameId|STEAM_COMPAT_APP_ID|MESA_LOADER_DRIVER_OVERRIDE|SDL_AUDIODRIVER)='
-    grep -q -F libmako-render.so "$d/maps" 2>/dev/null && echo '+libmako-render.so'
-    grep -q -F vkbasalt "$d/maps" 2>/dev/null && echo '+vkbasalt'
+    printf '@%s\n' "$pid"
+    tr '\0' '\n' < "$d/environ" 2>/dev/null | grep -E '^(SteamAppId|SteamGameId|STEAM_COMPAT_APP_ID|MESA_LOADER_DRIVER_OVERRIDE|SDL_AUDIODRIVER)='
+    printf '>%s\n' "$(readlink "$d/exe" 2>/dev/null)"
+    tr '\n' ' ' < "$d/cmdline" 2>/dev/null | tr '\0' '\n' | sed 's/^/:/'
+    sed -n 's/^[^ ]* *[^ ]* *[^ ]* *[^ ]* *[^ ]* *\(\/.*\)$/+\1/p' "$d/maps" 2>/dev/null | sort -u
     s=$(cat "$d/stat" 2>/dev/null) && printf '=%s\n' "$s"
 done
 exit 0
