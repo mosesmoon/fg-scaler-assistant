@@ -5,6 +5,7 @@ pub mod bridge;
 pub mod dlloverride;
 pub mod foreign;
 pub mod helixsr;
+pub mod hx_install;
 pub mod hxlog;
 pub mod hxscaler;
 pub mod hxsettings;
