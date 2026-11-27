@@ -2,133 +2,163 @@
   "schema": 1,
   "generated": "2026-11-28",
   "components": {
-    "mako-renderer": {
-      "version": "5.0.0",
-      "supported": "Renderer release render-v5.0.0 (paired with MAKO Decky plugin-v5.0.0)",
-      "notes": "Renderer releases are tagged render-v*; no SHA256SUMS asset is published, per-file hashes are inside the linux tarball.",
+    "7zip": {
+      "version": "25.01",
+      "supported": "Static 7zzs used to unpack OptiScaler's BCJ2 .7z when the system has no 7-Zip.",
+      "notes": "",
       "experimental": false,
       "assets": [
         {
-          "name": "MAKO-Renderer-v5.0.0-linux.tar.xz",
-          "url": "https://github.com/eugeniosegala/MAKO/releases/download/render-v5.0.0/MAKO-Renderer-v5.0.0-linux.tar.xz",
-          "sha256": "c59eda9681aab614474fc74a99194fe6445190fcea500eed89367e09b299fb9f",
-          "size": 8734820,
+          "name": "7z2501-linux-x64.tar.xz",
+          "url": "https://github.com/ip7z/7zip/releases/download/25.01/7z2501-linux-x64.tar.xz",
+          "sha256": "4ca3b7c6f2f67866b92622818b58233dc70367be2f36b498eb0bdeaaa44b53f4",
+          "size": 1571044,
           "archive": "tar.xz",
-          "members": [],
-          "when": {"kind": "native"}
-        },
-        {
-          "name": "MAKO-Renderer-v5.0.0-flatpaks.tar.xz",
-          "url": "https://github.com/eugeniosegala/MAKO/releases/download/render-v5.0.0/MAKO-Renderer-v5.0.0-flatpaks.tar.xz",
-          "sha256": "683037a3643fae40b02e7d2ce2ba443c1b2c70191707aa284fe46a9adb009ff5",
-          "size": 156694940,
-          "archive": "tar.xz",
-          "members": [],
-          "when": {"kind": "flatpak"}
-        },
-        {
-          "name": "mako-renderer-bin-5.0.0-1-x86_64.pkg.tar.zst",
-          "url": "https://github.com/eugeniosegala/MAKO/releases/download/render-v5.0.0/mako-renderer-bin-5.0.0-1-x86_64.pkg.tar.zst",
-          "sha256": "acad8403f68914e3d5a7ae4227f3ff47472f2523de553af2423e5ff3a36934f1",
-          "size": 12393248,
-          "archive": "none",
-          "members": [],
-          "when": {"kind": "arch"}
+          "members": [
+            "7zzs",
+            "License.txt",
+            "readme.txt"
+          ],
+          "when": null
         }
       ]
     },
-    "optiscaler": {
-      "version": "0.9.5",
-      "supported": "Latest stable upstream (v0.9.5, 2026-11-16); Decky Framegen v0.17 and DMFG still pin 0.9.4",
-      "notes": "7z archive; needs a BCJ2-capable extractor (7zz).",
-      "experimental": false,
+    "anr-fg": {
+      "version": "V.B20",
+      "supported": "Beta release FG-V.B20 (2026-11-19); closed-source, used only through its own installer",
+      "notes": "Experimental. Only the full package (the one DMFG uses) is listed. Newer beta releases appear every 1-3 days and are untested until checked.",
+      "experimental": true,
       "assets": [
         {
-          "name": "Optiscaler_0.9.5-final.20261116.7z",
-          "url": "https://github.com/optiscaler/OptiScaler/releases/download/v0.9.5/Optiscaler_0.9.5-final.20261116.7z",
-          "sha256": "77e3ed76bed04e1fb32bacb5a72799ff172f3da22ed5231c0cf3e84fe6761662",
-          "size": 70418897,
-          "archive": "7z",
+          "name": "anr-fg-V.B20-full.zip",
+          "url": "https://github.com/apex-compute/ANR/releases/download/FG-V.B20/anr-fg-V.B20-full.zip",
+          "sha256": "999e8b08ac177749880d75018bbe02f6d184730bbd3bb13b68633860bf491598",
+          "size": 11729994,
+          "archive": "zip",
           "members": [],
           "when": null
         }
       ]
     },
-    "optiscaler-nightly": {
-      "version": "nightly-20261108",
-      "supported": "Pinned nightly used for the FSR 4.1.2 Lite injector",
-      "notes": "Pre-release; nightlies are pruned after about three months. Asset names of newer nightlies carry a commit suffix.",
+    "dxc": {
+      "version": "1.9.2607",
+      "supported": "DirectX Shader Compiler (Windows build) used by HelixSR's setup through Wine/Proton.",
+      "notes": "",
       "experimental": false,
       "assets": [
         {
-          "name": "OptiScaler_v10.0.0-pre1_20261108.7z",
-          "url": "https://github.com/optiscaler/OptiScaler-nightly/releases/download/nightly-20261108/OptiScaler_v10.0.0-pre1_20261108.7z",
-          "sha256": "e068504b84c892507602688bba357f7f66fad6a43c661ad60c15bb4947ac6417",
-          "size": 72359584,
-          "archive": "7z",
+          "name": "dxc_2026_07_29.zip",
+          "url": "https://github.com/microsoft/DirectXShaderCompiler/releases/download/v1.9.2607/dxc_2026_07_29.zip",
+          "sha256": "a1dfb116ba3eeae6a1582291b53a8e7bf65ad760676bd3194685c8f7367cd241",
+          "size": 41625275,
+          "archive": "zip",
           "members": [],
           "when": null
         }
       ]
     },
-    "optipatcher": {
-      "version": "0.39",
-      "supported": "Pinned build (base v0.39, commit 3c4a858c364a56c33219627cefe261782037a870, built 2026-04-17) from the Bleeding-Edge mirror",
-      "notes": "Mirror of the mutable upstream rolling asset; upstream OptiPatcher.asi is not pinned here.",
+    "dxc-2609": {
+      "version": "1.9.2609",
+      "supported": "Second DirectX Shader Compiler needed by HelixSR 3.0 - 3.2 to build HLX FSR 4.",
+      "notes": "",
       "experimental": false,
       "assets": [
         {
-          "name": "OptiPatcher_rolling.asi",
-          "url": "https://github.com/xXJSONDeruloXx/OptiScaler-Bleeding-Edge/releases/download/bins-for-optipatcher-rolling/OptiPatcher_rolling.asi",
-          "sha256": "88b9e1be3559737cd205fdf5f2c8550cf1923fb1def4c603e5bf03c3e84131b1",
-          "size": 75264,
-          "archive": "none",
+          "name": "dxc_2026_09_29.zip",
+          "url": "https://github.com/microsoft/DirectXShaderCompiler/releases/download/v1.9.2609/dxc_2026_09_29.zip",
+          "sha256": "ad31b1fc8443175d204f77a611fdb3ef2ec42759bdc2f1167368de24a4a7e7f1",
+          "size": 32287592,
+          "archive": "zip",
           "members": [],
           "when": null
         }
       ]
     },
     "fsr4-dll": {
-      "version": "4.1.2-cyboman-dll-2026-11-22",
-      "supported": "Cyboman FSR 4.1.2 override packs, release dll-2026-11-22",
-      "notes": "Single-player only; never for Radeon RX 9000 (RDNA 4), which runs AMD's own FSR 4. Each pack holds four folders (exact, lossy, 4.1.2l-exact, 4.1.2l-lossy); members are not listed here.",
+      "version": "dll-2026-11-05",
+      "supported": "Verified against the install logic ported from Scaler Assistant 1.0.8. dll-2026-11-22 is available upstream but has not been checked yet.",
+      "notes": "Single-player only; never for Radeon RX 9000 (RDNA 4), which runs AMD's own FSR 4. Folders: exact, lossy, 4.1.2l-exact (Lite), 4.1.2l-lossy (Lite Lossy).",
       "experimental": false,
       "assets": [
         {
-          "name": "fsr4.1.2-cyboman-rx7000-2026-11-22.7z",
-          "url": "https://github.com/zgauthier2000/fsr4-shader-performance-overrides/releases/download/dll-2026-11-22/fsr4.1.2-cyboman-rx7000-2026-11-22.7z",
-          "sha256": "bcd719dca0bfb791aec8987bad796eceb65fc887b3d1d45a4969d7b55e6f195d",
-          "size": 13284673,
+          "name": "fsr4.1.2-cyboman-rx7000-2026-11-05.7z",
+          "url": "https://github.com/zgauthier2000/fsr4-shader-performance-overrides/releases/download/dll-2026-11-05/fsr4.1.2-cyboman-rx7000-2026-11-05.7z",
+          "sha256": "182dc6e4e608b584e63ae043f4e0c2455593164ddb989275d895de5bb750ab52",
+          "size": 9422171,
           "archive": "7z",
-          "members": [],
-          "when": {"gpu_pack": "rx7000"}
+          "members": [
+            "NOTICE.md",
+            "WHICH-SHOULD-I-CHOOSE.txt",
+            "exact/amd_fidelityfx_upscaler_dx12.dll",
+            "lossy/amd_fidelityfx_upscaler_dx12.dll",
+            "lossy/WARNING.txt",
+            "4.1.2l-exact/amd_fidelityfx_upscaler_dx12.dll",
+            "4.1.2l-lossy/amd_fidelityfx_upscaler_dx12.dll",
+            "4.1.2l-lossy/WARNING.txt"
+          ],
+          "when": {
+            "gpu_pack": "rx7000"
+          }
         },
         {
-          "name": "fsr4.1.2-cyboman-rx6000-2026-11-22.7z",
-          "url": "https://github.com/zgauthier2000/fsr4-shader-performance-overrides/releases/download/dll-2026-11-22/fsr4.1.2-cyboman-rx6000-2026-11-22.7z",
-          "sha256": "4dfb9c0cec1267aae759ed787aaac70d5dd0ef1a8125fcb8cef259bcc24f0181",
-          "size": 9877271,
+          "name": "fsr4.1.2-cyboman-rx6000-2026-11-05.7z",
+          "url": "https://github.com/zgauthier2000/fsr4-shader-performance-overrides/releases/download/dll-2026-11-05/fsr4.1.2-cyboman-rx6000-2026-11-05.7z",
+          "sha256": "58eb2b04a729460844efeb8d8b21bca67e2fc835c7f2c1ca064d243c0352389d",
+          "size": 9612224,
           "archive": "7z",
-          "members": [],
-          "when": {"gpu_pack": "rx6000"}
+          "members": [
+            "NOTICE.md",
+            "WHICH-SHOULD-I-CHOOSE.txt",
+            "exact/amd_fidelityfx_upscaler_dx12.dll",
+            "lossy/amd_fidelityfx_upscaler_dx12.dll",
+            "lossy/WARNING.txt",
+            "4.1.2l-exact/amd_fidelityfx_upscaler_dx12.dll",
+            "4.1.2l-lossy/amd_fidelityfx_upscaler_dx12.dll",
+            "4.1.2l-lossy/WARNING.txt"
+          ],
+          "when": {
+            "gpu_pack": "rx6000"
+          }
         },
         {
-          "name": "fsr4.1.2-igpu-cyboman-rdna3-2026-11-22.7z",
-          "url": "https://github.com/zgauthier2000/fsr4-shader-performance-overrides/releases/download/dll-2026-11-22/fsr4.1.2-igpu-cyboman-rdna3-2026-11-22.7z",
-          "sha256": "0443047f44cbfb9670dbc719e069df77be37cabcde02b76176d59f682d79091d",
-          "size": 9826318,
+          "name": "fsr4.1.2-igpu-cyboman-rdna3-2026-11-05.7z",
+          "url": "https://github.com/zgauthier2000/fsr4-shader-performance-overrides/releases/download/dll-2026-11-05/fsr4.1.2-igpu-cyboman-rdna3-2026-11-05.7z",
+          "sha256": "6553cfeaa824fd1fa36985278e5ce835d27bbb758e99a1db5efaf331fe72dc4f",
+          "size": 9553046,
           "archive": "7z",
-          "members": [],
-          "when": {"gpu_pack": "igpu_rdna3"}
+          "members": [
+            "NOTICE.md",
+            "WHICH-SHOULD-I-CHOOSE.txt",
+            "exact/amd_fidelityfx_upscaler_dx12.dll",
+            "lossy/amd_fidelityfx_upscaler_dx12.dll",
+            "lossy/WARNING.txt",
+            "4.1.2l-exact/amd_fidelityfx_upscaler_dx12.dll",
+            "4.1.2l-lossy/amd_fidelityfx_upscaler_dx12.dll",
+            "4.1.2l-lossy/WARNING.txt"
+          ],
+          "when": {
+            "gpu_pack": "igpu_rdna3"
+          }
         },
         {
-          "name": "fsr4.1.2-igpu-cyboman-rdna2-2026-11-22.7z",
-          "url": "https://github.com/zgauthier2000/fsr4-shader-performance-overrides/releases/download/dll-2026-11-22/fsr4.1.2-igpu-cyboman-rdna2-2026-11-22.7z",
-          "sha256": "8dd65d22b20f968f0d6529716cbcd05b12ca93d8e543f1e878fc5e08bbb1099c",
-          "size": 9889144,
+          "name": "fsr4.1.2-igpu-cyboman-rdna2-2026-11-05.7z",
+          "url": "https://github.com/zgauthier2000/fsr4-shader-performance-overrides/releases/download/dll-2026-11-05/fsr4.1.2-igpu-cyboman-rdna2-2026-11-05.7z",
+          "sha256": "da7c7681bffe7ac60a01e859d5b107900d963557793ef67ddcfd03a832e1c03f",
+          "size": 9567439,
           "archive": "7z",
-          "members": [],
-          "when": {"gpu_pack": "igpu_rdna2"}
+          "members": [
+            "NOTICE.md",
+            "WHICH-SHOULD-I-CHOOSE.txt",
+            "exact/amd_fidelityfx_upscaler_dx12.dll",
+            "lossy/amd_fidelityfx_upscaler_dx12.dll",
+            "lossy/WARNING.txt",
+            "4.1.2l-exact/amd_fidelityfx_upscaler_dx12.dll",
+            "4.1.2l-lossy/amd_fidelityfx_upscaler_dx12.dll",
+            "4.1.2l-lossy/WARNING.txt"
+          ],
+          "when": {
+            "gpu_pack": "igpu_rdna2"
+          }
         }
       ]
     },
@@ -168,16 +198,16 @@
       ]
     },
     "helixsr": {
-      "version": "3.4.1",
-      "supported": "Latest stable HelixSR release (2026-11-17); official GitHub release asset only, not mirrored",
-      "notes": "HelixSR Freeware License: redistribution only unmodified and complete. The entry points at the official release; the client downloads it and runs HelixSR's own setup.",
+      "version": "3.3.0",
+      "supported": "1.8.0 - 3.3.x verified (layouts ported from Scaler Assistant 1.0.8). 3.4.x is available upstream but has not been checked yet.",
+      "notes": "HelixSR Freeware License: official GitHub release asset only, never mirrored. The client downloads it and runs HelixSR's own setup on the user's machine.",
       "experimental": false,
       "assets": [
         {
-          "name": "HelixSR-3.4.1.zip",
-          "url": "https://github.com/lonewolf0622/HelixSR/releases/download/v3.4.1/HelixSR-3.4.1.zip",
-          "sha256": "31ab3fcee0aa385712c123c6717dc579c60aeaeff40f705dbe91753f96ac46da",
-          "size": 294792182,
+          "name": "HelixSR-3.3.0.zip",
+          "url": "https://github.com/lonewolf0622/HelixSR/releases/download/v3.3.0/HelixSR-3.3.0.zip",
+          "sha256": "7d6c0a4adeb5237004fc6fbe211d39705d62d49f23c51cc8f4ea987281d0a56b",
+          "size": 279492763,
           "archive": "zip",
           "members": [],
           "when": null
@@ -219,18 +249,104 @@
         }
       ]
     },
-    "anr-fg": {
-      "version": "V.B20",
-      "supported": "Beta release FG-V.B20 (2026-11-19); closed-source, used only through its own installer",
-      "notes": "Experimental. Only the full package (the one DMFG uses) is listed. Newer beta releases appear every 1-3 days and are untested until checked.",
-      "experimental": true,
+    "mako-renderer": {
+      "version": "5.0.0",
+      "supported": "Renderer release render-v5.0.0 (paired with MAKO Decky plugin-v5.0.0)",
+      "notes": "Renderer releases are tagged render-v*; no SHA256SUMS asset is published, per-file hashes are inside the linux tarball.",
+      "experimental": false,
       "assets": [
         {
-          "name": "anr-fg-V.B20-full.zip",
-          "url": "https://github.com/apex-compute/ANR/releases/download/FG-V.B20/anr-fg-V.B20-full.zip",
-          "sha256": "999e8b08ac177749880d75018bbe02f6d184730bbd3bb13b68633860bf491598",
-          "size": 11729994,
-          "archive": "zip",
+          "name": "MAKO-Renderer-v5.0.0-linux.tar.xz",
+          "url": "https://github.com/eugeniosegala/MAKO/releases/download/render-v5.0.0/MAKO-Renderer-v5.0.0-linux.tar.xz",
+          "sha256": "c59eda9681aab614474fc74a99194fe6445190fcea500eed89367e09b299fb9f",
+          "size": 8734820,
+          "archive": "tar.xz",
+          "members": [],
+          "when": {
+            "kind": "native"
+          }
+        },
+        {
+          "name": "MAKO-Renderer-v5.0.0-flatpaks.tar.xz",
+          "url": "https://github.com/eugeniosegala/MAKO/releases/download/render-v5.0.0/MAKO-Renderer-v5.0.0-flatpaks.tar.xz",
+          "sha256": "683037a3643fae40b02e7d2ce2ba443c1b2c70191707aa284fe46a9adb009ff5",
+          "size": 156694940,
+          "archive": "tar.xz",
+          "members": [],
+          "when": {
+            "kind": "flatpak"
+          }
+        },
+        {
+          "name": "mako-renderer-bin-5.0.0-1-x86_64.pkg.tar.zst",
+          "url": "https://github.com/eugeniosegala/MAKO/releases/download/render-v5.0.0/mako-renderer-bin-5.0.0-1-x86_64.pkg.tar.zst",
+          "sha256": "acad8403f68914e3d5a7ae4227f3ff47472f2523de553af2423e5ff3a36934f1",
+          "size": 12393248,
+          "archive": "none",
+          "members": [],
+          "when": {
+            "kind": "arch"
+          }
+        }
+      ]
+    },
+    "optipatcher": {
+      "version": "0.39",
+      "supported": "Pinned build (base v0.39, commit 3c4a858c364a56c33219627cefe261782037a870, built 2026-04-17) from the Bleeding-Edge mirror",
+      "notes": "Mirror of the mutable upstream rolling asset; upstream OptiPatcher.asi is not pinned here.",
+      "experimental": false,
+      "assets": [
+        {
+          "name": "OptiPatcher_rolling.asi",
+          "url": "https://github.com/xXJSONDeruloXx/OptiScaler-Bleeding-Edge/releases/download/bins-for-optipatcher-rolling/OptiPatcher_rolling.asi",
+          "sha256": "88b9e1be3559737cd205fdf5f2c8550cf1923fb1def4c603e5bf03c3e84131b1",
+          "size": 75264,
+          "archive": "none",
+          "members": [],
+          "when": null
+        }
+      ]
+    },
+    "optiscaler": {
+      "version": "0.9.4",
+      "supported": "Verified against the install logic ported from Scaler Assistant 1.0.8. 0.9.5 is available upstream but its archive layout has not been checked yet.",
+      "notes": "7z archive packed with BCJ2; needs 7-Zip (7zz/7zzs) or bsdtar.",
+      "experimental": false,
+      "assets": [
+        {
+          "name": "Optiscaler_0.9.4-final.20260718._MM.7z",
+          "url": "https://github.com/optiscaler/OptiScaler/releases/download/v0.9.4/Optiscaler_0.9.4-final.20260718._MM.7z",
+          "sha256": "575cb4df866116093df75af607e37fd70e10f5163e0f23fd5c804142e80ef0ad",
+          "size": 55016448,
+          "archive": "7z",
+          "members": [
+            "OptiScaler.dll",
+            "OptiScaler.ini",
+            "fakenvapi.dll",
+            "fakenvapi.ini",
+            "amd_fidelityfx_dx12.dll",
+            "amd_fidelityfx_upscaler_dx12.dll",
+            "amd_fidelityfx_framegeneration_dx12.dll",
+            "amd_fidelityfx_vk.dll",
+            "Licenses/FidelityFX_v1_LICENSE.md",
+            "Licenses/FidelityFX_v2_LICENSE.md"
+          ],
+          "when": null
+        }
+      ]
+    },
+    "optiscaler-nightly": {
+      "version": "nightly-20261108",
+      "supported": "Pinned nightly used for the FSR 4.1.2 Lite injector",
+      "notes": "Pre-release; nightlies are pruned after about three months. Asset names of newer nightlies carry a commit suffix.",
+      "experimental": false,
+      "assets": [
+        {
+          "name": "OptiScaler_v10.0.0-pre1_20261108.7z",
+          "url": "https://github.com/optiscaler/OptiScaler-nightly/releases/download/nightly-20261108/OptiScaler_v10.0.0-pre1_20261108.7z",
+          "sha256": "e068504b84c892507602688bba357f7f66fad6a43c661ad60c15bb4947ac6417",
+          "size": 72359584,
+          "archive": "7z",
           "members": [],
           "when": null
         }
