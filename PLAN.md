@@ -174,7 +174,8 @@ key：`mako-renderer`（含 flatpak bundle、arch pkg）、`optiscaler`、`optis
 | 波次 | 任務 | 狀態 |
 |---|---|---|
 | 0 | T01 | ✅ 完成（22c83f2，haiku）|
-| 1 | T10 T12 T13 T14 T15 T18 T19 D01 | 進行中 |
+| 1 | T10 T12 T13 T14 T15 T19 | ✅ 完成並合併（sonnet；合併後 94 項測試通過）|
+| 1 | T18 D01 | 進行中 |
 | 2 | T20 T21 T22 T25 T26 T27 T28 T17 | 待辦 |
 | 3 | T16(G1) T23 T29 T30 T31 T33 T83 | 待辦 |
 | 4 | T32 T34 T35 T36 T37 T38 T39 T41 T40 | 待辦 |
@@ -191,3 +192,10 @@ G1（UI/UX 設計審核）：尚未送審。
 
 ## 偏離規格之處
 - 這台機器沒有 pnpm 與 corepack。為了不在系統上額外安裝工具，JS 端改用 **npm workspaces**。表中的 `pnpm -r typecheck`／`pnpm -r test`／`pnpm --filter X …` 分別對應 `npm run typecheck --workspaces --if-present`／`npm test --workspaces --if-present`／`npm run … -w X`。
+
+## 後續任務須注意（來自各任務回報）
+- T10：`read_appinfo` 回傳每個 app 的完整根節點，路徑要從 `appinfo` 開始（例如 `["appinfo","common","name"]`）；內容損毀會回傳錯誤而非空值。T20、T40 依此使用。
+- T12：Flatpak 內的程序回報目前只有 MAKO 相關函式庫，沒有 exe、cmdline 與完整 maps。T41（升頻 DLL 載入偵測）與非 Steam 遊戲的執行中判斷需要在其範圍內擴充主機端腳本。
+- T13：`detect_executables` 的 launch 項目須由呼叫端依 launch key 字串排序後傳入；`graphics_api` 接收 DLL 名稱清單，由呼叫端合併多個 exe 的匯入表。
+- T14：`Store::install` 一次安裝一個 asset，由呼叫端依 `when.gpu_pack` 挑選；7z／bsdtar 的輸出未再檢查路徑穿越（依賴工具本身）。
+- T19：Heroic 的假資料欄位來自其 TypeScript 型別，非實機樣本；T22 實作時若與實機不符，需回頭修正 testkit。
