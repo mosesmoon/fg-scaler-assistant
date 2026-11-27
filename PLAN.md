@@ -1,0 +1,193 @@
+# FG-Scaler Assistant — 執行計畫（PLAN）
+
+> 本檔為執行中的計畫；狀態與升級紀錄見文末。
+
+## Context
+
+把使用者自己的兩個 Python／PyQt6 工具整合成一個 Rust 產品，給 Linux 上的遊戲使用，並吸收 DeckyMultiFrameGen（DMFG）的優點：
+- **mako-assistant** v1.3.0（github.com/mosesmoon/mako-assistant）：管理 MAKO 補幀，負責 Steam 啟動選項、`conf.toml` 遊戲 profile、每款遊戲的設定面板（含電池／接電源兩套設定）、執行中實際啟用功能的顯示、啟動浮水印。它不安裝 MAKO。
+- **scaler-assistant** v1.0.8（github.com/mosesmoon/scaler-assistant）：安裝 OptiScaler、FSR 4.1 DLL、FSR 3、HelixSR（1.8–3.3），以及切換、更新、修復、移除、HelixSR 建置；另有 Decky 外掛。只支援 Steam。
+- **參考：MWGIH/DeckyMultiFrameGen** v1.2.0（GPL-3.0）：只做 Decky 外掛。整合了 OptiScaler（Decky Framegen）、HelixSR、MAKO 完整控制、FSR4 Injector、ANR FG，並辨識其他工具留下的安裝、處理非 Steam 捷徑。
+
+**目標**：一個 Rust 產品，桌面版（Tauri）加上 Decky 外掛。自動偵測 Steam（含非 Steam 捷徑）、Heroic、Lutris 的所有遊戲。整合補幀與升頻後端（MAKO／MAKO FG、OptiScaler + FSR4 各版本、FSR 3、HelixSR 各方式、OptiScaler+HelixSR、ANR FG〔實驗性〕），並透過遠端版本清單線上下載、安裝、更新所有上游套件，**包括 MAKO Renderer 本身**。
+
+### 已確認的決策
+| 項目 | 決定 |
+|---|---|
+| 整合方式 | 用 Rust 重寫 Assistant 層；上游執行檔照舊下載後呼叫 |
+| 更新策略 | 在本 repo 維護遠端 `manifest.json`（版本、網址、SHA-256、支援範圍），加上 `compat.json` 遊戲相容性資料；離線時用內建副本；每日 GitHub Action 檢查上游並自動開 PR |
+| MAKO | 從 GitHub Release 安裝（tarball、layer manifest、vkBasalt、`mako-launch`）；偵測到系統套件 `mako-renderer-bin` 或 MAKO Decky 時只使用、不覆蓋，並提示衝突 |
+| 介面 | 桌面版 Tauri 2 + React，加上 Decky 外掛；兩者共用 UI 套件；CLI 以後再做 |
+| **GUI 審核關卡 G1** | 先交付 UI/UX 設計文件與概念圖，**使用者核准後**才開始任何 GUI 實作（T16、T60 起的前端任務） |
+| 語言 | i18n 架構支援多語言，v1 只交付 zh-TW 與 en |
+| 舊資料 | 匯入兩個舊的 `state.json`；遊戲內的安裝紀錄維持互通，並辨識 Decky Framegen、HelixSR Manager、MAKO Decky、DMFG 留下的安裝 |
+| 納入 v1 的 DMFG 功能 | MAKO 完整控制（vkBasalt 著色器、Flatpak 遊戲、Remote Play、診斷）；OptiScaler+HelixSR 1.9.3；Valve FSR 4.1.1 Deck 版；AMD FSR 4.1.2 Lite + OptiScaler nightly + OptiPatcher；互通與相容性資料；捷徑反查資料夾；手動選資料夾；殘留檔清理；**ANR FG（實驗性）** |
+| 延到 v1.1 | FSR4 Injector；另外 8 種介面語言；manifest 數位簽章 |
+| 授權 | **GPL-3.0-or-later**（可移植 MAKO Decky 與 DMFG 的邏輯，附 CREDITS） |
+| 發布格式 | 單一 .bin 安裝檔、AppImage、Decky ZIP、Flatpak、AUR |
+| Git | 本機 `git init`，並建立 GitHub repo `mosesmoon/fg-scaler-assistant`（建立前會再確認一次） |
+
+### 模糊處與預設假設（若不同意請指出）
+1. **MAKO 安裝細節**：DMFG 的 `assets/mako/renderer.json` 已列出 5.0.0 的 tarball、Flatpak bundle、Arch 套件與 SHA-256。實際的安裝邏輯（約 2000 行：layer manifest、guarded manifest、vkBasalt、gamescope WSI、移除）以 **MAKO 上游的 Decky 外掛原始碼**為準來移植。T18 會先整理成規格文件。
+2. **MAKO 版本偵測**：用 MAKO 的 engine state 或已安裝的 payload manifest，加上套件管理器查詢；以 T18 的研究結果為準。
+3. LSFG 模型與 LS1 縮放需要使用者自備 Lossless Scaling：只偵測，不下載。
+4. Heroic／Lutris 執行中時，先提示使用者關閉再寫入。
+5. 非 Steam 遊戲的「執行中」判斷：用 `/proc/*/exe` 或 `cmdline` 是否位於安裝目錄、Wine prefix。
+6. **同一款遊戲出現在多處**（例如 Heroic 原生，又用「加到 Steam」建了捷徑）：合併成一筆，啟動設定寫到「實際使用的入口」，兩處都顯示。
+7. **組合矩陣**：MAKO 可以和任一升頻後端並用；升頻後端彼此互斥。啟動選項的增刪必須可交換、可各自移除（驗收測試）。
+8. 7z（BCJ2）解壓沿用外部 `7zzs`/`7z`/`bsdtar`，打包時內附 `7zzs`。
+9. Decky 的 `main.py` 只做轉接，以子行程呼叫 Rust 的 `fgsa-backend`（stdio JSON-RPC）。
+10. 浮水印改成 Tauri 的透明、置頂、可點穿視窗；遊戲模式下改用 Decky toast。
+11. ANR FG 是閉源 beta：只用它自己的安裝程式；介面清楚標示為實驗性、未經測試。
+
+## 架構
+
+```
+fg-scaler-assistant/
+├─ crates/
+│  ├─ fgsa-steam/       # 文字 VDF、二進位 appinfo、shortcuts.vdf、Steam 探索、localconfig、CEF、is_running
+│  ├─ fgsa-launchers/   # Heroic、Lutris 的遊戲探索與啟動設定寫入
+│  ├─ fgsa-core/        # hostenv(flatpak)、/proc 掃描、PE、執行檔偵測、GPU、state、fsx(原子寫入/備份)
+│  ├─ fgsa-updater/     # manifest/compat、下載+SHA256、解壓、元件庫、GitHub releases
+│  ├─ fgsa-mako/        # Renderer 安裝/更新/版本、conf.toml、metadata、設定 schema、runtime、著色器、Flatpak、Remote Play、診斷
+│  ├─ fgsa-scaler/      # 遊戲配置、OptiScaler 檔名/ini、WINEDLLOVERRIDES、installer、HelixSR、各 FSR4 版本、ANR FG、互通、殘留
+│  ├─ fgsa-service/     # 統一服務 API、遊戲聚合與合併、組合矩陣、舊資料匯入、DTO（ts-rs）
+│  ├─ fgsa-backend/     # bin：stdio JSON-RPC（Decky）
+│  └─ fgsa-testkit/     # 測試假資料
+├─ apps/desktop/  apps/decky/  packages/ui/
+├─ manifest/{manifest.json,compat.json,schema/}
+├─ docs/{upstream/,design/}
+├─ packaging/  xtask/  .github/workflows/
+├─ LICENSE (GPL-3.0-or-later)  CREDITS.md
+```
+
+**子代理共同慣例**（每份任務說明都會附上）：
+- Rust edition 2024、stable 版本。函式庫用 `thiserror`，函式庫程式碼不得使用 `unwrap`，序列化用 `serde`。
+- T01 會預先宣告所有模組與空檔案，每個任務只能改自己負責的檔案。
+- 行為以原專案的測試為準。三個參考 repo 都 clone 在 scratchpad，任務說明會附路徑與要移植的測試清單。
+- 所有檔案寫入一律走 `fgsa-core::fsx`：原子寫入、`.fgsa.bak` 備份、逐位元組驗證。
+- TS 端用 pnpm workspace、React 18、Vite、vitest、TypeScript strict。
+
+**manifest schema（T14／T17 共同依據）**：
+```json
+{"schema":1,"generated":"YYYY-MM-DD","components":{"<key>":{"version":"","supported":"","notes":"","experimental":false,
+ "assets":[{"name":"","url":"","sha256":"","size":0,"archive":"7z|zip|tar.gz|tar.xz|none","members":[],"when":{"gpu_pack":"rx7000"}}]}}}
+```
+key：`mako-renderer`（含 flatpak bundle、arch pkg）、`optiscaler`、`optiscaler-nightly`、`optipatcher`、`fsr4-dll`（Cyboman 版）、`fsr4-valve-deck`、`amd-driver-lite`、`helixsr`、`helixsr-legacy`（1.9.3）、`anr-fg`、`python-portable`、`dxc`、`dxc-2609`、`7zip`。
+`compat.json`：`{games:{"<steam appid|normalized title>":{optiscaler_name, hide:[backend], notes_key}}}`
+
+**每波次的整合關卡**：
+`cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && pnpm -r typecheck && pnpm -r test`
+
+## 任務表
+
+| ID | 任務 | 相依 | 波次 | 修改檔案 | 模型／effort | 選擇理由（一句） | 驗收指令 |
+|---|---|---|---|---|---|---|---|
+| T01 | 骨架：git init、Cargo workspace 與 9 個 crate 空模組、pnpm workspace、CI、LICENSE（GPL-3.0+）、CREDITS.md | — | 0 | `Cargo.toml`, `crates/*/`（空檔）, `pnpm-workspace.yaml`, `.github/workflows/ci.yml`, `LICENSE`, `CREDITS.md` | haiku／low | 純樣板，模組清單已列好 | `cargo check --workspace && pnpm -r typecheck` |
+| T10 | 文字 VDF 讀寫與二進位 appinfo（v27/28/29） | T01 | 1 | `fgsa-steam/src/{vdf.rs,appinfo.rs}`, `tests/{vdf,appinfo}.rs` | sonnet／medium | 格式已寫清楚，屬標準移植 | `cargo test -p fgsa-steam vdf appinfo` |
+| T12 | hostenv（flatpak-spawn）、/proc 快照與程序掃描、電源來源偵測 | T01 | 1 | `fgsa-core/src/{hostenv.rs,procscan.rs,power.rs}`, `tests/procscan.rs` | sonnet／medium | 規則明確，有測試可對照 | `cargo test -p fgsa-core procscan power hostenv` |
+| T13 | PE 匯入表、API 偵測、主執行檔偵測、GPU 偵測 | T01 | 1 | `fgsa-core/src/{pe.rs,executables.rs,gpu.rs}`, `tests/detect.rs` | sonnet／medium | 純函式，演算法已知 | `cargo test -p fgsa-core detect` |
+| T14 | updater：manifest/compat 型別、下載（大小加 SHA-256）、解壓、元件庫、GitHub releases | T01 | 1 | `fgsa-updater/src/{manifest.rs,fetch.rs,extract.rs,store.rs,github.rs}` | sonnet／medium | 舊 `components.py` 與 `hxsetup.py` 可參考 | `cargo test -p fgsa-updater` |
+| T15 | fsx（原子寫入、備份、copy_verified）與 state store 骨架 | T01 | 1 | `fgsa-core/src/{fsx.rs,state.rs}`, `tests/fsx.rs` | sonnet／medium | 小而關鍵，需求明確 | `cargo test -p fgsa-core fsx` |
+| T18 | 上游研究文件：MAKO Decky 的安裝、移除與版本流程；Flatpak、Remote Play、著色器、診斷的機制；ANR FG；Valve/AMD-Lite FSR4、OptiScaler nightly、OptiPatcher；HelixSR 1.9.3 + OptiScaler；Decky Framegen、HelixSR Manager、MAKO Decky 留下的安裝標記 | — | 1 | `docs/upstream/{mako,scaler-variants,anrfg,interop}.md` | sonnet／high | 以讀原始碼整理規格為主，不需要架構判斷 | 每節附來源檔案與行號、asset URL 與 SHA-256（協調者人工檢查） |
+| T19 | testkit：假 Steam/Heroic/Lutris 樹、PE 產生器、假 HelixSR 各版、假 bridge、tree snapshot | T01 | 1 | `fgsa-testkit/src/{steam.rs,launchers.rs,pe.rs,helixsr.rs,lib.rs}` | sonnet／medium | 移植 `fakes.py`，機械性但量大 | `cargo test -p fgsa-testkit` |
+| **D01** | **UI/UX 設計文件與概念圖**：資訊架構、使用流程（首次啟動、選後端與組合、下載與更新、修復）、桌面版畫面（遊戲列表、展開卡片、MAKO 設定與著色器、升頻選單、更新中心、首次精靈、浮水印）、Decky 畫面（3–4 頁）、Liquid Glass 設計 token、元件清單、無障礙、zh-TW/en 版面長度。概念圖用 HTML mockup 輸出成 PNG，並以 Artifact 發布供審核 | — | 1 | `docs/design/{UIUX.md,tokens.md}`, `docs/design/mockups/*.html`, `docs/design/concepts/*.png` | opus／high | 需求模糊、牽涉體驗取捨，需要較強判斷；最後由使用者把關 | **審核關卡 G1：使用者核准**（之前不開始任何 GUI 任務） |
+| T20 | Steam 探索：root（native/flatpak/snap）、libraryfolders、manifest、`shortcuts.vdf`（二進位，含 LaunchOptions）、loginusers、localconfig 離線寫入 | T10,T15 | 2 | `fgsa-steam/src/{discover.rs,shortcuts.rs,localconfig.rs}`, `tests/discover.rs` | sonnet／medium | 舊程式碼可對照，shortcuts 格式公開 | `cargo test -p fgsa-steam discover` |
+| T21 | Steam CEF（WebSocket + CDP）、啟動選項策略（live/file/must-close，含捷徑）、is_running、shutdown/start/launch | T10,T12 | 2 | `fgsa-steam/src/{cef.rs,client.rs}`, `tests/cef.rs` | sonnet／medium | 協定已寫明，可用 mock server 測 | `cargo test -p fgsa-steam cef` |
+| T22 | Heroic（legendary/gog/nile/sideload 的 library 與 GamesConfig）與 Lutris（pga.db + yml）遊戲探索 | T13,T19 | 2 | `fgsa-launchers/src/{heroic.rs,lutris.rs,model.rs}`, `tests/discover.rs` | sonnet／high | 格式需查證，但範圍單純 | `cargo test -p fgsa-launchers discover` |
+| T25 | MAKO 核心：wrapper 字串操作、conf.toml（toml_edit 保留註解）、profile-metadata、upsert/release/shared、validate 失敗回滾 | T15 | 2 | `fgsa-mako/src/{launch.rs,config.rs,metadata.rs}`, `tests/config.rs` | sonnet／high | 規格完整、測試齊全，只是細節多 | `cargo test -p fgsa-mako config launch` |
+| T26 | MAKO 設定 schema（power sets、fg_model 虛擬鍵、4.5/4.6/5.0 差異）與 runtime-state 讀取、describe | T12 | 2 | `fgsa-mako/src/{settings.rs,runtime.rs}`, `tests/{settings,runtime}.rs` | sonnet／medium | 資料驅動，有 test_mako46/50 可對照 | `cargo test -p fgsa-mako settings runtime` |
+| T27 | 遊戲配置偵測：升頻 DLL、FSR3.1 target、DLSS-G、反作弊、主 exe、API、快取版本 | T13,T19 | 2 | `fgsa-scaler/src/{layout.rs,anticheat.rs}`, `tests/layout.rs` | sonnet／medium | 移植 `games.py`，規則明確 | `cargo test -p fgsa-scaler layout` |
+| T28 | OptiScaler 檔名選擇（含 compat 覆寫、`.asi`）、OptiScaler.ini 編輯、WINEDLLOVERRIDES 增刪紀錄（純函式） | T01 | 2 | `fgsa-scaler/src/{naming.rs,ini.rs,dlloverride.rs}`, `tests/pure.rs` | sonnet／medium | 純函式，有大量表格測試 | `cargo test -p fgsa-scaler pure` |
+| T17 | manifest.json 與 compat.json 初版（依 T18 與 DMFG 的資料填入）、JSON schema、xtask 驗證 | T14,T18 | 2 | `manifest/{manifest.json,compat.json}`, `manifest/schema/*.json`, `xtask/src/validate.rs` | haiku／medium | 資料已查好，只剩填表 | `cargo run -p xtask -- validate-manifest` |
+| T16 | 共用 UI 套件：依 D01 的 token 與元件清單實作主題、基礎元件、i18n（zh-TW/en） | **G1**,T01 | 3 | `packages/ui/src/{theme.css,components/*.tsx,i18n/*}`, `package.json` | sonnet／medium | 設計已定稿，屬標準前端實作 | `pnpm --filter @fgsa/ui typecheck test` |
+| T23 | Heroic/Lutris 啟動設定寫入：env、wrapper、備份、往返不變、執行中偵測 | T22,T15 | 3 | `fgsa-launchers/src/{heroic_write.rs,lutris_write.rs}`, `tests/write.rs` | sonnet／high | 新功能但範圍單一 | `cargo test -p fgsa-launchers write` |
+| T29 | 互通與殘留：辨識 Decky Framegen（`<name>.b`、fgmod）、HelixSR Manager、DMFG、MAKO Decky 的安裝與衝突；殘留檔掃描與清理 | T27,T18,T15 | 3 | `fgsa-scaler/src/{foreign.rs,leftovers.rs}`, `tests/foreign.rs` | sonnet／high | 規則來自 T18 文件，範圍明確 | `cargo test -p fgsa-scaler foreign` |
+| T30 | Scaler installer：install/switch/repair/remove、`scaler-install.json` 與 HelixSR 紀錄互通、copy_tracked、問題判定 | T15,T27,T28,T14,T19 | 3 | `fgsa-scaler/src/{installer.rs,records.rs,issues.rs}`, `tests/installer.rs` | opus／high | 檔案操作高風險，必須做到逐位元組還原 | `cargo test -p fgsa-scaler installer` |
+| T31 | HelixSR：資料夾檢查（1.8–3.3）、bridge 子行程、hxscaler、helixsr.ini、hxlog | T12,T19 | 3 | `fgsa-scaler/src/{helixsr.rs,bridge.rs,hxscaler.rs,hxsettings.rs,hxlog.rs}` | sonnet／high | 版本分支多，但每個分支都有文件 | `cargo test -p fgsa-scaler helixsr` |
+| T33 | MAKO Renderer 安裝與移除：tarball 驗證與解開、layer manifest 註冊、guarded manifest、vkBasalt、`mako-launch`、conf 初始化、系統套件與 MAKO Decky 偵測 | T14,T17,T18,T25 | 3 | `fgsa-mako/src/{install.rs,layers.rs,inventory.rs}`, `tests/install.rs` | opus／high | 會改系統 Vulkan layer，約 2000 行上游邏輯，風險高 | `cargo test -p fgsa-mako install` |
+| T83 | 每日上游檢查 Action：比對各上游最新 release，自動開 PR 更新 manifest | T17 | 3 | `.github/workflows/upstream.yml`, `xtask/src/upstream.rs` | sonnet／medium | 自成一體的自動化 | `cargo run -p xtask -- upstream --dry-run` |
+| T32 | HelixSR 下載與建置：release 篩選、portable Python/numpy、Wine/Proton、DXC、進度、重建條件 | T14,T31 | 4 | `fgsa-scaler/src/{hxsetup.rs,toolchain.rs}`, `tests/hxsetup.rs` | sonnet／high | 有 test_hxsetup 可對照 | `cargo test -p fgsa-scaler hxsetup` |
+| T34 | MAKO 版本偵測與更新流程（含 Flatpak bundle 的更新） | T33 | 4 | `fgsa-mako/src/{version.rs,update.rs}`, `tests/update.rs` | sonnet／high | 建立在 T33 的安裝模型上 | `cargo test -p fgsa-mako update` |
+| T35 | MAKO vkBasalt 著色器：內附 .fx、參數解析、每款遊戲的啟用與參數 | T25,T18 | 4 | `fgsa-mako/src/{shaders.rs,shader_params.rs}`, `assets/shaders/*`, `tests/shaders.rs` | sonnet／medium | 依上游邏輯移植，範圍單一 | `cargo test -p fgsa-mako shaders` |
+| T36 | MAKO Flatpak 遊戲支援：Flatpak runtime 偵測、override、layer 曝露 | T33,T12 | 4 | `fgsa-mako/src/flatpak.rs`, `tests/flatpak.rs` | sonnet／high | 上游約 49KB，細節多但已有規格 | `cargo test -p fgsa-mako flatpak` |
+| T37 | MAKO Remote Play 設定、診斷（mako-diagnostics）、錄影開關 | T33 | 4 | `fgsa-mako/src/{remote_play.rs,diagnostics.rs}`, `tests/remote_play.rs` | sonnet／high | 依上游邏輯移植 | `cargo test -p fgsa-mako remote_play diagnostics` |
+| T38 | 更多升頻版本：OptiScaler+HelixSR 1.9.3、Valve FSR 4.1.1 Deck、AMD FSR 4.1.2 Lite（從 AMD 驅動抽出）+ OptiScaler nightly + OptiPatcher | T30,T31 | 4 | `fgsa-scaler/src/{variants.rs,amd_driver.rs,opti_helix.rs}`, `tests/variants.rs` | sonnet／high | 在 T30 的交易模型上擴充 | `cargo test -p fgsa-scaler variants` |
+| T39 | ANR FG（實驗性）：下載、執行它自己的安裝程式、備份與還原、WINEDLLOVERRIDES、模型大小 | T30,T28 | 4 | `fgsa-scaler/src/anrfg.rs`, `tests/anrfg.rs` | sonnet／medium | 外包上游安裝程式，範圍小 | `cargo test -p fgsa-scaler anrfg` |
+| T41 | Scaler 執行中狀態：maps 偵測已載入的 DLL（所有啟動器）、status describe、wave32 提示 | T12,T31 | 4 | `fgsa-scaler/src/{runtime.rs,status.rs}`, `tests/status.rs` | sonnet／medium | 規則明確 | `cargo test -p fgsa-scaler status` |
+| T40 | 統一服務：三種啟動器的遊戲聚合與合併（捷徑對應 Heroic/Lutris）、手動資料夾、compat 查詢、快取、篩選、在地化名稱、匯入舊 state.json、DTO + ts-rs | T20,T22,T27,T25,T29 | 4 | `fgsa-service/src/{lib.rs,games.rs,migrate.rs,dto.rs}`, `tests/games.rs` | opus／high | 跨 crate 的資料模型，決定之後所有介面 | `cargo test -p fgsa-service games migrate` |
+| T50 | 服務 MAKO 核心操作：啟用、停用、匯入、路徑同步、設定套用、Renderer 安裝與更新；三種啟動器的啟動設定策略 | T40,T21,T23,T26,T33,T34 | 5 | `fgsa-service/src/{mako_ops.rs,launch_apply.rs}`, `tests/mako_ops.rs` | sonnet／high | 介面已由 T40 定好，邏輯照搬舊 service | `cargo test -p fgsa-service mako_ops` |
+| T52 | 服務 MAKO 延伸操作：著色器、Flatpak、Remote Play、診斷 | T40,T35,T36,T37 | 5 | `fgsa-service/src/mako_extra.rs`, `tests/mako_extra.rs` | sonnet／medium | 薄層組裝 | `cargo test -p fgsa-service mako_extra` |
+| T51 | 服務 Scaler 操作與組合矩陣：plan/apply/uninstall/update_all/download/build_helixsr/各版本/ANR；確認流程（下載、Lossy、反作弊、實驗性、SteamMustClose）；MAKO 與升頻的組合 | T40,T30,T32,T38,T39,T41 | 5 | `fgsa-service/src/{scaler_ops.rs,confirm.rs,combo.rs}`, `tests/scaler_ops.rs` | opus／high | 狀態機、組合規則與跨模組錯誤流程，風險最高 | `cargo test -p fgsa-service scaler_ops combo` |
+| T60 | Tauri 殼：command 橋接、事件串流、3 秒輪詢、浮水印視窗 | T50,T51,T52,**G1** | 6 | `apps/desktop/src-tauri/src/{main.rs,commands.rs,events.rs,overlay.rs}`, `tauri.conf.json` | sonnet／medium | 標準 Tauri 整合 | `cargo test -p fgsa-desktop && pnpm --filter desktop typecheck` |
+| T61 | fgsa-backend：stdio JSON-RPC、事件、寫入鎖語意 | T50,T51,T52 | 6 | `crates/fgsa-backend/src/{main.rs,rpc.rs}`, `tests/rpc.rs` | sonnet／medium | 協定薄層 | `cargo test -p fgsa-backend` |
+| T70 | 桌面 UI：App 殼、遊戲列表（啟動器徽章、封面、搜尋、篩選）、活動紀錄、主題與語言 | T16,T60 | 7 | `apps/desktop/src/{App.tsx,pages/GameList.tsx,components/LogDrawer.tsx,hooks/useGames.ts}` | sonnet／medium | 照 D01 實作 | `pnpm --filter desktop typecheck test` |
+| T71 | 桌面 UI：MAKO 設定面板（power sets、暫存變更）、著色器、Flatpak/Remote Play | T16,T60 | 7 | `apps/desktop/src/components/mako/*`（≤5） | sonnet／medium | 照 D01 實作 | `pnpm --filter desktop test mako` |
+| T72 | 桌面 UI：後端與組合選單、確認對話框、HelixSR 對話框、OptiScaler 檔名、helixsr.ini 表單 | T16,T60 | 7 | `apps/desktop/src/components/scaler/*`（≤5） | sonnet／medium | 照 D01 實作 | `pnpm --filter desktop test scaler` |
+| T76 | 桌面 UI：更新中心（各元件已裝與最新版本、下載進度、上游較新提示）與首次啟動精靈 | T16,T60 | 7 | `apps/desktop/src/components/updates/*`（≤5） | sonnet／medium | 照 D01 實作 | `pnpm --filter desktop test updates` |
+| T73 | Decky：main.py 轉接（子行程、HOME/XDG、事件轉發）、plugin.json、build 腳本 | T61 | 7 | `apps/decky/{main.py,plugin.json,package.json}`, `packaging/decky/build.sh` | sonnet／medium | 舊外掛結構可照搬 | `python -m pytest apps/decky/tests && bash packaging/decky/build.sh --check` |
+| T74 | Decky 面板：依情境選遊戲（執行中 → 遊戲頁 → 手動）、後端與組合、MAKO 開關與精簡設定、更新、toast | T16,T61 | 7 | `apps/decky/src/{index.tsx,GameView.tsx,Settings.tsx,api.ts}` | sonnet／medium | 照 D01 實作 | `pnpm --filter decky typecheck build` |
+| T75 | 把 T71、T72、T76 接進列表與卡片，加上啟動浮水印 | T70,T71,T72,T76 | 8 | `apps/desktop/src/{App.tsx,pages/GameList.tsx}` | haiku／medium | 只是接線 | `pnpm --filter desktop typecheck test` |
+| T80 | 打包：AppImage 與單一 .bin 安裝檔（使用者層級、--uninstall、內附 7zzs） | T75 | 8 | `packaging/{appimage/build.sh,bin/build.sh,bin/header.sh}` | sonnet／medium | 舊腳本可參考 | `bash packaging/bin/build.sh && sh dist/*.bin --self-test` |
+| T81 | 打包：Flatpak manifest（flatpak-spawn --host、檔案權限） | T75 | 8 | `packaging/flatpak/{*.yml,*.desktop,*.metainfo.xml}` | sonnet／medium | 舊 manifest 可參考 | `appstreamcli validate packaging/flatpak/*.metainfo.xml && flatpak-builder --dry-run` |
+| T82 | 打包：AUR PKGBUILD（-bin） | T75 | 8 | `packaging/aur/{PKGBUILD,.SRCINFO}` | haiku／low | 樣板 | `namcap PKGBUILD && makepkg --printsrcinfo` |
+| T84 | 文件：README（zh-TW/en）、功能介紹、相容性表、資料存放位置、已知限制、CREDITS 補齊 | T75 | 8 | `README.md`, `README.zh-TW.md`, `docs/features/{en,zh-TW}.md`, `CREDITS.md` | haiku／medium | 依完成的功能撰寫 | `lychee README*.md docs/` |
+| T90 | 最終驗證（協調者）：完整測試套件、Tauri 實機啟動、假樹 E2E | 全部 | 9 | — | （協調者） | — | 整合關卡 + `pnpm tauri build` |
+
+**波次摘要**：
+- 0 骨架
+- 1 基礎模組、上游研究、**UI/UX 設計（D01）**
+- 2 各領域核心與 manifest
+- 3 安裝器、MAKO Renderer、互通，以及 **G1 核准後**的 UI 套件
+- 4 MAKO 延伸、各升頻版本、ANR、服務聚合
+- 5 服務操作
+- 6 前後端橋接
+- 7 桌面 UI 與 Decky
+- 8 接線、打包、文件
+- 9 驗證
+
+**G1 不會卡住後端**：D01 交付後就等你審核，後端各波次照常進行。T16 和 T60 以後的所有 GUI 任務，要等你核准 G1 才開始。
+
+同一波次內的檔案互不重疊。共用的 `lib.rs` 由 T01 預先建好，只有 T40 能改 `fgsa-service/src/lib.rs`。
+
+**模型分布**（共 47 個任務，含協調者的 T90）：
+- haiku 5：T01、T17、T75、T82、T84
+- sonnet 36
+- opus 5：D01 設計、T30 installer、T33 MAKO Renderer 安裝、T40 資料模型、T51 組合矩陣與狀態機
+- fable 0
+
+## 執行規則（第二階段）
+- 每次呼叫 Agent 都明確傳入 `model`。同一波次平行執行，每個任務用自己的 worktree 分支；整波通過整合關卡後合併回 `main`，再開始下一波。
+- 任務說明必須自給自足：目標、檔案路徑、介面與慣例、禁止修改的範圍、驗收指令、回報格式（只回報修改檔案清單、驗收結果、未解決問題）。
+- 驗收失敗 2 次就升一級模型，並在 PLAN.md 記錄。發現範圍膨脹就暫停並回報。
+- 協調者逐行審查 T25、T30、T33、T40、T51（會改使用者設定、遊戲檔或系統 Vulkan layer）；其餘只看驗收結果與 diff 摘要。
+- 開始前：把語言偏好（一律用台灣繁體中文提問）與 G1 審核規則寫進記憶；建立 GitHub repo 前再向使用者確認一次。
+
+## Verification
+- 每個任務：表中的驗收指令。每波次：整合關卡。
+- G1：使用者審核 D01 的設計文件與概念圖。
+- 最終：`cargo test --workspace`、`pnpm -r test`、`pnpm tauri build`，用 testkit 的假 Steam/Heroic/Lutris 樹跑完 E2E 流程：
+  掃描 → 合併捷徑 → MAKO + FSR4 Lite 組合 → 確認啟動選項 → 切換到 OptiScaler+HelixSR → 全部移除後，檔案樹與設定逐位元組還原。
+  再請使用者在 CachyOS 實機（含 Decky）驗證一次。
+
+## 狀態
+| 波次 | 任務 | 狀態 |
+|---|---|---|
+| 0 | T01 | 進行中 |
+| 1 | T10 T12 T13 T14 T15 T18 T19 D01 | 待辦 |
+| 2 | T20 T21 T22 T25 T26 T27 T28 T17 | 待辦 |
+| 3 | T16(G1) T23 T29 T30 T31 T33 T83 | 待辦 |
+| 4 | T32 T34 T35 T36 T37 T38 T39 T41 T40 | 待辦 |
+| 5 | T50 T52 T51 | 待辦 |
+| 6 | T60(G1) T61 | 待辦 |
+| 7 | T70 T71 T72 T76 T73 T74 | 待辦 |
+| 8 | T75 T80 T81 T82 T84 | 待辦 |
+| 9 | T90 | 待辦 |
+
+G1（UI/UX 設計審核）：尚未送審。
+
+## 升級紀錄
+（無）
+
+## 偏離規格之處
+- 這台機器沒有 pnpm 與 corepack。為了不在系統上額外安裝工具，JS 端改用 **npm workspaces**。表中的 `pnpm -r typecheck`／`pnpm -r test`／`pnpm --filter X …` 分別對應 `npm run typecheck --workspaces --if-present`／`npm test --workspaces --if-present`／`npm run … -w X`。
