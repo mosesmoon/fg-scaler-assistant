@@ -181,8 +181,8 @@ key：`mako-renderer`（含 flatpak bundle、arch pkg）、`optiscaler`、`optis
 | 3 | T23 T29 T30 T31 T33 T83 | ✅ 完成並合併（opus×1、sonnet×5；合併後 476 項測試通過；T30 已由協調者審查交易與回滾核心）|
 | 3 | T16 | 等待 G1 |
 | 4 | T32 T34 T35 T36 T37 T38 T39 T41 T40 T42 T43 | ✅ 完成並合併（opus×1、sonnet×10；合併後 832 項測試通過）|
-| 5a | T50 | 進行中 |
-| 5b | T51 T52 | 待辦（等 T50）|
+| 5a | T50 | ✅ 完成並合併（sonnet；合併後 917 項測試通過）|
+| 5b | T51 T52 T53 | 進行中 |
 | 6 | T60(G1) T61 | 待辦 |
 | 7 | T70 T71 T72 T76 T73 T74 | 待辦 |
 | 8 | T75 T80 T81 T82 T84 | 待辦 |
@@ -244,3 +244,10 @@ G1（UI/UX 設計審核）：已送審（2026-11-28），等待使用者核准�
 - T41：Flatpak 主機回報已含 exe、cmdline 與完整 maps；非 Steam 遊戲的執行中判斷用 `procscan::scan_with(.., extra_dirs)`。T40 開發時尚無此功能，T50／T51 接線時改用。
 - T42：測試用假 bridge 的 remove 是空操作，還原靠本工具的紀錄；真實 HelixSR bridge 行為須實機確認。
 - T40：「可更新」目前只對舊的 `lossy2` 觸發，預期元件版本要由 T51 傳入 `DtoContext`。標題排序未做中文筆畫排序。Heroic 遊戲沒有封面（Heroic 只快取遠端網址）。
+- 2026-11-28：新增 **T53（5b，sonnet／medium）**：Steam 捷徑的啟動選項改為可透過 Steam 用戶端即時寫入（`SetShortcutLaunchOptions`）。T50 回報目前捷徑只能在 Steam 關閉時寫檔，遊戲模式（Decky）下無法關閉 Steam，等於捷徑遊戲在 Decky 不能設定。
+
+### 第 5a 波回報摘要
+- T50：`GameDto`／`FgSlot` 未擴充（既有欄位已能表達受管、可匯入、僅保留 profile；執行中摘要由 `mako_runtime()` 提供）。Steam 執行中時卡片改讀本工具剛透過用戶端寫入的啟動選項，避免讀到過期的 `localconfig.vdf`。
+- T50：`fgsa_scaler::dlloverride::remove` 在「MAKO 包裝先被移除」的順序下會留下多餘的 `%command%`；服務層以「移除一個片段時同步改寫另一個片段的紀錄」繞過，四種順序都有測試。底層函式本身未修（遺留）。
+- T50：`update_native` 建立的初始 `conf.toml` 不含 Lossless Scaling 的 DLL 路徑；之後偵測到 Lossless Scaling 時需另行寫入（待 T52 或介面流程處理）。
+- T50：服務層的 MAKO 安裝／移除只測了拒絕路徑，成功路徑的測試在 `fgsa-mako`。

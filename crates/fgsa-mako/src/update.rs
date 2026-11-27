@@ -597,9 +597,8 @@ impl DefaultProfile {
 /// is one, otherwise the profile named by `current_profile` when it exists,
 /// otherwise the first profile. Does not change the configuration.
 ///
-/// `MakoConfig::upsert_game` currently always copies `mako` and falls back to
-/// the first profile; to honour [`DefaultProfile::Template`] it needs a
-/// template parameter (see the task report).
+/// Pass the result's [`DefaultProfile::template`] as the `template` argument
+/// of `MakoConfig::upsert_game`.
 pub fn ensure_default_profile(config: &MakoConfig) -> DefaultProfile {
     let profiles = config.profiles();
     if profiles.iter().any(|p| p.name == DEFAULT_PROFILE_NAME) {
