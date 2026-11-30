@@ -23,7 +23,16 @@ export function outdatedGames(): api.GameDto[] {
 
 /** A dev transport for these tests (no delays). */
 export function transportFor(options: DevOptions = {}): api.MockTransport {
-  return testTransport({ settings: { first_run_done: true }, ...options });
+  const transport = testTransport({ settings: { first_run_done: true }, ...options });
+  // The tools area's fixture answers `lossless.*` with "found, not set up in MAKO". These tests
+  // were written against the page's fallback (`mako.status.lossless_scaling`), so take the
+  // handlers out here; a test that needs them installs its own.
+  delete (transport.handlers as Record<string, unknown>)["lossless.status"];
+  delete (transport.handlers as Record<string, unknown>)["lossless.configure"];
+  // Likewise the tools area's fixture reports an earlier import from the old tools; the basic
+  // answer these tests expect is "nothing was imported".
+  transport.handlers["app.migration"] = () => null;
+  return transport;
 }
 
 export interface Rendered {
