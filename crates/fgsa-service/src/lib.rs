@@ -843,6 +843,7 @@ pub struct Service {
     mako_component: Option<ComponentEntry>,
     scaler: scaler_ops::ScalerState,
     mako_sync: Vec<mako_ops::MakoSyncChange>,
+    steam_close_allowed: bool,
 }
 
 impl Service {
@@ -885,7 +886,22 @@ impl Service {
             notices,
             working: BTreeMap::new(),
             mako_sync: Vec::new(),
+            steam_close_allowed: true,
         })
+    }
+
+    /// Whether this client may close Steam (default `true`). With `false` (Game Mode, where
+    /// the Steam client is the shell) the service never plans or asks for a Steam close:
+    /// plans omit the `CloseSteam` step and confirmation, operations that would need Steam
+    /// closed fail up front with the launch layer's "Steam must be closed" error, and
+    /// [`Service::shutdown_steam`] and [`Service::close_steam_and_retry`] are refused.
+    pub fn set_steam_close_allowed(&mut self, allowed: bool) {
+        self.steam_close_allowed = allowed;
+    }
+
+    /// See [`Service::set_steam_close_allowed`].
+    pub fn steam_close_allowed(&self) -> bool {
+        self.steam_close_allowed
     }
 
     /// The environment.

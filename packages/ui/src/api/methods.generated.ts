@@ -472,7 +472,7 @@ export interface ErrorParams {
   folder_missing: { path: string };
   state_error: Record<string, never>;
   steam_not_found: Record<string, never>;
-  steam_must_close: Record<string, never>;
+  steam_must_close: { can_close?: boolean };
   steam_did_not_close: Record<string, never>;
   launcher_must_close: { launcher: LauncherGroup };
   dll_conflict: { dll: string };

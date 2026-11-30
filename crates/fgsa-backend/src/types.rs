@@ -572,6 +572,12 @@ wire! {
         pub state_path: PathBuf,
         /// Number of methods in the table.
         pub methods: u32,
+        /// Whether this client may close Steam (`false` when the backend was started with
+        /// `FGSA_NO_STEAM_CLOSE=1`: Game Mode). Always present from this backend; optional in
+        /// the type so that older fixtures without it still type-check.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        pub steam_close_allowed: Option<bool>,
     }
 }
 

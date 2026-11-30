@@ -3,4 +3,4 @@
 /**
  * Why a feature was refused as not supported (yet).
  */
-export type UnsupportedFeature = "launch_layer_cannot_write_raw_options" | "launcher_has_no_raw_options";
+export type UnsupportedFeature = "launch_layer_cannot_write_raw_options" | "launcher_has_no_raw_options" | "steam_cannot_be_closed";

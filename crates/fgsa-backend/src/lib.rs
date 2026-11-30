@@ -75,6 +75,14 @@ impl Drop for GateGuard<'_> {
     }
 }
 
+/// Name of the environment variable that turns on the "Steam cannot be closed" mode.
+pub const NO_STEAM_CLOSE_VAR: &str = "FGSA_NO_STEAM_CLOSE";
+
+/// `false` when `FGSA_NO_STEAM_CLOSE` is set to `1`.
+fn steam_close_allowed_by_env() -> bool {
+    std::env::var(NO_STEAM_CLOSE_VAR).ok().as_deref() != Some("1")
+}
+
 fn panic_text(payload: &(dyn std::any::Any + Send)) -> String {
     payload
         .downcast_ref::<&str>()
@@ -101,8 +109,14 @@ impl Backend {
     /// Opens the service for an environment (the real machine's, or a test's). The service
     /// starts with the bundled manifest and compatibility data (`components.refresh_manifests`
     /// fetches fresh copies).
+    ///
+    /// `FGSA_NO_STEAM_CLOSE=1` in the process environment starts the service in the "Steam cannot
+    /// be closed" mode (Game Mode clients; see
+    /// [`Service::set_steam_close_allowed`](fgsa_service::Service::set_steam_close_allowed)).
     pub fn open(env: ServiceEnv, sink: Arc<dyn EventSink>) -> Result<Self, RpcError> {
-        Ok(Self::new(Service::open(env)?, sink))
+        let mut service = Service::open(env)?;
+        service.set_steam_close_allowed(steam_close_allowed_by_env());
+        Ok(Self::new(service, sink))
     }
 
     fn lock_service(&self) -> MutexGuard<'_, Service> {
@@ -245,7 +259,12 @@ impl Backend {
                 service: &mut service,
                 report: Reporter::new(task_id, &self.hub),
             };
-            (spec.call)(&mut ctx, params)
+            let result = (spec.call)(&mut ctx, params);
+            let allowed = ctx.service.steam_close_allowed();
+            result.map_err(|mut error| {
+                error.set_can_close(allowed);
+                error
+            })
         }));
         outcome.unwrap_or_else(|payload| {
             Err(RpcError::internal(format!(

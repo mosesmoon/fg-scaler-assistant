@@ -1668,3 +1668,23 @@ fn details_of_a_launcher_game_use_its_prefix_dir() {
         fgsa_service::dto::BadgeKind::HeroicEpic
     );
 }
+
+#[test]
+fn close_steam_and_retry_is_refused_when_steam_cannot_be_closed() {
+    let fx = Fx::new();
+    fx.steam();
+    let (mut service, fake) = fx.service();
+    service.set_steam_close_allowed(false);
+    let before = fs::read(fx.localconfig()).unwrap();
+    let id = gid("steam:200");
+    let err = service
+        .close_steam_and_retry(&id, add_mako(&fx))
+        .unwrap_err();
+    assert!(matches!(err, LaunchError::SteamCloseUnsupported));
+    assert!(matches!(
+        service.shutdown_steam(),
+        Err(LaunchError::SteamCloseUnsupported)
+    ));
+    assert_eq!(fs::read(fx.localconfig()).unwrap(), before);
+    assert!(fake.calls().is_empty());
+}

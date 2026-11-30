@@ -383,6 +383,9 @@ pub enum LaunchError {
     /// Steam was asked to close and is still running.
     #[error("Steam did not close")]
     SteamDidNotClose,
+    /// This client cannot close Steam (the "Steam cannot be closed" mode).
+    #[error("this client cannot close Steam")]
+    SteamCloseUnsupported,
     /// Heroic or Lutris runs and would overwrite the change.
     #[error("{launcher:?} must be closed")]
     LauncherMustClose {
@@ -1801,6 +1804,9 @@ impl Service {
 
     /// [`shutdown_steam`]: closes Steam and waits for it.
     pub fn shutdown_steam(&self) -> Result<bool, LaunchError> {
+        if !self.steam_close_allowed {
+            return Err(LaunchError::SteamCloseUnsupported);
+        }
         shutdown_steam(&LaunchContext::new(&self.env, self.actions.as_ref()))
     }
 
@@ -1815,6 +1821,9 @@ impl Service {
         id: &GameId,
         change: LaunchChange,
     ) -> Result<ApplyReport, LaunchError> {
+        if !self.steam_close_allowed {
+            return Err(LaunchError::SteamCloseUnsupported);
+        }
         let game = self.launch_game_of(id)?;
         let result =
             self.with_launch(|ctx, state| close_steam_and_retry(ctx, state, &game, change));

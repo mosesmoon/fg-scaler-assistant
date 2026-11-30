@@ -15,4 +15,10 @@ state_path: string,
 /**
  * Number of methods in the table.
  */
-methods: number, };
+methods: number, 
+/**
+ * Whether this client may close Steam (`false` when the backend was started with
+ * `FGSA_NO_STEAM_CLOSE=1`: Game Mode). Always present from this backend; optional in
+ * the type so that older fixtures without it still type-check.
+ */
+steam_close_allowed?: boolean, };

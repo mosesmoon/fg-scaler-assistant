@@ -248,7 +248,9 @@ impl From<LaunchError> for LaunchFailure {
                 LaunchFailure::NoWriteTarget
             }
             LaunchError::SteamNotFound => LaunchFailure::SteamNotFound,
-            LaunchError::SteamMustClose => LaunchFailure::SteamMustClose,
+            LaunchError::SteamMustClose | LaunchError::SteamCloseUnsupported => {
+                LaunchFailure::SteamMustClose
+            }
             LaunchError::SteamDidNotClose => LaunchFailure::SteamDidNotClose,
             LaunchError::LauncherMustClose { launcher } => LaunchFailure::LauncherMustClose {
                 launcher: launcher_group(launcher),
@@ -2855,7 +2857,7 @@ impl Service {
         let launch = if override_add.is_some() || override_remove.is_some() {
             match self.check_launch_writable(id) {
                 Ok(()) => LaunchNeed::Writable,
-                Err(LaunchError::SteamMustClose) => LaunchNeed::SteamMustClose,
+                Err(LaunchError::SteamMustClose) => self.steam_close_need(),
                 Err(LaunchError::LauncherMustClose { launcher }) => {
                     LaunchNeed::LauncherMustClose(launcher_group(launcher))
                 }
@@ -2986,6 +2988,16 @@ impl Service {
 
     /// Makes sure the launch settings can be written: closes Steam when that is what it takes
     /// (the caller checked the user's agreement). `Ok(true)` when Steam was closed.
+    /// What a launch change that needs Steam closed asks for: the confirmation, or (when this
+    /// client cannot close Steam) a refusal up front.
+    fn steam_close_need(&self) -> LaunchNeed {
+        if self.steam_close_allowed {
+            LaunchNeed::SteamMustClose
+        } else {
+            LaunchNeed::Failed(LaunchFailure::SteamMustClose)
+        }
+    }
+
     fn prepare_launch(&self, need: &LaunchNeed) -> Result<bool, ScalerError> {
         match need {
             LaunchNeed::None | LaunchNeed::Writable => Ok(false),
@@ -3396,7 +3408,7 @@ impl Service {
         {
             Some(_) => match self.check_launch_writable(id) {
                 Ok(()) => LaunchNeed::Writable,
-                Err(LaunchError::SteamMustClose) => LaunchNeed::SteamMustClose,
+                Err(LaunchError::SteamMustClose) => self.steam_close_need(),
                 Err(LaunchError::LauncherMustClose { launcher }) => {
                     LaunchNeed::LauncherMustClose(launcher_group(launcher))
                 }

@@ -71,6 +71,8 @@ pub enum UnsupportedFeature {
     LaunchLayerCannotWriteRawOptions,
     /// Heroic and Lutris keep no raw launch-options string to read or write.
     LauncherHasNoRawOptions,
+    /// This client cannot close Steam (Game Mode: the Steam client is the shell).
+    SteamCannotBeClosed,
 }
 
 /// Why an operation of this module was refused or failed. Nothing is left changed unless the

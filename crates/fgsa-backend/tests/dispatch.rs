@@ -176,7 +176,7 @@ fn steam_must_close_is_a_typed_error() {
         .unwrap_err();
     assert_eq!(error.code, "steam_must_close");
     assert_eq!(error.message_key, "error.steam_must_close");
-    assert!(error.params.is_empty());
+    assert_eq!(error.params["can_close"], true);
     assert!(!fx.localconfig().contains("WINEDLLOVERRIDES"));
     // A failed write is logged with its code and does not announce a change.
     let events = sink.take();
@@ -623,4 +623,61 @@ fn scaler_log_has_a_summary_only_for_helixsr_logs() {
         .unwrap();
     assert_eq!(opti["text"], "an error line\n");
     assert!(opti["summary"].is_null(), "{opti}");
+}
+
+#[test]
+fn steam_cannot_be_closed_mode_changes_plans_errors_and_shutdown() {
+    let fx = Fx::new();
+    let (backend, _sink) = fx.scanned();
+    assert_eq!(
+        backend.call("app.info", Value::Null).unwrap()["steam_close_allowed"],
+        true
+    );
+    fx.steam_process();
+    let add =
+        json!({ "id": "steam:200", "change": { "kind": "add_dll_override", "dll": "winmm.dll" } });
+    let retry = json!({
+        "id": "steam:200",
+        "change": { "kind": "add_dll_override", "dll": "winmm.dll" },
+        "task_id": "t",
+    });
+    // Default: the error says Steam can be closed; the retry flow closes it.
+    let error = backend.call("launch.apply", add.clone()).unwrap_err();
+    assert_eq!(error.params["can_close"], true);
+    let _ = backend.call("launch.close_steam_and_retry", retry.clone());
+    assert!(
+        fx.actions
+            .calls
+            .lock()
+            .unwrap()
+            .contains(&"shutdown".to_owned())
+    );
+    fx.actions.calls.lock().unwrap().clear();
+
+    backend.with_service(|svc| svc.set_steam_close_allowed(false));
+    assert_eq!(
+        backend.call("app.info", Value::Null).unwrap()["steam_close_allowed"],
+        false
+    );
+    let error = backend.call("launch.apply", add).unwrap_err();
+    assert_eq!(error.code, "steam_must_close");
+    assert_eq!(error.params["can_close"], false);
+    for (method, params) in [
+        ("launch.close_steam_and_retry", retry),
+        ("steam.shutdown", json!({ "task_id": "t" })),
+    ] {
+        let error = backend.call(method, params).unwrap_err();
+        assert_eq!(error.code, "unsupported", "{method}");
+        assert_eq!(error.params["feature"], "steam_cannot_be_closed");
+    }
+    assert!(fx.actions.calls.lock().unwrap().is_empty());
+    // The plan has no close step and no confirmation for it.
+    let plan = backend
+        .call(
+            "scaler.plan",
+            json!({ "id": "steam:200", "backend": "fsr4:exact" }),
+        )
+        .unwrap();
+    let text = plan.to_string();
+    assert!(!text.contains("close_steam"), "{text}");
 }

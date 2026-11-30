@@ -1790,3 +1790,69 @@ fn the_warning_text_is_read_from_the_component_by_key_only() {
     assert_eq!(capped.chars().count(), 65_536);
     assert!(capped.contains('\u{fffd}'));
 }
+
+#[test]
+fn without_the_ability_to_close_steam_nothing_asks_for_it() {
+    let fx = Fx::new();
+    let mut service = fx.service(rx7900());
+    fx.components(&service);
+    assert!(service.steam_close_allowed());
+    let dir = fx.env.proc_root.join("100");
+    write(dir.join("comm"), "steam\n");
+    std::os::unix::fs::symlink(
+        "/home/u/.local/share/Steam/ubuntu12_32/steam",
+        dir.join("exe"),
+    )
+    .unwrap();
+    let before = snapshot(fx.common("DlssGame"));
+    let exact = backend("fsr4:exact");
+
+    service.set_steam_close_allowed(false);
+    assert!(!service.steam_close_allowed());
+    let plan = service.plan(&id(DLSS), exact).unwrap();
+    assert!(!plan.confirmations.contains(&Confirmation::CloseSteam));
+    assert!(!plan.steps.contains(&PlanStep::CloseSteam));
+    assert_eq!(plan.launch_failure, Some(LaunchFailure::SteamMustClose));
+    // Applying fails up front with the same error, whatever is confirmed, and changes nothing.
+    for answers in [Vec::new(), plan.confirmations.clone()] {
+        let error = service.apply(&id(DLSS), exact, &answers).unwrap_err();
+        assert!(
+            matches!(
+                error,
+                ScalerError::Launch {
+                    error: LaunchFailure::SteamMustClose
+                } | ScalerError::NeedsConfirmation { .. }
+            ),
+            "{error:?}"
+        );
+        assert!(!matches!(
+            error,
+            ScalerError::NeedsConfirmation {
+                next: Confirmation::CloseSteam
+            }
+        ));
+    }
+    let mut all = plan.confirmations.clone();
+    all.extend(yes(&service, DLSS, exact));
+    let error = service.apply(&id(DLSS), exact, &all).unwrap_err();
+    assert_eq!(
+        error,
+        ScalerError::Launch {
+            error: LaunchFailure::SteamMustClose
+        }
+    );
+    assert_eq!(snapshot(fx.common("DlssGame")), before);
+    // The shutdown calls are refused with their own error.
+    assert!(matches!(
+        service.shutdown_steam(),
+        Err(fgsa_service::launch_apply::LaunchError::SteamCloseUnsupported)
+    ));
+    // An install that needs no launch change is unaffected.
+    let answers = yes(&service, FSR, exact);
+    service.apply(&id(FSR), exact, &answers).unwrap();
+
+    // Back on: the confirmation returns.
+    service.set_steam_close_allowed(true);
+    let plan = service.plan(&id(DLSS), exact).unwrap();
+    assert_eq!(plan.confirmations.last(), Some(&Confirmation::CloseSteam));
+}

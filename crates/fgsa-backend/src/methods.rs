@@ -332,6 +332,7 @@ table! {
             version: env!("CARGO_PKG_VERSION").to_owned(),
             state_path: svc.env().state_path(),
             methods: u32::try_from(table().len()).unwrap_or(u32::MAX),
+            steam_close_allowed: Some(svc.steam_close_allowed()),
         })
     }
 
