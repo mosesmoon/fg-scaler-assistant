@@ -35,7 +35,7 @@ function SettingsProviders({ status }: { status: AppStatus }) {
   const { settings: store } = useStores();
   const { settings } = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
   return (
-    <Providers theme={settings?.theme ?? "auto"} language={settings?.language}>
+    <Providers theme={settings?.theme ?? "auto"} language={settings?.language} systemLocale={status.locale}>
       {status.fatal ? <FatalScreen error={status.fatal} /> : <Started status={status} />}
     </Providers>
   );

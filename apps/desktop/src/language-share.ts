@@ -6,6 +6,7 @@
 import { matchLanguage, type Language } from "@fgsa/ui";
 
 const KEY = "fgsa.language";
+const SYSTEM_KEY = "fgsa.systemLanguage";
 
 /** Remembers the language for the overlay (`null`: follow the system). */
 export function shareLanguage(language: string | null | undefined): void {
@@ -18,10 +19,21 @@ export function shareLanguage(language: string | null | undefined): void {
   }
 }
 
-/** The language the main window saved, if any. */
+/** Remembers the desktop's own language (from the Rust side) for the overlay. */
+export function shareSystemLanguage(locale: string | null | undefined): void {
+  try {
+    const lang = matchLanguage(locale ?? undefined);
+    if (lang) window.localStorage.setItem(SYSTEM_KEY, lang);
+    else window.localStorage.removeItem(SYSTEM_KEY);
+  } catch {
+    // storage is blocked: the overlay detects the language itself
+  }
+}
+
+/** The language the main window saved, if any: the user's choice, else the desktop's language. */
 export function sharedLanguage(): Language | undefined {
   try {
-    return matchLanguage(window.localStorage.getItem(KEY));
+    return matchLanguage(window.localStorage.getItem(KEY)) ?? matchLanguage(window.localStorage.getItem(SYSTEM_KEY));
   } catch {
     return undefined;
   }

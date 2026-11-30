@@ -34,6 +34,8 @@ export interface AppStatus {
   overlay: OverlaySupport;
   overlay_supported: boolean;
   gpu: GpuInfo | null;
+  /** The desktop's message language (`zh-TW`); absent outside Tauri, where the browser's is used. */
+  locale?: string | null;
 }
 
 /** The status outside Tauri: no fatal error, the overlay is not available, no GPU. */

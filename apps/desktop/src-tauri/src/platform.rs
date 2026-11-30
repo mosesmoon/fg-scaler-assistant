@@ -123,6 +123,32 @@ pub fn overlay_support(env: &dyn Fn(&str) -> Option<String>) -> OverlaySupport {
     }
 }
 
+/// The language the desktop shows messages in, as a BCP 47 tag (`zh-TW`), read the way gettext
+/// does: the first entry of `LANGUAGE`, then `LC_ALL`, `LC_MESSAGES`, `LANG`. The webview's own
+/// `navigator.languages` follows `LC_CTYPE` instead, which input-method setups often leave as
+/// `en_US` on an otherwise Chinese desktop. `None` when nothing but `C` / `POSIX` is set.
+pub fn message_locale(env: &dyn Fn(&str) -> Option<String>) -> Option<String> {
+    let language = env("LANGUAGE").unwrap_or_default();
+    let candidates = language.split(':').map(str::to_owned).chain(
+        ["LC_ALL", "LC_MESSAGES", "LANG"]
+            .into_iter()
+            .filter_map(env),
+    );
+    for candidate in candidates {
+        // "zh_TW.UTF-8@modifier" -> "zh_TW"
+        let name = candidate
+            .split(['.', '@'])
+            .next()
+            .unwrap_or_default()
+            .trim();
+        if name.is_empty() || name == "C" || name == "POSIX" {
+            continue;
+        }
+        return Some(name.replace('_', "-"));
+    }
+    None
+}
+
 /// The real environment as a lookup.
 pub fn system_env(key: &str) -> Option<String> {
     std::env::var(key).ok()
@@ -324,5 +350,20 @@ mod tests {
             ("GDK_BACKEND", "x11,wayland"),
         ]);
         assert!(overlay_support(&e).is_supported());
+    }
+
+    #[test]
+    fn message_locale_follows_gettext_order_and_ignores_lc_ctype() {
+        let e = env(&[("LANG", "zh_TW.UTF-8"), ("LC_CTYPE", "en_US.UTF-8")]);
+        assert_eq!(message_locale(&e).as_deref(), Some("zh-TW"));
+        let e = env(&[("LANG", "en_US.UTF-8"), ("LC_MESSAGES", "zh_TW.UTF-8")]);
+        assert_eq!(message_locale(&e).as_deref(), Some("zh-TW"));
+        let e = env(&[("LANG", "zh_TW.UTF-8"), ("LC_ALL", "en_GB.UTF-8@euro")]);
+        assert_eq!(message_locale(&e).as_deref(), Some("en-GB"));
+        let e = env(&[("LANGUAGE", ":zh_TW:en"), ("LANG", "en_US.UTF-8")]);
+        assert_eq!(message_locale(&e).as_deref(), Some("zh-TW"));
+        let e = env(&[("LANGUAGE", ""), ("LC_ALL", "C"), ("LANG", "POSIX")]);
+        assert_eq!(message_locale(&e), None);
+        assert_eq!(message_locale(&env(&[])), None);
     }
 }

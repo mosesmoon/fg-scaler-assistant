@@ -96,7 +96,7 @@ export const enTasks = {
   "log.mako.set_shader_params.failed": "Saving the shader settings failed",
   "log.mako.set_shaders.ok": "Shaders changed",
   "log.mako.set_shaders.failed": "Changing the shaders failed",
-  "log.mako.sync.ok": "MAKO profiles updated",
+  "log.mako.sync.ok": "MAKO profiles checked",
   "log.mako.sync.failed": "Updating the MAKO profiles failed",
   "log.mako.uninstall.ok": "MAKO Renderer removed",
   "log.mako.uninstall.failed": "Removing MAKO Renderer failed",

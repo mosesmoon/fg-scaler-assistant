@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { I18nProvider, ThemeProvider, matchLanguage, type ThemePreference } from "@fgsa/ui";
-import { shareLanguage } from "./language-share";
+import { shareLanguage, shareSystemLanguage } from "./language-share";
 import { systemTheme } from "./platform";
 
 /**
@@ -31,18 +31,27 @@ export function useThemePreference(saved: ThemePreference): ThemePreference {
   return saved === "auto" ? (system ?? "auto") : saved;
 }
 
-/** Theme and language providers for the saved settings (`null` language: detect from the system). */
+/**
+ * Theme and language providers for the saved settings. A `null` language follows the system:
+ * `systemLocale` (what the Rust side read from the desktop's message locale) when it names a
+ * language we have, else what the webview reports.
+ */
 export function Providers({
   theme,
   language,
+  systemLocale,
   children,
 }: {
   theme: ThemePreference;
   language: string | null | undefined;
+  systemLocale?: string | null | undefined;
   children: ReactNode;
 }) {
   const resolved = useThemePreference(theme);
-  const lang = matchLanguage(language ?? undefined);
+  const lang = matchLanguage(language ?? undefined) ?? matchLanguage(systemLocale ?? undefined);
+  useEffect(() => {
+    shareSystemLanguage(systemLocale);
+  }, [systemLocale]);
   useEffect(() => {
     document.documentElement.lang = lang ?? "en";
   }, [lang]);

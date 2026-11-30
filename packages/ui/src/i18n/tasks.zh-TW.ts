@@ -95,7 +95,7 @@ export const zhTWTasks: Record<keyof typeof enTasks, string> = {
   "log.mako.set_shader_params.failed": "儲存著色器參數失敗",
   "log.mako.set_shaders.ok": "已變更著色器",
   "log.mako.set_shaders.failed": "變更著色器失敗",
-  "log.mako.sync.ok": "已更新 MAKO 設定檔",
+  "log.mako.sync.ok": "已檢查 MAKO 設定檔",
   "log.mako.sync.failed": "更新 MAKO 設定檔失敗",
   "log.mako.uninstall.ok": "已移除 MAKO Renderer",
   "log.mako.uninstall.failed": "移除 MAKO Renderer 失敗",

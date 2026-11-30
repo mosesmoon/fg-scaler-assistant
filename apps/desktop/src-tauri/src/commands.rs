@@ -78,6 +78,8 @@ pub struct AppStatus {
     pub overlay_supported: bool,
     /// The main GPU (the backend has no method for it); `null` when none was found.
     pub gpu: Option<GpuInfo>,
+    /// The desktop's message language as a BCP 47 tag (see `platform::message_locale`).
+    pub locale: Option<String>,
 }
 
 /// The version, a fatal start-up error, the overlay support and the GPU.
@@ -89,6 +91,7 @@ pub fn app_status(state: State<'_, AppState>) -> AppStatus {
         overlay: state.support,
         overlay_supported: state.support.is_supported(),
         gpu: state.gpu.clone(),
+        locale: crate::platform::message_locale(&crate::platform::system_env),
     }
 }
 

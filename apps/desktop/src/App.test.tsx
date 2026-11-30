@@ -35,6 +35,16 @@ describe("the app shell", () => {
     expect(screen.getByTestId("page-page.games")).toBeInTheDocument();
   });
 
+  it("follows the desktop's message language when no language is saved, and the saved one when there is", async () => {
+    // jsdom reports en-US, as the webview does when LC_CTYPE is English on a Chinese desktop
+    await shown(testTransport(), { ...testStatus, locale: "zh-TW" });
+    expect(screen.getByRole("tab", { name: /遊戲/ })).toBeInTheDocument();
+    expect(window.localStorage.getItem("fgsa.systemLanguage")).toBe("zh-TW");
+    cleanup();
+    await shown(testTransport({ settings: { language: "en" } }), { ...testStatus, locale: "zh-TW" });
+    expect(screen.getByRole("tab", { name: /Games/ })).toBeInTheDocument();
+  });
+
   it("runs settings, scan and sync in order at start", async () => {
     const transport = await shown();
     expect(methodsCalled(transport).filter((method) => ["settings.get", "games.scan", "mako.sync"].includes(method))).toEqual([
