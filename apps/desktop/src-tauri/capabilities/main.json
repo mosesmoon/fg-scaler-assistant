@@ -1,0 +1,15 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main-window",
+  "description": "The main window: the backend call, its events and the few platform helpers.",
+  "windows": ["main"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-rpc",
+    "allow-app-status",
+    "allow-open-path",
+    "allow-system-theme",
+    "allow-overlay-test"
+  ]
+}

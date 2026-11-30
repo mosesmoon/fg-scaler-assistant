@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-overlay-payload"
+description = "Enables the overlay_payload command without any pre-configured scope."
+commands.allow = ["overlay_payload"]
+
+[[permission]]
+identifier = "deny-overlay-payload"
+description = "Denies the overlay_payload command without any pre-configured scope."
+commands.deny = ["overlay_payload"]
