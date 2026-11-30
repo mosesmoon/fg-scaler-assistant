@@ -1,0 +1,11 @@
+{
+  "name": "FG-Scaler Assistant",
+  "author": "mosesmoon",
+  "flags": [],
+  "api_version": 1,
+  "publish": {
+    "tags": ["framegen", "upscaling", "mako", "optiscaler", "fsr4", "helixsr"],
+    "description": "Frame generation (MAKO) and upscaling (FSR 4.1, FSR 3, HelixSR) for each Steam, Heroic and Lutris game, from the Quick Access menu.",
+    "image": ""
+  }
+}
