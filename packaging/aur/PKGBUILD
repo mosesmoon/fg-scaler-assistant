@@ -1,0 +1,57 @@
+# Maintainer: <your name> <your e-mail>
+# Packaging notes: see packaging/aur/README.md. Run packaging/aur/update.sh <version>
+# to set pkgver and the release checksum; do not edit sha256sums by hand.
+
+pkgname=fg-scaler-assistant-bin
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Frame generation and upscaling in one place (MAKO, OptiScaler, FSR 4, HelixSR)'
+arch=('x86_64')
+url='https://github.com/mosesmoon/fg-scaler-assistant'
+license=('GPL-3.0-or-later')
+depends=(
+  'gtk3'
+  'libsoup3'
+  'webkit2gtk-4.1'
+)
+optdepends=(
+  '7zip: unpack OptiScaler archives when the bundled 7zzs is not used'
+  'flatpak: Flatpak game and launcher features'
+  'steam: Steam game support'
+  'heroic-games-launcher: Heroic Games Launcher game support'
+  'lutris: Lutris game support'
+  'mako-renderer-bin: MAKO Renderer frame generation, installed as a system package'
+)
+provides=('fg-scaler-assistant')
+conflicts=('fg-scaler-assistant')
+source=("fg-scaler-assistant-${pkgver}-x86_64.tar.gz::${url}/releases/download/v${pkgver}/fg-scaler-assistant-${pkgver}-x86_64.tar.gz")
+# PLACEHOLDER: replaced by packaging/aur/update.sh with the published .sha256 of the release tarball.
+sha256sums=('PLACEHOLDER_RUN_UPDATE_SH')
+
+package() {
+  local appid='io.github.mosesmoon.FGScalerAssistant'
+  local libdir="${pkgdir}/usr/lib/fg-scaler-assistant"
+
+  install -Dm755 fgsa-desktop "${libdir}/fgsa-desktop"
+  install -Dm755 7zzs "${libdir}/7zzs"
+
+  install -dm755 "${pkgdir}/usr/bin"
+  cat > "${pkgdir}/usr/bin/fg-scaler-assistant" <<EOF_LAUNCHER
+#!/bin/sh
+# Launcher for FG-Scaler Assistant. Points FGSA_7Z at the bundled static 7-Zip
+# unless the user already set it.
+libdir=/usr/lib/fg-scaler-assistant
+if [ -x "\$libdir/7zzs" ] && [ -z "\${FGSA_7Z:-}" ]; then
+    FGSA_7Z="\$libdir/7zzs"
+    export FGSA_7Z
+fi
+exec "\$libdir/fgsa-desktop" "\$@"
+EOF_LAUNCHER
+  chmod 755 "${pkgdir}/usr/bin/fg-scaler-assistant"
+
+  install -Dm644 "${appid}.desktop" \
+    "${pkgdir}/usr/share/applications/${appid}.desktop"
+  cp -a icons/hicolor "${pkgdir}/usr/share/icons/"
+
+  install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+}
