@@ -192,7 +192,7 @@ key：`mako-renderer`（含 flatpak bundle、arch pkg）、`optiscaler`、`optis
 | 6c | T56 | ✅ 完成並合併（sonnet；合併後 Rust 1283 項、前端 253 項測試通過）|
 | 7 | T70 T71 T72 T75d T76 T77 T73 | ✅ 完成並合併（sonnet×7；合併後 Rust 1283 項、桌面前端 531 項、Decky 150 項、共用套件 135 項、Decky Python 45 項測試通過）|
 | 8a | T78a T80 T81 T82 | ✅ 完成並合併（sonnet×3、haiku×1；合併後 Rust 1306 項、前端 816 項測試通過）|
-| 8b | T78b T84 | 進行中 |
+| 8b | T78b T84 | 完成（2026-12-01 合併；整合關卡通過：Rust 1308、桌面 536、Decky 150、UI 149、Decky Python 45） |
 
 | 9 | T90 | 待辦 |
 
@@ -355,3 +355,16 @@ G1（UI/UX 設計審核）：**已核准（2026-11-30）**。使用者回覆「�
 - T82（haiku）：AUR `fg-scaler-assistant-bin`。校驗碼與維護者為佔位符，發布時以 `packaging/aur/update.sh <版本>` 填入；AUR 是獨立 repo，須由使用者自行推送。`mako-renderer-bin` 的 AUR 套件名稱未查證。
 - 協調者整合修正：圖示補上 freedesktop 標準目錄結構（Flatpak 與 AUR 預期的 `icons/hicolor/<尺寸>/apps/`，T80 產出的是平鋪結構）。
 - CI：修正後 Rust 與打包檢查都通過；剩一個前端測試只在 GitHub runner 上失敗（`HxFrameGeneration.test.tsx` 的範圍錯誤測試，本機重跑皆通過），交給 T78b 找出時序原因。
+
+### 波次 8b 回報摘要（2026-12-01）
+- **T84（文件）**：README 中英文、功能介紹、實機驗證清單（67 項）、CREDITS 已合併。
+- **T78b（前端整合，opus／high，未升級）**：
+  - 假資料全改虛構遊戲名稱，新增 `invented-names.test.ts` 防止真實名稱回流。
+  - 系統資料夾選擇對話框（`tauri-plugin-dialog`，走 xdg-desktop-portal；只開放自家 `pick_folder` 指令）。尚未在實機殼內執行過。
+  - 錯誤、進度、紀錄、`backend.<id>` 文字集中到 `packages/ui/src/i18n/{errors,tasks,labels}`；桌面與 Decky 共用。
+  - 確認對話框與「需關閉 Steam／啟動器」流程各合併成一份（`ConfirmationDialog.tsx`、`changeFlow.tsx`）。
+  - CI 上才失敗的 `HxFrameGeneration` 測試：原因在元件（`NumberField` 用 `useEffect` 同步文字，負載高時把舊值寫回），已改成渲染時同步；壓力測試 500 次 0 失敗。
+  - 成品截圖 21 張在 `docs/design/implemented/final/`；含真實遊戲名稱的 7 張舊截圖已刪除。
+- **偏離**：英文介面仍用「GPU」而非改寫（約 70 處，未動）。T78b 的提交尾註寫的是 Opus 5.5（實際執行的模型）。
+- **仍缺（後端）**：接手安裝與 MAKO 啟用／匯入沒有 `progress.*` 鍵（卡片顯示「處理中…」）；`OptiScaler.log` 沒有摘要。
+- **未驗證**：`StartupWMClass=fgsa-desktop` 為依原始碼推導，未實機確認。
