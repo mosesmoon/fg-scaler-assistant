@@ -1512,16 +1512,12 @@ fn errors_are_tagged_without_prose() {
 fn helixsr_build_needs_the_third_party_consent() {
     let fx = Fx::new();
     let mut service = fx.service(rx7900());
+    // The question is asked once the release is on this PC (its downloads depend on what is in
+    // it), so offline the release list cannot be fetched first.
     let error = service
         .build_helixsr(&Default::default(), &[], &mut |_| {})
         .unwrap_err();
-    assert_eq!(
-        error,
-        ScalerError::NeedsConfirmation {
-            next: Confirmation::ThirdPartyDownloads
-        }
-    );
-    // Offline: the release list cannot be fetched.
+    assert!(matches!(error, ScalerError::Engine { .. }), "{error:?}");
     let status = service.helixsr_status();
     assert!(status.releases_unavailable);
     assert_eq!(status.version.as_deref(), Some("1.8.1"));
@@ -1529,7 +1525,7 @@ fn helixsr_build_needs_the_third_party_consent() {
     let error = service
         .build_helixsr(
             &Default::default(),
-            &[Confirmation::ThirdPartyDownloads],
+            &[Confirmation::ThirdPartyDownloads { downloads: None }],
             &mut |_| {},
         )
         .unwrap_err();
@@ -1586,7 +1582,18 @@ fn generated_typescript_of_the_upscaler_types_is_current() {
         ManifestStatus,
         UpscaleSlot,
         WarningCode,
+        HxFrameGenDto,
+        HxFgConfig,
+        HxFgConfigError,
+        HxFgCarryOver,
+        HxFgSetting,
+        HxFgKind,
+        HxFgState,
+        HxFgBlock,
+        HxDownloads,
+        HxFrameGeneration,
     );
+    assert_bindings_current!(fgsa_service::TargetChange);
 }
 
 #[test]
@@ -1616,4 +1623,105 @@ fn takeover_strips_the_other_tools_wrapper_and_variables_from_steam_options() {
     );
     let raw = service.launch_view(&id(DLSS)).unwrap().raw.unwrap();
     assert_eq!(raw, "%command% -skipintro");
+}
+
+#[test]
+fn runtime_is_one_snapshot_that_equals_the_two_wrappers() {
+    let fx = Fx::new();
+    let mut service = fx.service(rx7900());
+    fx.components(&service);
+    assert!(service.runtime().mako.is_empty() && service.runtime().upscaler.is_empty());
+    apply(&mut service, DLSS, backend("fsr3"));
+    // The upscaler game: OptiScaler and its FSR DLL loaded.
+    fx.running(DLSS);
+    let bin = fx.common("DlssGame").join("bin");
+    let maps = format!(
+        "7f00-7f01 r-xp 00000000 08:01 1 {}\n7f01-7f02 r-xp 00000000 08:01 2 {}\n",
+        bin.join("winmm.dll").display(),
+        bin.join("ScalerAssistant/amd_fidelityfx_upscaler_dx12.dll")
+            .display()
+    );
+    write(fx.env.proc_root.join("4242/maps"), maps);
+    // Another game with MAKO's layer loaded.
+    let mako = fx.env.proc_root.join("4300");
+    write(mako.join("environ"), format!("SteamAppId={FSR}\0"));
+    write(mako.join("comm"), "game.exe\n");
+    write(
+        mako.join("maps"),
+        "7f00-7f01 r-xp 00000000 08:01 123 /usr/lib/libmako-render.so\n",
+    );
+    let snapshot = service.runtime();
+    assert_eq!(snapshot.upscaler.len(), 1, "{:?}", snapshot.upscaler);
+    assert_eq!(snapshot.upscaler[0].game, id(DLSS));
+    // MAKO lists every running game of the scan; the one with its layer loaded is among them.
+    assert!(snapshot.mako.iter().any(|m| m.game == id(FSR)));
+    assert!(snapshot.mako.iter().any(|m| m.game == id(DLSS)));
+    assert_eq!(snapshot.mako, service.mako_runtime());
+    assert_eq!(snapshot.upscaler, service.scaler_runtime());
+}
+
+#[test]
+fn settings_are_patched_by_the_service() {
+    use fgsa_service::dto::{Fsr4PackName, SettingsUpdate, ThemeName};
+    let fx = Fx::new();
+    let mut service = fx.service(rx7900());
+    let settings = service
+        .update_settings(SettingsUpdate {
+            language: Some("zh_TW".into()),
+            theme: Some(ThemeName::Dark),
+            overlay: Some(false),
+            fsr4_pack: Some(Fsr4PackName::Rx7000),
+            helixsr_folder: None,
+        })
+        .unwrap();
+    assert_eq!(settings.language.as_deref(), Some("zh_TW"));
+    assert_eq!(settings.theme, ThemeName::Dark);
+    assert!(!settings.overlay);
+    assert_eq!(settings.fsr4_pack, Fsr4PackName::Rx7000);
+    assert!(settings.helixsr_folder.is_some());
+    // Only what is present changes; an empty language follows the system again.
+    let settings = service
+        .update_settings(SettingsUpdate {
+            language: Some(String::new()),
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(settings.language, None);
+    assert_eq!(settings.theme, ThemeName::Dark);
+    // A folder that is not a HelixSR folder is refused before anything else changes.
+    let error = service
+        .update_settings(SettingsUpdate {
+            theme: Some(ThemeName::Light),
+            helixsr_folder: Some(fx.dir.join("nothing-here")),
+            ..Default::default()
+        })
+        .unwrap_err();
+    assert_eq!(error, ScalerError::NeedsHelixSr);
+    assert_eq!(service.settings().theme, ThemeName::Dark);
+    // An empty path forgets the folder; the change is saved.
+    let settings = service
+        .update_settings(SettingsUpdate {
+            helixsr_folder: Some(PathBuf::new()),
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(settings.helixsr_folder, None);
+    let reopened = Service::open(fx.env.clone()).unwrap();
+    assert_eq!(reopened.settings().theme, ThemeName::Dark);
+    assert_eq!(reopened.settings().helixsr_folder, None);
+}
+
+#[test]
+fn a_service_starts_with_the_bundled_manifest_and_compatibility_data() {
+    let fx = Fx::new();
+    let service = Service::open(fx.env.clone()).unwrap();
+    assert!(service.manifest().components.contains_key("mako-renderer"));
+    assert_eq!(
+        service.manifest_status().manifest,
+        fgsa_service::scaler_ops::DocumentSource::Bundled
+    );
+    // The compatibility database is the bundled one before any refresh.
+    let bundled =
+        fgsa_updater::manifest::CompatDb::parse(fgsa_service::scaler_ops::BUNDLED_COMPAT).unwrap();
+    assert_eq!(service.compat(), &bundled);
 }

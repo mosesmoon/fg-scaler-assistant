@@ -255,3 +255,59 @@ fn jsonrpc_numbers() {
     assert_eq!(RpcError::internal("x").jsonrpc_code(), -32603);
     assert_eq!(RpcError::busy("x").jsonrpc_code(), -32000);
 }
+
+#[test]
+fn frame_generation_errors() {
+    use fgsa_service::TargetChangeError;
+    use fgsa_service::scaler_ops::{HxFgBlock, HxFgConfigError};
+    let missing = RpcError::from(ScalerError::FrameGenerationUnavailable {
+        block: HxFgBlock::FilesMissing,
+    });
+    known(&missing);
+    assert_eq!(missing.code, "frame_generation_files_missing");
+    assert!(missing.params.is_empty());
+    let blocked = RpcError::from(ScalerError::FrameGenerationUnavailable {
+        block: HxFgBlock::NoDlssFrameGen,
+    });
+    known(&blocked);
+    assert_eq!(blocked.code, "frame_generation_unavailable");
+    assert_eq!(blocked.params["block"], "no_dlss_frame_gen");
+    for (error, code, value, min, max) in [
+        (
+            HxFgConfigError::Multiplier { value: 9 },
+            "frame_generation_multiplier_invalid",
+            9,
+            2,
+            6,
+        ),
+        (
+            HxFgConfigError::TargetFps { value: 700 },
+            "frame_generation_target_fps_invalid",
+            700,
+            10,
+            600,
+        ),
+        (
+            HxFgConfigError::MaxGeneratedFrames { value: 0 },
+            "frame_generation_cap_invalid",
+            0,
+            1,
+            5,
+        ),
+    ] {
+        let rpc = RpcError::from(ScalerError::FrameGenConfigInvalid { error });
+        known(&rpc);
+        assert_eq!(rpc.code, code);
+        assert_eq!(
+            (&rpc.params["value"], &rpc.params["min"], &rpc.params["max"]),
+            (&json!(value), &json!(min), &json!(max))
+        );
+    }
+    // The write-target change is the service's or the launch layer's error as they are.
+    let refused = RpcError::from(TargetChangeError::Launch(LaunchError::SteamMustClose));
+    assert_eq!(refused.code, "steam_must_close");
+    let unknown = RpcError::from(TargetChangeError::Service(ServiceError::UnknownGame(game(
+        "steam:9",
+    ))));
+    assert_eq!(unknown.code, "not_found");
+}

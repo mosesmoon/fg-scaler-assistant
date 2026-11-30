@@ -37,6 +37,10 @@ fn samples(out_dir: &str) -> BTreeMap<&'static str, Value> {
             json!({ "id": GAME, "target": null }),
         ),
         (
+            "games.change_write_target",
+            json!({ "id": GAME, "target": GAME }),
+        ),
+        (
             "games.set_manual_folder",
             json!({ "id": GAME, "folder": null }),
         ),
@@ -129,9 +133,17 @@ fn samples(out_dir: &str) -> BTreeMap<&'static str, Value> {
             "scaler.hx_set_upscaler",
             json!({ "id": GAME, "value": "fsr4" }),
         ),
+        ("scaler.hx_frame_generation", game.clone()),
         (
             "scaler.hx_set_frame_generation",
             json!({ "id": GAME, "on": true }),
+        ),
+        (
+            "scaler.hx_set_frame_generation_config",
+            json!({ "id": GAME, "config": {
+                "multiplier": 4, "dynamic": false, "target_fps": null,
+                "max_generated_frames": 5, "scene_change": true,
+                "latency_pacing": true, "pause_in_menu": false } }),
         ),
         ("scaler.hx_settings", game.clone()),
         (

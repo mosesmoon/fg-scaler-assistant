@@ -30,8 +30,8 @@ use crate::combo::{BackendBlock, BackendId, ComboWarning, ComponentNeed};
 use crate::dto::{AntiCheatVendor, LauncherGroup};
 use crate::games::GameId;
 use crate::scaler_ops::{
-    ApplyKind, ApplyResult, DownloadProgress, LaunchFailure, LaunchNeed, Mode, OptiName, Prepared,
-    ScalerError, block_error,
+    ApplyKind, ApplyResult, DownloadProgress, HxDownloads, LaunchFailure, LaunchNeed, Mode,
+    OptiName, Prepared, ScalerError, block_error,
 };
 
 /// A question the user answers before a change is made.
@@ -64,8 +64,15 @@ pub enum Confirmation {
         /// The backend.
         backend: BackendId,
     },
-    /// HelixSR's build downloads NVIDIA's (and AMD's) files on this PC.
-    ThirdPartyDownloads,
+    /// HelixSR's build downloads third-party files on this PC (what exactly depends on the
+    /// release: NVIDIA's DLSS DLL and the shader compiler for HelixSR 3.4).
+    ThirdPartyDownloads {
+        /// What the build downloads ([`hxsetup::downloads`](fgsa_scaler::hxsetup::downloads)
+        /// of the release); absent in an answer.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        downloads: Option<HxDownloads>,
+    },
     /// Steam has to close for the launch settings (it is started again afterwards).
     CloseSteam,
     /// Heroic or Lutris has to be closed by the user.
@@ -108,7 +115,10 @@ impl Confirmation {
                 Confirmation::Experimental { backend },
                 Confirmation::Experimental { backend: answered },
             ) => backend == answered,
-            (Confirmation::ThirdPartyDownloads, Confirmation::ThirdPartyDownloads) => true,
+            (
+                Confirmation::ThirdPartyDownloads { .. },
+                Confirmation::ThirdPartyDownloads { .. },
+            ) => true,
             (Confirmation::CloseSteam, Confirmation::CloseSteam) => true,
             (
                 Confirmation::AcceptUnverified { key, sha256, .. },

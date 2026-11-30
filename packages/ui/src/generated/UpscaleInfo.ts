@@ -45,9 +45,14 @@ hx_upscaler: HxUpscalerName | null,
  */
 hx_upscalers: Array<HxUpscalerOption>, 
 /**
- * HelixSR's frame generation (HelixSR 2.0's Scaler in a DLSS-G game).
+ * HelixSR's frame generation (HelixSR 2.0's or 3.4's Scaler in a DLSS-G game): its kind and
+ * state.
  */
 frame_generation: HxFrameGeneration | null, 
+/**
+ * The installed HelixSR is newer than what this project verified (3.4.x): the UI labels it.
+ */
+unverified: boolean, 
 /**
  * ANR FG's model size.
  */

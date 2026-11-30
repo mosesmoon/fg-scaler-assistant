@@ -2,6 +2,7 @@
 import type { AntiCheatVendor } from "./AntiCheatVendor";
 import type { BackendId } from "./BackendId";
 import type { ComponentNeed } from "./ComponentNeed";
+import type { HxDownloads } from "./HxDownloads";
 import type { LauncherGroup } from "./LauncherGroup";
 
 /**
@@ -31,7 +32,12 @@ vendors: Array<AntiCheatVendor>, } | { "kind": "experimental",
 /**
  * The backend.
  */
-backend: BackendId, } | { "kind": "third_party_downloads" } | { "kind": "close_steam" } | { "kind": "close_launcher", 
+backend: BackendId, } | { "kind": "third_party_downloads", 
+/**
+ * What the build downloads ([`hxsetup::downloads`](fgsa_scaler::hxsetup::downloads)
+ * of the release); absent in an answer.
+ */
+downloads?: HxDownloads, } | { "kind": "close_steam" } | { "kind": "close_launcher", 
 /**
  * The launcher.
  */

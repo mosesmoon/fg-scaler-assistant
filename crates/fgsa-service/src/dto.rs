@@ -31,7 +31,8 @@ use crate::games::{
     self, Availability, Game, GameId, GameSource, LaunchKind, LaunchReader, ScanResult,
     SourceDetail, SourceKind,
 };
-use crate::{AppState, ServiceEnv, Theme};
+use crate::mako_ops::MakoSyncChange;
+use crate::{AppState, Fsr4PackSetting, ServiceEnv, Theme};
 
 // ---------------------------------------------------------------------------------------------
 // What the game offers
@@ -927,6 +928,9 @@ pub struct ScanSummaryDto {
     pub mako_installed: bool,
     /// Problems of the scan and the state.
     pub warnings: Vec<WarningDto>,
+    /// What the scan changed in MAKO's profiles of the managed games (their executables, or a
+    /// conflict with the default profile); empty without MAKO configuration or managed games.
+    pub mako_sync: Vec<MakoSyncChange>,
 }
 
 /// Interface theme.
@@ -985,6 +989,50 @@ pub struct SettingsDto {
     pub component_roots: Vec<PathBuf>,
     /// Extra HelixSR folders searched.
     pub helixsr_roots: Vec<PathBuf>,
+}
+
+/// A change of the global settings: only the fields that are `Some` are changed
+/// ([`Service::update_settings`](crate::Service::update_settings)).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SettingsUpdate {
+    /// UI language code; an empty string follows the system.
+    pub language: Option<String>,
+    /// Theme.
+    pub theme: Option<ThemeName>,
+    /// Show the game-start overlay.
+    pub overlay: Option<bool>,
+    /// FSR 4.1 build override.
+    pub fsr4_pack: Option<Fsr4PackName>,
+    /// The HelixSR folder to use (checked like
+    /// [`Service::set_helixsr_folder`](crate::Service::set_helixsr_folder)); an empty path
+    /// forgets it.
+    pub helixsr_folder: Option<PathBuf>,
+}
+
+impl From<ThemeName> for Theme {
+    fn from(name: ThemeName) -> Self {
+        match name {
+            ThemeName::Auto => Theme::Auto,
+            ThemeName::Dark => Theme::Dark,
+            ThemeName::Light => Theme::Light,
+        }
+    }
+}
+
+impl From<Fsr4PackName> for Fsr4PackSetting {
+    fn from(name: Fsr4PackName) -> Self {
+        let text = match name {
+            Fsr4PackName::Auto => "auto",
+            Fsr4PackName::Rx7000 => "rx7000",
+            Fsr4PackName::Rx6000 => "rx6000",
+            Fsr4PackName::IgpuRdna2 => "igpu_rdna2",
+            Fsr4PackName::IgpuRdna3 => "igpu_rdna3",
+            Fsr4PackName::Native => "native",
+            Fsr4PackName::Dgpu => "dgpu",
+            Fsr4PackName::Igpu => "igpu",
+        };
+        Fsr4PackSetting::parse(text).unwrap_or_default()
+    }
 }
 
 impl SettingsDto {
@@ -1514,5 +1562,6 @@ pub fn summary(
             .unwrap_or(u32::MAX),
         mako_installed,
         warnings,
+        mako_sync: Vec::new(),
     }
 }

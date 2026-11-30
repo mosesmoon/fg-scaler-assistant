@@ -39,7 +39,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use fgsa_core::gpu::{self, Fsr4Pack, Gpu, Vendor};
-use fgsa_core::procscan;
+use fgsa_core::procscan::{self, ProcessInfo};
 use fgsa_launchers::model::LauncherKind;
 use fgsa_scaler::amd_driver::{self, DriverSpec, Extracted, PendingDll};
 use fgsa_scaler::anrfg::{self, AnrError, AnrRunner, ModelSize};
@@ -48,7 +48,7 @@ use fgsa_scaler::dlloverride;
 use fgsa_scaler::foreign::{
     self, ForeignError, ForeignKind, FragmentKind, IniRestore, TakeoverPlan, TakeoverStep,
 };
-use fgsa_scaler::helixsr::{self, HelixSrFolder, Layout as HxLayout, Problem};
+use fgsa_scaler::helixsr::{self, FrameGenKind, HelixSrFolder, Layout as HxLayout, Problem};
 use fgsa_scaler::hx_install::{self, HxInputs, HxInstallError, HxWay};
 use fgsa_scaler::hxscaler::{self, HxScalerError, HxUpscaler};
 use fgsa_scaler::hxsettings::{self, SettingsError};
@@ -79,8 +79,8 @@ use crate::combo::{
 use crate::confirm::Confirmation;
 use crate::dto::UnavailableReason;
 use crate::dto::{
-    self, AntiCheatVendor, ForeignToolKind, IssueKind, LauncherGroup, ScalerDtoData, WarningCode,
-    WarningDto, WorkKind, Working,
+    self, AntiCheatVendor, ForeignToolKind, IssueKind, LauncherGroup, ScalerDtoData, SettingsDto,
+    SettingsUpdate, WarningCode, WarningDto, WorkKind, Working,
 };
 use crate::games::{Availability as GameAvailability, Game, GameId};
 use crate::launch_apply::{ApplyOutcome, ApplyReport, LaunchChange, LaunchError};
@@ -448,6 +448,18 @@ pub enum ScalerError {
         /// Why.
         error: LaunchFailure,
     },
+    /// HelixSR's frame generation cannot be switched or configured here.
+    #[error("frame generation is unavailable: {block:?}")]
+    FrameGenerationUnavailable {
+        /// Why.
+        block: HxFgBlock,
+    },
+    /// The frame generation settings are out of range (nothing was written).
+    #[error("invalid frame generation settings: {error:?}")]
+    FrameGenConfigInvalid {
+        /// Which value.
+        error: HxFgConfigError,
+    },
     /// An engine failed (its own rollback left the files as before).
     #[error("{error:?}")]
     Engine {
@@ -587,6 +599,47 @@ impl From<AnrError> for EngineFailure {
     }
 }
 
+/// What frame generation the HelixSR folder in use has; for a folder without any (or none in
+/// use) what the game's HelixSR Scaler install has.
+fn frame_gen_caps(layout: &GameLayout, folder: Option<&HelixSrFolder>) -> helixsr::FrameGenCaps {
+    if let Some(folder) = folder
+        && folder.frame_gen_kind() != FrameGenKind::None
+    {
+        return folder.frame_gen;
+    }
+    let ngx = layout
+        .exe_dir
+        .as_deref()
+        .and_then(hx_install::hscaler_record)
+        .map(|record| record.ngx);
+    match (ngx, hx_install::frame_generation_state(layout)) {
+        (Some(true), Some(_)) => helixsr::FrameGenCaps {
+            kind: FrameGenKind::Custom,
+            max_multiplier: helixsr::CUSTOM_FG_MAX_MULTIPLIER,
+            dynamic: true,
+        },
+        (Some(false), Some(_)) => helixsr::FrameGenCaps {
+            kind: FrameGenKind::Dlssg,
+            max_multiplier: 2,
+            dynamic: false,
+        },
+        _ => helixsr::FrameGenCaps::default(),
+    }
+}
+
+/// A refusal to switch HelixSR's frame generation as a typed error; other failures stay engine
+/// failures.
+fn frame_generation_failure(error: HxInstallError) -> ScalerError {
+    match error {
+        HxInstallError::FrameGenerationUnavailable(block) => {
+            ScalerError::FrameGenerationUnavailable {
+                block: block.into(),
+            }
+        }
+        other => EngineFailure::from(other).into(),
+    }
+}
+
 fn setup_failure(error: SetupError) -> EngineFailure {
     let code = match &error {
         SetupError::ConsentRequired => EngineCode::ConsentRequired,
@@ -717,6 +770,9 @@ pub struct ApplyResult {
     pub steam_restarted: bool,
     /// A warning about the combination with MAKO.
     pub combo_warning: Option<ComboWarning>,
+    /// HelixSR Scaler was installed over an install with HelixSR's frame generation on (an
+    /// update): whether it is still on, was switched on again, or could not be.
+    pub frame_generation: Option<HxFgCarryOver>,
 }
 
 /// What [`Service::uninstall`] did.
@@ -859,10 +915,37 @@ pub struct HxUpscalerOption {
     pub block: Option<HxUpscalerBlock>,
 }
 
+/// The kind of frame generation a HelixSR release has.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export, export_to = "../../../packages/ui/src/generated/")]
+pub enum HxFgKind {
+    /// None (1.x, 3.0 - 3.3, no folder).
+    #[default]
+    None,
+    /// HelixSR 2.0: NVIDIA's DLSS Frame Generation run by HelixSR (2x), built by its setup.
+    Dlssg,
+    /// HelixSR 3.4 and newer: HelixSR's own frame generation (2x to 6x), shipped with HelixSR
+    /// Scaler.
+    Custom,
+}
+
+impl From<FrameGenKind> for HxFgKind {
+    fn from(kind: FrameGenKind) -> Self {
+        match kind {
+            FrameGenKind::None => HxFgKind::None,
+            FrameGenKind::Dlssg => HxFgKind::Dlssg,
+            FrameGenKind::Custom => HxFgKind::Custom,
+        }
+    }
+}
+
 /// HelixSR's frame generation switch for a game.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "../../../packages/ui/src/generated/")]
 pub struct HxFrameGeneration {
+    /// Which frame generation (of the HelixSR folder in use, else of the install).
+    pub kind: HxFgKind,
     /// It is on.
     pub on: bool,
     /// Why it cannot be switched (`None`: it can).
@@ -874,14 +957,17 @@ pub struct HxFrameGeneration {
 #[serde(rename_all = "snake_case")]
 #[ts(export, export_to = "../../../packages/ui/src/generated/")]
 pub enum HxFgBlock {
-    /// The HelixSR folder is not a 2.0 release.
+    /// The HelixSR folder has no frame generation (neither 2.0's nor 3.4's).
     NoFolder,
-    /// HelixSR Scaler of HelixSR 2.0 is not installed.
+    /// HelixSR Scaler of the release's kind (2.0, or a 3.x install for 3.4) is not installed.
     NotInstalled,
     /// The game has no DLSS Frame Generation.
     NoDlssFrameGen,
-    /// HelixSR's setup has not built frame generation.
+    /// HelixSR 2.0: the setup has not built frame generation.
     NotBuilt,
+    /// HelixSR 3.4: the game's HelixSR Scaler install lacks the frame generation files (it was
+    /// installed from a release without them): update the install.
+    FilesMissing,
 }
 
 impl From<hx_install::FgBlock> for HxFgBlock {
@@ -891,8 +977,310 @@ impl From<hx_install::FgBlock> for HxFgBlock {
             hx_install::FgBlock::NotInstalled => HxFgBlock::NotInstalled,
             hx_install::FgBlock::NoDlssFrameGen => HxFgBlock::NoDlssFrameGen,
             hx_install::FgBlock::NotBuilt => HxFgBlock::NotBuilt,
+            hx_install::FgBlock::FilesMissing => HxFgBlock::FilesMissing,
         }
     }
+}
+
+/// Frame generation on or off.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export, export_to = "../../../packages/ui/src/generated/")]
+pub enum HxFgState {
+    /// Off.
+    Off,
+    /// On.
+    On,
+}
+
+/// The frame generation settings of a game with HelixSR 3.4 (`OptiScaler.ini` and the frame
+/// generation's own `helixsr.ini`). Every setting except `scene_change`, `latency_pacing` and
+/// `pause_in_menu` is unverified (see [`HxFgSetting::verified`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../packages/ui/src/generated/")]
+pub struct HxFgConfig {
+    /// Multiplier 2 to 6 forced on the game; `null` (auto): the game's own setting.
+    pub multiplier: Option<u8>,
+    /// Dynamic multi frame generation.
+    pub dynamic: bool,
+    /// Frame rate dynamic mode aims for, 10 to 600; `null` (auto): the monitor's refresh rate.
+    pub target_fps: Option<u32>,
+    /// Most generated frames per real frame, 1 to 5.
+    pub max_generated_frames: u8,
+    /// Handle camera cuts (default on).
+    pub scene_change: bool,
+    /// Lower input latency where frame generation makes the game wait (default on).
+    pub latency_pacing: bool,
+    /// Frame generation off while HelixSR Scaler's menu is open (default off).
+    pub pause_in_menu: bool,
+}
+
+impl From<hxscaler::FgConfig> for HxFgConfig {
+    fn from(c: hxscaler::FgConfig) -> Self {
+        Self {
+            multiplier: c.multiplier,
+            dynamic: c.dynamic,
+            target_fps: c.target_fps,
+            max_generated_frames: c.max_generated_frames,
+            scene_change: c.scene_change,
+            latency_pacing: c.latency_pacing,
+            pause_in_menu: c.pause_in_menu,
+        }
+    }
+}
+
+impl From<HxFgConfig> for hxscaler::FgConfig {
+    fn from(c: HxFgConfig) -> Self {
+        Self {
+            multiplier: c.multiplier,
+            dynamic: c.dynamic,
+            target_fps: c.target_fps,
+            max_generated_frames: c.max_generated_frames,
+            scene_change: c.scene_change,
+            latency_pacing: c.latency_pacing,
+            pause_in_menu: c.pause_in_menu,
+        }
+    }
+}
+
+/// Why a [`HxFgConfig`] is not valid (nothing was written).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+#[ts(export, export_to = "../../../packages/ui/src/generated/")]
+pub enum HxFgConfigError {
+    /// The multiplier is not 2 to 6.
+    Multiplier {
+        /// The value given.
+        value: u8,
+    },
+    /// The target frame rate is not 10 to 600.
+    TargetFps {
+        /// The value given.
+        value: u32,
+    },
+    /// The cap is not 1 to 5 generated frames.
+    MaxGeneratedFrames {
+        /// The value given.
+        value: u8,
+    },
+}
+
+impl From<hxscaler::FgConfigError> for HxFgConfigError {
+    fn from(error: hxscaler::FgConfigError) -> Self {
+        match error {
+            hxscaler::FgConfigError::Multiplier(value) => HxFgConfigError::Multiplier { value },
+            hxscaler::FgConfigError::TargetFps(value) => HxFgConfigError::TargetFps { value },
+            hxscaler::FgConfigError::MaxGeneratedFrames(value) => {
+                HxFgConfigError::MaxGeneratedFrames { value }
+            }
+        }
+    }
+}
+
+/// What a frame generation setting's value looks like.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export, export_to = "../../../packages/ui/src/generated/")]
+pub enum HxFgSettingKind {
+    /// One of `choices`.
+    Choice,
+    /// A whole number from `min` to `max`.
+    Range,
+}
+
+/// One setting of HelixSR 3.4's frame generation, as the files store it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../packages/ui/src/generated/")]
+pub struct HxFgSetting {
+    /// `Section.Key` (the name in `OptiScaler.ini` or in the frame generation's `helixsr.ini`).
+    pub id: String,
+    /// Choice or number range.
+    pub kind: HxFgSettingKind,
+    /// The allowed values of a choice.
+    pub choices: Vec<String>,
+    /// Smallest value of a range (as stored).
+    pub min: Option<u32>,
+    /// Largest value of a range (as stored).
+    pub max: Option<u32>,
+    /// The value that means HelixSR's own default (`auto` in `OptiScaler.ini`).
+    pub default: String,
+    /// The release's files document this setting's encoding and effect; `false`: only read from
+    /// the files, never run (the UI labels it).
+    pub verified: bool,
+    /// Translation key of the setting's label.
+    pub label_key: String,
+    /// The setting is part of [`HxFgConfig`] (the others are shown but not written by
+    /// `set_hx_frame_generation_config`).
+    pub editable: bool,
+}
+
+/// HelixSR's frame generation in a game: what it is, whether it is on, what is set and what can
+/// be set.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../packages/ui/src/generated/")]
+pub struct HxFrameGenDto {
+    /// Which frame generation (of the HelixSR folder in use, else of the install).
+    pub kind: HxFgKind,
+    /// On or off.
+    pub state: HxFgState,
+    /// Why it cannot be switched on (`None`: it can).
+    pub block: Option<HxFgBlock>,
+    /// The settings as they are in the game (3.4 only).
+    pub config: Option<HxFgConfig>,
+    /// The settings the installed HelixSR reads (3.4 only).
+    pub settings: Vec<HxFgSetting>,
+    /// Largest multiplier (0: none, 2: HelixSR 2.0, 6: HelixSR 3.4).
+    pub max_multiplier: u8,
+    /// Dynamic multi frame generation is supported.
+    pub dynamic_supported: bool,
+    /// The HelixSR version involved is newer than what this project verified.
+    pub unverified: bool,
+    /// Translation keys of the problems HelixSR's release notes list.
+    pub known_issue_keys: Vec<String>,
+    /// MAKO is on for the game too: both generate frames.
+    pub combo_warning: Option<ComboWarning>,
+}
+
+/// What became of HelixSR's frame generation when HelixSR was updated in a game.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+#[ts(export, export_to = "../../../packages/ui/src/generated/")]
+pub enum HxFgCarryOver {
+    /// It was on and is still on.
+    Kept,
+    /// The update turned it off (the older release's provider is gone) and it was switched on
+    /// again.
+    Reapplied,
+    /// The update turned it off and it cannot be switched on again here.
+    NotReapplied {
+        /// Why not.
+        block: HxFgBlock,
+    },
+    /// The update turned it off and switching it on again failed (a file error; see the log).
+    ReapplyFailed,
+}
+
+/// The third-party downloads HelixSR's build makes on this PC (what the user consents to).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../packages/ui/src/generated/")]
+pub struct HxDownloads {
+    /// NVIDIA's DLSS DLL (the network; every release).
+    pub nvidia_dlss: bool,
+    /// NVIDIA's DLSS Frame Generation DLL and NGX core (HelixSR 2.0's frame generation).
+    pub nvidia_frame_generation: bool,
+    /// Microsoft's shader compiler 1.9.2607.
+    pub dxc_2607: bool,
+    /// Microsoft's shader compiler 1.9.2609 (HLX FSR 4's shaders, 3.0 - 3.2).
+    pub dxc_2609: bool,
+    /// AMD's FSR 4 driver package (3.0 - 3.2).
+    pub amd_driver: bool,
+    /// The native Linux shader compiler for the Vulkan kernels.
+    pub dxc_2609_linux_vulkan: bool,
+}
+
+impl From<hxsetup::Downloads> for HxDownloads {
+    fn from(d: hxsetup::Downloads) -> Self {
+        Self {
+            nvidia_dlss: d.nvidia_dlss,
+            nvidia_frame_generation: d.nvidia_frame_generation,
+            dxc_2607: d.dxc_2607,
+            dxc_2609: d.dxc_2609,
+            amd_driver: d.amd_driver,
+            dxc_2609_linux_vulkan: d.dxc_2609_linux_vulkan,
+        }
+    }
+}
+
+/// What a build of the HelixSR folder downloads from third parties
+/// ([`hxsetup::downloads`]).
+pub fn helixsr_build_downloads(folder: &Path, preset_k: bool, vulkan: bool) -> HxDownloads {
+    hxsetup::downloads(
+        folder,
+        &BuildOptions {
+            preset_k,
+            vulkan,
+            consent_third_party_downloads: true,
+        },
+    )
+    .into()
+}
+
+/// The problems HelixSR's release notes list for 3.4 (translation keys, frame generation's
+/// first).
+pub const HX_KNOWN_ISSUES: [&str; 6] = [
+    "helixsr.known_issue.menu_interpolated",
+    "helixsr.known_issue.fast_camera_halo",
+    "helixsr.known_issue.preset_k_overlay_freeze",
+    "helixsr.known_issue.preset_k_deepreuse_hang",
+    "helixsr.known_issue.fsr4_full_deepreuse_ghosting",
+    "helixsr.known_issue.preset_k_foliage_sparkle",
+];
+
+/// Reported for HelixSR 3.4.0 only (not from the release; from a manager plugin's notes).
+pub const HX_KNOWN_ISSUE_3_4_0: &str = "helixsr.known_issue.hlx_dlss_crash_3_4_0";
+
+/// The translation key of a frame generation setting's label.
+fn fg_label_key(name: &str) -> String {
+    let key = match name {
+        "HelixSR.QuickFlow" => "quick_flow",
+        "HelixSR.PauseFGInMenu" => "pause_in_menu",
+        "DLSSG.OverrideInterpolationCount" => "multiplier",
+        "DLSSG.OverrideForceDMFG" => "dynamic",
+        "DLSSG.FramerateTargetDMFG" => "target_fps",
+        "DlssFrameGeneration.MaxGeneratedFrames" => "max_generated_frames",
+        "DlssFrameGeneration.SceneChange" => "scene_change",
+        "DlssFrameGeneration.LatencyPacing" => "latency_pacing",
+        other => {
+            return format!(
+                "hx_fg.setting.{}.label",
+                other.to_lowercase().replace('.', "_")
+            );
+        }
+    };
+    format!("hx_fg.setting.{key}.label")
+}
+
+/// Settings that [`HxFgConfig`] covers.
+const FG_CONFIG_SETTINGS: [&str; 7] = [
+    "DLSSG.OverrideInterpolationCount",
+    "DLSSG.OverrideForceDMFG",
+    "DLSSG.FramerateTargetDMFG",
+    "DlssFrameGeneration.MaxGeneratedFrames",
+    "DlssFrameGeneration.SceneChange",
+    "DlssFrameGeneration.LatencyPacing",
+    "HelixSR.PauseFGInMenu",
+];
+
+/// The frame generation settings an install of this version reads.
+pub fn fg_settings_for(version: &[u32]) -> Vec<HxFgSetting> {
+    hxscaler::settings_for(version)
+        .filter(|s| s.frame_generation)
+        .map(|s| {
+            let id = hxscaler::setting_name(s);
+            let (kind, choices, min, max) = match s.kind {
+                hxscaler::ValueKind::Choice(values) => (
+                    HxFgSettingKind::Choice,
+                    values.iter().map(|v| (*v).to_owned()).collect(),
+                    None,
+                    None,
+                ),
+                hxscaler::ValueKind::Range { min, max } => {
+                    (HxFgSettingKind::Range, Vec::new(), Some(min), Some(max))
+                }
+            };
+            HxFgSetting {
+                label_key: fg_label_key(&id),
+                editable: FG_CONFIG_SETTINGS.contains(&id.as_str()),
+                id,
+                kind,
+                choices,
+                min,
+                max,
+                default: s.default.to_owned(),
+                verified: s.verified,
+            }
+        })
+        .collect()
 }
 
 /// ANR FG's model size.
@@ -948,8 +1336,11 @@ pub struct UpscaleInfo {
     pub hx_upscaler: Option<HxUpscalerName>,
     /// The HelixSR Scaler upscalers offered.
     pub hx_upscalers: Vec<HxUpscalerOption>,
-    /// HelixSR's frame generation (HelixSR 2.0's Scaler in a DLSS-G game).
+    /// HelixSR's frame generation (HelixSR 2.0's or 3.4's Scaler in a DLSS-G game): its kind and
+    /// state.
     pub frame_generation: Option<HxFrameGeneration>,
+    /// The installed HelixSR is newer than what this project verified (3.4.x): the UI labels it.
+    pub unverified: bool,
     /// ANR FG's model size.
     pub anr_model_size: Option<AnrModelSize>,
 }
@@ -1106,7 +1497,8 @@ pub struct HelixSrRelease {
     /// Download size in bytes.
     #[ts(type = "number")]
     pub size: u64,
-    /// Newer than the version this project verified.
+    /// Newer than the version this project verified, or marked unverified by the manifest
+    /// (3.4.x).
     pub unverified: bool,
     /// Its setup can build Preset K.
     pub preset_k: bool,
@@ -1132,8 +1524,15 @@ pub struct HelixSrStatus {
     pub network_built: bool,
     /// HLX FSR 4 is built.
     pub hlx_built: bool,
-    /// Frame generation is built (2.0).
+    /// Frame generation is built (2.0; 3.4's needs no build and counts as built).
     pub fg_built: bool,
+    /// The frame generation the folder in use has: none, HelixSR 2.0's, or 3.4's own.
+    pub frame_gen: HxFgKind,
+    /// The HelixSR folder in use is newer than what this project verified (3.4.x).
+    pub unverified: bool,
+    /// What building the folder in use downloads from third parties (NVIDIA's DLSS DLL and the
+    /// shader compiler for 3.4; more for older releases).
+    pub downloads: Option<HxDownloads>,
     /// Preset K can be built (3.2.1 and newer).
     pub preset_k_available: bool,
     /// Preset K is built.
@@ -1193,8 +1592,11 @@ pub struct HelixSrBuildResult {
     pub version: String,
     /// How the build ended.
     pub outcome: HelixSrBuildOutcome,
-    /// Frame generation is built (`None`: the release has none).
+    /// Frame generation is built (`None`: the release has none to build).
     pub fg: Option<bool>,
+    /// The frame generation the release has: none, HelixSR 2.0's (built by the setup) or 3.4's
+    /// own (shipped, nothing to build).
+    pub frame_gen: HxFgKind,
     /// The Vulkan kernels are built (`None`: not asked for).
     pub vulkan: Option<bool>,
     /// Preset K is built (`None`: not asked for).
@@ -1309,6 +1711,16 @@ pub struct ScalerRuntimeDto {
     pub status: RuntimeStatus,
 }
 
+/// MAKO's and the upscaler's live status of the running games from one process snapshot
+/// ([`Service::runtime`]).
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct RuntimeSnapshot {
+    /// What MAKO is doing in each running game.
+    pub mako: Vec<crate::mako_ops::MakoRuntimeDto>,
+    /// What the upscaler layer is doing in each running game with an install.
+    pub upscaler: Vec<ScalerRuntimeDto>,
+}
+
 /// The manifest and compatibility database in use.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "../../../packages/ui/src/generated/")]
@@ -1407,6 +1819,8 @@ struct Placed {
     override_remove: Option<String>,
     moved_aside: Vec<String>,
     kept: Vec<String>,
+    /// HelixSR Scaler: whether its frame generation was on before and after the install.
+    fg: Option<(Option<bool>, Option<bool>)>,
 }
 
 /// What an engine removed.
@@ -1531,9 +1945,23 @@ impl Service {
         &self.scaler.manifest
     }
 
-    /// Replaces the manifest (tests, or a manifest loaded elsewhere).
+    /// Replaces the manifest (tests, or a manifest loaded elsewhere). MAKO Renderer's component
+    /// is taken from it.
     pub fn set_manifest(&mut self, manifest: Manifest) {
         self.scaler.manifest = manifest;
+        self.wire_mako_component();
+    }
+
+    /// MAKO Renderer's component (`mako-renderer`) of the manifest in use becomes the one the
+    /// install and the update status use.
+    fn wire_mako_component(&mut self) {
+        let component = self
+            .scaler
+            .manifest
+            .components
+            .get(crate::MAKO_COMPONENT)
+            .cloned();
+        self.set_mako_component(component);
     }
 
     /// Fetches the manifest and the compatibility database (falling back to the cached and then
@@ -1550,6 +1978,7 @@ impl Service {
         ) {
             self.scaler.manifest = loaded.value;
             self.scaler.manifest_source = loaded.source.into();
+            self.wire_mako_component();
         }
         if let Ok(loaded) = load_with_fallback::<CompatDb, FetchError>(
             || fetcher(&compat_url),
@@ -2148,14 +2577,14 @@ impl Service {
         };
         let current = layout.as_ref().and_then(current_install).map(|i| i.backend);
         let foreign = game.foreign.first().map(|f| ForeignToolKind::from(f.tool));
-        let mako = self
-            .state
-            .record_for(game)
-            .is_some_and(|r| r.mako.is_some())
-            || self
-                .launch_view(&game.id)
-                .is_ok_and(|view| view.has_mako_wrapper);
+        let mako = self.mako_on(game);
+        let hx_fg = current == Some(BackendId::HelixSr(HxWay::Scaler))
+            && layout
+                .as_ref()
+                .and_then(hx_install::frame_generation_state)
+                .is_some_and(|fg| fg.on);
         let combo_game = ComboGame {
+            hx_fg,
             blocked,
             native_linux: game.platform == dto::GamePlatform::Linux,
             current,
@@ -2200,10 +2629,14 @@ impl Service {
                     .map(|k| k.as_str().to_owned()),
             );
         }
+        let helixsr_folder = self.helixsr_folder();
         let ctx = ComboContext {
             gpu: self.main_gpu(),
             fsr4_pack: pack,
-            helixsr: self.helixsr_folder(),
+            helixsr_unverified: helixsr_folder
+                .as_ref()
+                .is_some_and(|f| self.hx_unverified(&f.version_tuple())),
+            helixsr: helixsr_folder,
             helixsr_legacy: self.helixsr_legacy(),
             missing: self
                 .missing_components(&keys)
@@ -2364,10 +2797,7 @@ impl Service {
                 Vec::new()
             },
             experimental: asks && different && backend.experimental(),
-            combo_warning: match combo::combine(backend, BackendId::Mako) {
-                combo::Combination::AllowedWithWarning(w) if combo_game.mako => Some(w),
-                _ => None,
-            },
+            combo_warning: combo::warning_for(backend, &combo_game),
             game,
             layout,
             backend,
@@ -2564,6 +2994,9 @@ impl Service {
                     });
                 }
             };
+        let frame_generation = placed
+            .fg
+            .and_then(|fg| self.carry_over_frame_generation(&game, Some(fg)));
         Ok(ApplyResult {
             game: game.id.clone(),
             backend,
@@ -2576,6 +3009,7 @@ impl Service {
             launch,
             steam_restarted: false,
             combo_warning,
+            frame_generation,
         })
     }
 
@@ -2686,6 +3120,7 @@ impl Service {
                     override_remove: outcome.override_remove,
                     moved_aside: outcome.moved_aside,
                     kept: outcome.kept,
+                    fg: None,
                 })
             }
             BackendId::HelixSr(way) => {
@@ -2702,6 +3137,7 @@ impl Service {
                     override_remove: outcome.override_remove,
                     moved_aside: outcome.moved_aside,
                     kept: outcome.kept,
+                    fg: Some((outcome.fg_before, outcome.fg_after)),
                 })
             }
             BackendId::AnrFg => {
@@ -2719,7 +3155,42 @@ impl Service {
                     override_remove: None,
                     moved_aside: Vec::new(),
                     kept: Vec::new(),
+                    fg: None,
                 })
+            }
+        }
+    }
+
+    /// After HelixSR Scaler was installed over an install that had HelixSR's frame generation
+    /// on: says whether it is still on, and switches it on again when the installer left it off
+    /// (an older release's provider is gone) and the game still qualifies.
+    fn carry_over_frame_generation(
+        &self,
+        game: &Game,
+        fg: Option<(Option<bool>, Option<bool>)>,
+    ) -> Option<HxFgCarryOver> {
+        let (Some(true), after) = fg? else {
+            return None;
+        };
+        if after == Some(true) {
+            return Some(HxFgCarryOver::Kept);
+        }
+        let layout = fresh_layout(game)?;
+        let Some(folder) = self.helixsr_folder() else {
+            return Some(HxFgCarryOver::NotReapplied {
+                block: HxFgBlock::NoFolder,
+            });
+        };
+        match hx_install::set_frame_generation(&layout, &folder, true, &self.bridge()) {
+            Ok(_) => Some(HxFgCarryOver::Reapplied),
+            Err(HxInstallError::FrameGenerationUnavailable(block)) => {
+                Some(HxFgCarryOver::NotReapplied {
+                    block: block.into(),
+                })
+            }
+            Err(error) => {
+                log::warn!("HelixSR's frame generation could not be switched on again: {error}");
+                Some(HxFgCarryOver::ReapplyFailed)
             }
         }
     }
@@ -3209,15 +3680,160 @@ impl Service {
         Ok(())
     }
 
-    /// Switches HelixSR's frame generation on or off in a game with HelixSR 2.0's Scaler.
-    pub fn set_hx_frame_generation(&mut self, id: &GameId, on: bool) -> Result<(), ScalerError> {
+    /// True when MAKO is on for the game (this tool manages it, or its wrapper is in the launch
+    /// settings).
+    pub(crate) fn mako_on(&self, game: &Game) -> bool {
+        self.state
+            .record_for(game)
+            .is_some_and(|r| r.mako.is_some())
+            || self
+                .launch_view(&game.id)
+                .is_ok_and(|view| view.has_mako_wrapper)
+    }
+
+    /// The warning for enabling MAKO in a game whose upscaling slot already generates frames
+    /// (ANR FG, or HelixSR Scaler with its frame generation on). Never blocks.
+    pub(crate) fn frame_generator_beside_mako(&self, game: &Game) -> Option<ComboWarning> {
+        let layout = fresh_layout(game).or_else(|| game.layout.clone())?;
+        let backend = current_install(&layout)?.backend;
+        let hx_on = backend == BackendId::HelixSr(HxWay::Scaler)
+            && hx_install::frame_generation_state(&layout).is_some_and(|fg| fg.on);
+        (backend.generates_frames() || hx_on).then_some(ComboWarning::TwoFrameGenerators)
+    }
+
+    /// True for a HelixSR version this project has not verified: newer than the manifest's
+    /// `helixsr` version, or in the release line the manifest marks `[UNVERIFIED]` (3.4.x).
+    pub fn hx_unverified(&self, version: &[u32]) -> bool {
+        let Some(entry) = self.scaler.manifest.components.get("helixsr") else {
+            return false;
+        };
+        let recommended = helixsr::parse_version(&entry.version);
+        if recommended.is_empty() || version.is_empty() {
+            return false;
+        }
+        if version > recommended.as_slice() {
+            return true;
+        }
+        let marked = entry
+            .supported
+            .as_deref()
+            .is_some_and(|text| text.to_uppercase().contains("[UNVERIFIED]"));
+        let line = |v: &[u32]| v.iter().take(2).copied().collect::<Vec<u32>>();
+        marked && line(version) >= line(&recommended)
+    }
+
+    /// HelixSR's frame generation in a game: its kind (of the HelixSR folder in use, else of the
+    /// install), on or off, why it cannot be switched on, the settings with their values (3.4),
+    /// the settings the installed HelixSR reads, and the problems the release notes list.
+    pub fn helixsr_frame_generation(&self, id: &GameId) -> Result<HxFrameGenDto, ScalerError> {
+        let (game, layout) = self.work_game(id)?;
+        Ok(self.frame_generation_dto(&game, &layout, self.helixsr_folder().as_ref()))
+    }
+
+    fn frame_generation_dto(
+        &self,
+        game: &Game,
+        layout: &GameLayout,
+        folder: Option<&HelixSrFolder>,
+    ) -> HxFrameGenDto {
+        let state = hx_install::frame_generation_state(layout);
+        let caps = frame_gen_caps(layout, folder);
+        let kind = caps.kind;
+        let installed_version = hx_install::hx_state(layout, None)
+            .version
+            .map(|v| helixsr::parse_version(&v))
+            .filter(|v| !v.is_empty());
+        // the install's version when it has HelixSR 3.4's files, else the folder's
+        let version = installed_version
+            .filter(|v| v.as_slice() >= helixsr::CUSTOM_FG_VERSION.as_slice())
+            .or_else(|| folder.map(HelixSrFolder::version_tuple))
+            .unwrap_or_default();
+        let on = state.is_some_and(|s| s.on);
+        let custom = kind == FrameGenKind::Custom;
+        let mut known_issue_keys: Vec<String> = Vec::new();
+        if custom {
+            known_issue_keys.extend(HX_KNOWN_ISSUES.iter().map(|k| (*k).to_owned()));
+            if version == [3, 4, 0] {
+                known_issue_keys.push(HX_KNOWN_ISSUE_3_4_0.to_owned());
+            }
+        }
+        HxFrameGenDto {
+            kind: kind.into(),
+            state: if on { HxFgState::On } else { HxFgState::Off },
+            block: match folder {
+                Some(folder) => {
+                    hx_install::frame_generation_block(layout, folder).map(HxFgBlock::from)
+                }
+                None => Some(HxFgBlock::NoFolder),
+            },
+            config: custom
+                .then(|| hx_install::custom_frame_generation_config(layout))
+                .flatten()
+                .map(HxFgConfig::from),
+            settings: if custom {
+                fg_settings_for(&version)
+            } else {
+                Vec::new()
+            },
+            max_multiplier: caps.max_multiplier,
+            dynamic_supported: caps.dynamic,
+            unverified: custom && self.hx_unverified(&version),
+            known_issue_keys,
+            combo_warning: (on && self.mako_on(game)).then_some(ComboWarning::TwoFrameGenerators),
+        }
+    }
+
+    /// Switches HelixSR's frame generation on or off in a game with HelixSR Scaler (2.0's, or
+    /// 3.4's own frame generation). Returns the warning when it is switched on while MAKO
+    /// generates frames for the game too (allowed).
+    pub fn set_hx_frame_generation(
+        &mut self,
+        id: &GameId,
+        on: bool,
+    ) -> Result<Option<ComboWarning>, ScalerError> {
         let (game, layout) = self.work_game(id)?;
         let folder = self.helixsr_folder().ok_or(ScalerError::NeedsHelixSr)?;
         self.ensure_not_running(&game)?;
         hx_install::set_frame_generation(&layout, &folder, on, &self.bridge())
-            .map_err(EngineFailure::from)?;
+            .map_err(frame_generation_failure)?;
         self.refresh_layout(id);
-        Ok(())
+        Ok((on && self.mako_on(&game)).then_some(ComboWarning::TwoFrameGenerators))
+    }
+
+    /// Writes the frame generation settings of a game with HelixSR 3.4 (multiplier, dynamic mode
+    /// and its target frame rate, cap, scene change, latency pacing, pause in menu). Every value
+    /// is checked first ([`ScalerError::FrameGenConfigInvalid`]); returns the state after.
+    pub fn set_hx_frame_generation_config(
+        &mut self,
+        id: &GameId,
+        config: &HxFgConfig,
+    ) -> Result<HxFrameGenDto, ScalerError> {
+        let config = hxscaler::FgConfig::from(*config);
+        config
+            .validate()
+            .map_err(|error| ScalerError::FrameGenConfigInvalid {
+                error: error.into(),
+            })?;
+        let (game, layout) = self.work_game(id)?;
+        let folder = self.helixsr_folder().ok_or(ScalerError::NeedsHelixSr)?;
+        self.ensure_not_running(&game)?;
+        hx_install::set_custom_frame_generation_config(&layout, &folder, &config).map_err(
+            |error| match error {
+                hx_install::FgConfigWriteError::Unavailable(block) => {
+                    ScalerError::FrameGenerationUnavailable {
+                        block: block.into(),
+                    }
+                }
+                hx_install::FgConfigWriteError::Settings(HxScalerError::FgConfig(error)) => {
+                    ScalerError::FrameGenConfigInvalid {
+                        error: error.into(),
+                    }
+                }
+                hx_install::FgConfigWriteError::Settings(error) => error.into(),
+            },
+        )?;
+        self.refresh_layout(id);
+        self.helixsr_frame_generation(id)
     }
 
     fn hx_ini_dirs(&self, layout: &GameLayout) -> Result<Vec<PathBuf>, ScalerError> {
@@ -3351,17 +3967,31 @@ impl Service {
             }
             _ => None,
         };
+        let folder = if hx_scaler {
+            self.helixsr_folder()
+        } else {
+            None
+        };
         let frame_generation = if hx_scaler && layout.dlss_fg {
-            hx_install::frame_generation_state(&layout).map(|fg| HxFrameGeneration {
-                on: fg.on,
-                block: self
-                    .helixsr_folder()
-                    .and_then(|f| hx_install::frame_generation_block(&layout, &f))
+            let fg = hx_install::frame_generation_state(&layout);
+            let kind = frame_gen_caps(&layout, folder.as_ref()).kind;
+            // a 3.4 folder with an install that lacks the files is shown (to say so), a release
+            // without frame generation is not
+            (fg.is_some() || kind == FrameGenKind::Custom).then(|| HxFrameGeneration {
+                kind: kind.into(),
+                on: fg.is_some_and(|fg| fg.on),
+                block: folder
+                    .as_ref()
+                    .and_then(|f| hx_install::frame_generation_block(&layout, f))
                     .map(HxFgBlock::from),
             })
         } else {
             None
         };
+        let hx_unverified = hx_scaler
+            && hx_install::hx_state(&layout, None)
+                .version
+                .is_some_and(|v| self.hx_unverified(&helixsr::parse_version(&v)));
         let anr_model_size = if current
             .as_ref()
             .is_some_and(|c| c.backend == BackendId::AnrFg)
@@ -3390,6 +4020,7 @@ impl Service {
                 Vec::new()
             },
             frame_generation,
+            unverified: hx_unverified,
             anr_model_size,
         })
     }
@@ -3633,6 +4264,41 @@ impl Service {
         Ok(self.helixsr_status_with(Vec::new(), false))
     }
 
+    /// Changes the global settings that are present in `patch`; returns the settings after. The
+    /// only step that can be refused (a HelixSR folder that is not one) goes first, so a refusal
+    /// changes nothing.
+    pub fn update_settings(&mut self, patch: SettingsUpdate) -> Result<SettingsDto, ScalerError> {
+        if let Some(folder) = patch
+            .helixsr_folder
+            .as_ref()
+            .filter(|f| !f.as_os_str().is_empty())
+        {
+            self.set_helixsr_folder(folder)?;
+        }
+        let settings = &mut self.state.settings;
+        if let Some(language) = patch.language {
+            settings.language = Some(language).filter(|code| !code.is_empty());
+        }
+        if let Some(theme) = patch.theme {
+            settings.theme = theme.into();
+        }
+        if let Some(overlay) = patch.overlay {
+            settings.overlay = overlay;
+        }
+        if let Some(pack) = patch.fsr4_pack {
+            settings.fsr4_pack = pack.into();
+        }
+        if patch
+            .helixsr_folder
+            .as_ref()
+            .is_some_and(|f| f.as_os_str().is_empty())
+        {
+            settings.helixsr_folder = None;
+        }
+        self.save()?;
+        Ok(self.settings())
+    }
+
     fn helixsr_dest(&self) -> PathBuf {
         self.data_dir().join("helixsr")
     }
@@ -3677,6 +4343,17 @@ impl Service {
             network_built: folder.as_ref().is_some_and(|f| f.network_built),
             hlx_built: folder.as_ref().is_some_and(|f| f.hlx_built),
             fg_built: folder.as_ref().is_some_and(HelixSrFolder::fg_ready),
+            frame_gen: folder
+                .as_ref()
+                .map(HelixSrFolder::frame_gen_kind)
+                .unwrap_or_default()
+                .into(),
+            unverified: folder
+                .as_ref()
+                .is_some_and(|f| self.hx_unverified(&f.version_tuple())),
+            downloads: folder
+                .as_ref()
+                .map(|f| helixsr_build_downloads(&f.path, false, false)),
             preset_k_available: folder.as_ref().is_some_and(|f| f.preset_k.available),
             preset_k_built: folder.as_ref().is_some_and(|f| f.preset_k.built),
             vulkan_available: folder.as_ref().is_some_and(|f| f.vulkan_option),
@@ -3708,7 +4385,7 @@ impl Service {
                     .map(|r| HelixSrRelease {
                         version: r.version.clone(),
                         size: r.size,
-                        unverified: r.unverified,
+                        unverified: r.unverified || self.hx_unverified(&r.version_tuple()),
                         preset_k: r.offers_preset_k(),
                         vulkan: r.offers_vulkan(),
                     })
@@ -3721,22 +4398,20 @@ impl Service {
 
     /// Downloads a HelixSR release and builds it on this PC, chaining `hxsetup` and `toolchain`
     /// as their documentation says: release → Python → status → plan → Wine / DXC → build →
-    /// use the folder → prune older downloads. Needs [`Confirmation::ThirdPartyDownloads`]
-    /// (NVIDIA's and AMD's downloads made by HelixSR's setup).
+    /// use the folder → prune older downloads. Needs [`Confirmation::ThirdPartyDownloads`] for
+    /// the downloads HelixSR's setup makes ([`hxsetup::downloads`] of the release's folder:
+    /// NVIDIA's DLSS DLL and the shader compiler for 3.4, which has no frame generation build and
+    /// no AMD download). That list depends on what is in the release, so the question is asked
+    /// once the release is on this PC (it is kept for the next call; nothing is built before).
     pub fn build_helixsr(
         &mut self,
         request: &HelixSrBuildRequest,
         confirmations: &[Confirmation],
         progress: &mut dyn FnMut(&hxsetup::Progress),
     ) -> Result<HelixSrBuildResult, ScalerError> {
-        if !confirmations
+        let consented = confirmations
             .iter()
-            .any(|c| matches!(c, Confirmation::ThirdPartyDownloads))
-        {
-            return Err(ScalerError::NeedsConfirmation {
-                next: Confirmation::ThirdPartyDownloads,
-            });
-        }
+            .any(|c| matches!(c, Confirmation::ThirdPartyDownloads { .. }));
         let backends = self.scaler.backends.clone();
         let fetch = |url: &str| (backends.fetcher)(url);
         let recommended = self
@@ -3753,6 +4428,17 @@ impl Service {
         let dest = self.helixsr_dest();
         let folder = hxsetup::install(&release, &dest, backends.opener.as_ref(), progress)
             .map_err(setup_failure)?;
+        if !consented {
+            return Err(ScalerError::NeedsConfirmation {
+                next: Confirmation::ThirdPartyDownloads {
+                    downloads: Some(helixsr_build_downloads(
+                        &folder,
+                        request.preset_k,
+                        request.vulkan,
+                    )),
+                },
+            });
+        }
         let dirs = ToolDirs::new(self.data_dir().join("helixsr-tools"));
         let asset = |key: &str| {
             self.scaler
@@ -3836,6 +4522,12 @@ impl Service {
                 BuildOutcome::Incomplete(_) => HelixSrBuildOutcome::Incomplete,
             },
             fg: report.fg_offered.then_some(report.status.fg),
+            frame_gen: report
+                .folder
+                .as_ref()
+                .map(HelixSrFolder::frame_gen_kind)
+                .unwrap_or_default()
+                .into(),
             vulkan: report.vulkan,
             preset_k: report.preset_k,
             pruned,
@@ -4124,6 +4816,30 @@ impl Service {
 
     /// The live upscaler status of the running games with an install (for the poll).
     pub fn scaler_runtime(&self) -> Vec<ScalerRuntimeDto> {
+        self.scaler_runtime_in(None)
+    }
+
+    /// MAKO's and the upscaler's live status of the running games from ONE process snapshot (the
+    /// 3-second poll): [`Service::mako_runtime`] and [`Service::scaler_runtime`] give the same
+    /// lists, each with a snapshot of its own.
+    pub fn runtime(&self) -> RuntimeSnapshot {
+        let Some(scan) = self.last_scan() else {
+            return RuntimeSnapshot::default();
+        };
+        let extra: Vec<PathBuf> = scan
+            .games
+            .iter()
+            .filter_map(|game| game.folder.clone())
+            .collect();
+        let processes = procscan::scan_with(&self.env.host, &self.env.proc_root, &extra);
+        RuntimeSnapshot {
+            mako: self.mako_runtime_in(&processes),
+            upscaler: self.scaler_runtime_in(Some(&processes)),
+        }
+    }
+
+    /// [`Service::scaler_runtime`] on a process snapshot taken by the caller (`None`: take one).
+    fn scaler_runtime_in(&self, snapshot: Option<&[ProcessInfo]>) -> Vec<ScalerRuntimeDto> {
         let Some(scan) = self.last_scan() else {
             return Vec::new();
         };
@@ -4199,8 +4915,15 @@ impl Service {
         if watches.is_empty() {
             return Vec::new();
         }
-        let processes = procscan::scan_with(&self.env.host, &self.env.proc_root, &extra);
-        let running = runtime::detect_running(&watches, &processes);
+        let taken;
+        let processes = match snapshot {
+            Some(processes) => processes,
+            None => {
+                taken = procscan::scan_with(&self.env.host, &self.env.proc_root, &extra);
+                &taken
+            }
+        };
+        let running = runtime::detect_running(&watches, processes);
         let gpu = self.main_gpu();
         running
             .into_iter()

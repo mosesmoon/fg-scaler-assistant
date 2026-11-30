@@ -891,8 +891,9 @@ fn sync_updates_only_managed_games_and_keeps_aliases() {
     add_alias(&fx, &profile, &["witcher3.exe", "alias.exe"]);
 
     move_the_binary(&fx);
+    // The scan syncs by itself and says what it changed in its summary.
     service.scan().unwrap();
-    let changes = service.mako_sync_paths().unwrap();
+    let changes = service.summary().mako_sync;
     assert_eq!(changes.len(), 1);
     assert_eq!(changes[0].game, witcher());
     assert_eq!(changes[0].after, ["alias.exe", "witcher3_v2.exe"]);
@@ -912,6 +913,9 @@ fn sync_updates_only_managed_games_and_keeps_aliases() {
     assert!(managed.executables[0].ends_with("witcher3_v2.exe"));
     // Nothing changed since: a second sync reports nothing.
     assert!(service.mako_sync_paths().unwrap().is_empty());
+    // A scan that finds nothing new has an empty list.
+    service.scan().unwrap();
+    assert!(service.summary().mako_sync.is_empty());
 }
 
 /// Sets the profile's `active_in` the way MAKO's UI writes it.
@@ -1016,7 +1020,7 @@ fn sync_creates_the_profile_once_an_executable_turns_up() {
         vec![b'M'; 9_000_000],
     );
     service.scan().unwrap();
-    let changes = service.mako_sync_paths().unwrap();
+    let changes = service.summary().mako_sync;
     assert_eq!(changes.len(), 1);
     assert_eq!(changes[0].after, ["late.exe"]);
     assert_eq!(profile_names(&fx).len(), 2);
@@ -1507,6 +1511,12 @@ fn status_of_a_machine_without_mako() {
     let fx = Fx::new();
     fx.witcher();
     let (mut service, _) = fx.service();
+    // A freshly opened service knows the bundled manifest's MAKO Renderer component.
+    assert!(matches!(
+        service.mako_status().update,
+        MakoUpdate::NotInstalled { .. }
+    ));
+    service.set_mako_component(None);
     let status = service.mako_status();
     assert!(!status.installed && status.installs.is_empty());
     assert_eq!(status.policy, MakoPolicy::CanInstall);
@@ -1582,11 +1592,34 @@ fn status_reports_the_installed_version_its_capabilities_and_the_update() {
 }
 
 #[test]
+fn a_fresh_service_knows_the_renderer_component_without_a_refresh() {
+    let fx = Fx::new();
+    fx.witcher();
+    let (mut service, _) = fx.service();
+    assert!(matches!(
+        service.mako_status().update,
+        MakoUpdate::NotInstalled { .. }
+    ));
+    // The install goes as far as the (offline) download: not "no manifest component".
+    let mut progress = |_| {};
+    let result = service.mako_install_or_update(&mut progress);
+    assert!(
+        !matches!(result, Err(MakoError::NoManifestComponent)),
+        "{result:?}"
+    );
+    assert!(
+        fx.downloads.load(std::sync::atomic::Ordering::SeqCst) > 0 || result.is_err(),
+        "{result:?}"
+    );
+}
+
+#[test]
 fn installing_is_refused_without_a_manifest_entry_and_over_a_system_package() {
     let fx = Fx::new();
     fx.witcher();
     let (mut service, _) = fx.service();
     let mut progress = |_| {};
+    service.set_mako_component(None);
     assert!(matches!(
         service.mako_install_or_update(&mut progress),
         Err(MakoError::NoManifestComponent)

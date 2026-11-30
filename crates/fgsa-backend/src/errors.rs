@@ -26,7 +26,7 @@ use fgsa_service::dto::LauncherGroup;
 use fgsa_service::launch_apply::LaunchError;
 use fgsa_service::mako_extra::MakoExtraError;
 use fgsa_service::mako_ops::{MakoDeckyPlugin, MakoError, MakoPolicy};
-use fgsa_service::scaler_ops::{LaunchFailure, ScalerError};
+use fgsa_service::scaler_ops::{HxFgBlock, HxFgConfigError, LaunchFailure, ScalerError};
 use fgsa_steam::client::ClientError;
 use fgsa_updater::store::StoreError;
 use serde::{Deserialize, Serialize};
@@ -115,6 +115,11 @@ error_codes! {
     DiagnosticsFailed => "diagnostics_failed", "{ reason: string }";
     Unsupported => "unsupported", "{ feature: UnsupportedFeature }";
     LosslessScalingNotFound => "lossless_scaling_not_found", "Record<string, never>";
+    FrameGenerationUnavailable => "frame_generation_unavailable", "{ block: HxFgBlock }";
+    FrameGenerationFilesMissing => "frame_generation_files_missing", "Record<string, never>";
+    FrameGenerationMultiplierInvalid => "frame_generation_multiplier_invalid", "{ value: number; min: number; max: number }";
+    FrameGenerationTargetFpsInvalid => "frame_generation_target_fps_invalid", "{ value: number; min: number; max: number }";
+    FrameGenerationCapInvalid => "frame_generation_cap_invalid", "{ value: number; min: number; max: number }";
 }
 
 /// What a failed method returns.
@@ -397,7 +402,42 @@ impl From<ScalerError> for RpcError {
                 .with("cause", RpcError::from(*cause))
                 .with("restored", restored)
                 .detail(detail),
+            ScalerError::FrameGenerationUnavailable { block } => match block {
+                HxFgBlock::FilesMissing => RpcError::new(ErrorCode::FrameGenerationFilesMissing),
+                block => RpcError::new(ErrorCode::FrameGenerationUnavailable).with("block", block),
+            },
+            ScalerError::FrameGenConfigInvalid { error } => {
+                let range = |code, value: u32, min: u32, max: u32| {
+                    RpcError::new(code)
+                        .with("value", value)
+                        .with("min", min)
+                        .with("max", max)
+                };
+                match error {
+                    HxFgConfigError::Multiplier { value } => range(
+                        ErrorCode::FrameGenerationMultiplierInvalid,
+                        value.into(),
+                        2,
+                        6,
+                    ),
+                    HxFgConfigError::TargetFps { value } => {
+                        range(ErrorCode::FrameGenerationTargetFpsInvalid, value, 10, 600)
+                    }
+                    HxFgConfigError::MaxGeneratedFrames { value } => {
+                        range(ErrorCode::FrameGenerationCapInvalid, value.into(), 1, 5)
+                    }
+                }
+            }
             ScalerError::State { detail } => RpcError::new(ErrorCode::StateError).detail(detail),
+        }
+    }
+}
+
+impl From<fgsa_service::TargetChangeError> for RpcError {
+    fn from(error: fgsa_service::TargetChangeError) -> Self {
+        match error {
+            fgsa_service::TargetChangeError::Service(error) => RpcError::from(error),
+            fgsa_service::TargetChangeError::Launch(error) => RpcError::from(error),
         }
     }
 }

@@ -10,7 +10,9 @@ import type { ApplyResult } from "../generated/ApplyResult";
 import type { BackendBlock } from "../generated/BackendBlock";
 import type { BackendId } from "../generated/BackendId";
 import type { BackendOption } from "../generated/BackendOption";
+import type { ChangeWriteTargetParams } from "../generated/ChangeWriteTargetParams";
 import type { ChoicePlan } from "../generated/ChoicePlan";
+import type { ComboWarning } from "../generated/ComboWarning";
 import type { ComponentDto } from "../generated/ComponentDto";
 import type { ComponentNeed } from "../generated/ComponentNeed";
 import type { Confirmation } from "../generated/Confirmation";
@@ -35,6 +37,9 @@ import type { HelixSrBuildParams } from "../generated/HelixSrBuildParams";
 import type { HelixSrBuildResult } from "../generated/HelixSrBuildResult";
 import type { HelixSrFolderParams } from "../generated/HelixSrFolderParams";
 import type { HelixSrStatus } from "../generated/HelixSrStatus";
+import type { HxFgBlock } from "../generated/HxFgBlock";
+import type { HxFrameGenDto } from "../generated/HxFrameGenDto";
+import type { HxFrameGenerationConfigParams } from "../generated/HxFrameGenerationConfigParams";
 import type { HxFrameGenerationParams } from "../generated/HxFrameGenerationParams";
 import type { HxSetSettingsParams } from "../generated/HxSetSettingsParams";
 import type { HxSettings } from "../generated/HxSettings";
@@ -93,6 +98,7 @@ import type { SettingsDto } from "../generated/SettingsDto";
 import type { SettingsPatch } from "../generated/SettingsPatch";
 import type { ShadersDto } from "../generated/ShadersDto";
 import type { TakeoverResult } from "../generated/TakeoverResult";
+import type { TargetChange } from "../generated/TargetChange";
 import type { TargetMigration } from "../generated/TargetMigration";
 import type { TaskOnly } from "../generated/TaskOnly";
 import type { UninstallResult } from "../generated/UninstallResult";
@@ -124,6 +130,8 @@ export interface Methods {
   "games.get": { params: GameRef; result: GameDto };
   /** Chooses which source of a merged game receives launch settings (applies at the next scan). */
   "games.set_write_target": { params: SetWriteTargetParams; result: null };
+  /** Changes the write target of a merged game in one step: checks both targets are writable, records the choice, rescans and moves this tool's launch fragments. */
+  "games.change_write_target": { params: ChangeWriteTargetParams; result: TargetChange };
   /** Sets or clears the game folder the user picked (applies at the next scan). */
   "games.set_manual_folder": { params: SetManualFolderParams; result: null };
   /** The global settings. */
@@ -214,8 +222,12 @@ export interface Methods {
   "scaler.set_opti_name": { params: SetOptiNameParams; result: ApplyResult | null };
   /** Picks the upscaler of a HelixSR install. */
   "scaler.hx_set_upscaler": { params: HxUpscalerParams; result: null };
-  /** Switches HelixSR's frame generation. */
-  "scaler.hx_set_frame_generation": { params: HxFrameGenerationParams; result: null };
+  /** HelixSR's frame generation in a game: kind, state, settings, what can be set and the known issues. */
+  "scaler.hx_frame_generation": { params: GameRef; result: HxFrameGenDto };
+  /** Switches HelixSR's frame generation; the answer is the warning when MAKO generates frames for the game too. */
+  "scaler.hx_set_frame_generation": { params: HxFrameGenerationParams; result: ComboWarning | null };
+  /** Writes HelixSR 3.4's frame generation settings (multiplier, dynamic mode, cap, scene change, latency pacing, pause in menu); returns the state after. */
+  "scaler.hx_set_frame_generation_config": { params: HxFrameGenerationConfigParams; result: HxFrameGenDto };
   /** The editable settings of a HelixSR install. */
   "scaler.hx_settings": { params: GameRef; result: HxSettings };
   /** Changes settings of a HelixSR install; returns them after. */
@@ -277,6 +289,7 @@ export const methodInfo: { readonly [M in MethodName]: MethodInfo } = {
   "games.counts": { mutates: false, longRunning: false },
   "games.get": { mutates: false, longRunning: false },
   "games.set_write_target": { mutates: true, longRunning: false },
+  "games.change_write_target": { mutates: true, longRunning: false },
   "games.set_manual_folder": { mutates: true, longRunning: false },
   "settings.get": { mutates: false, longRunning: false },
   "settings.set": { mutates: true, longRunning: false },
@@ -322,7 +335,9 @@ export const methodInfo: { readonly [M in MethodName]: MethodInfo } = {
   "scaler.opti_names": { mutates: false, longRunning: false },
   "scaler.set_opti_name": { mutates: true, longRunning: true },
   "scaler.hx_set_upscaler": { mutates: true, longRunning: false },
+  "scaler.hx_frame_generation": { mutates: false, longRunning: false },
   "scaler.hx_set_frame_generation": { mutates: true, longRunning: false },
+  "scaler.hx_set_frame_generation_config": { mutates: true, longRunning: false },
   "scaler.hx_settings": { mutates: false, longRunning: false },
   "scaler.hx_set_settings": { mutates: true, longRunning: false },
   "scaler.anr_model_size": { mutates: false, longRunning: false },
@@ -419,6 +434,11 @@ export type ErrorCode =
   | "diagnostics_failed"
   | "unsupported"
   | "lossless_scaling_not_found"
+  | "frame_generation_unavailable"
+  | "frame_generation_files_missing"
+  | "frame_generation_multiplier_invalid"
+  | "frame_generation_target_fps_invalid"
+  | "frame_generation_cap_invalid"
 ;
 
 /** The `params` of an error, by code. */
@@ -475,6 +495,11 @@ export interface ErrorParams {
   diagnostics_failed: { reason: string };
   unsupported: { feature: UnsupportedFeature };
   lossless_scaling_not_found: Record<string, never>;
+  frame_generation_unavailable: { block: HxFgBlock };
+  frame_generation_files_missing: Record<string, never>;
+  frame_generation_multiplier_invalid: { value: number; min: number; max: number };
+  frame_generation_target_fps_invalid: { value: number; min: number; max: number };
+  frame_generation_cap_invalid: { value: number; min: number; max: number };
 }
 
 /** An `RpcError` narrowed by its code. */

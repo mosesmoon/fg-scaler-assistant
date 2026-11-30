@@ -4,6 +4,7 @@ import type { Availability } from "./Availability";
 import type { BackendId } from "./BackendId";
 import type { ComboWarning } from "./ComboWarning";
 import type { ComponentNeed } from "./ComponentNeed";
+import type { HxDownloads } from "./HxDownloads";
 
 /**
  * One choice offered for a game.
@@ -42,11 +43,17 @@ needs_download: Array<ComponentNeed>,
  */
 needs_helixsr_build: boolean, 
 /**
+ * What that build downloads from third parties (`hxsetup::downloads` of the HelixSR folder
+ * in use: NVIDIA's DLSS DLL and the shader compiler for 3.4); `None` unless
+ * `needs_helixsr_build`.
+ */
+helixsr_downloads: HxDownloads | null, 
+/**
  * Anti-cheat vendors the user confirms the risk of before installing.
  */
 needs_confirmation: Array<AntiCheatVendor>, 
 /**
- * Every detail comes from a source that was read and tested.
+ * Every detail comes from a source that was read and tested (HelixSR 3.4.x is not).
  */
 verified: boolean, 
 /**
