@@ -1,0 +1,68 @@
+/* The components and updates page and the first-run guide. Classes are prefixed `upd-`; colours and
+   spacing come from the tokens @fgsa/ui defines on its wrapper. */
+
+.upd { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-4) var(--space-5) var(--space-8); min-width: 0; }
+.upd-header { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); }
+.upd-title { margin: 0; font-size: var(--text-title); line-height: var(--lh-title); font-weight: var(--weight-semibold); }
+.upd-manifest { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.upd-spacer { flex: 1 1 auto; }
+.upd-intro { margin: 0; color: var(--text-muted); font-size: var(--text-small); line-height: var(--lh-small); max-width: 90ch; }
+
+.upd-cols { display: grid; grid-template-columns: 34px minmax(0, 1fr) 120px 120px minmax(150px, auto); gap: 4px 14px; padding: 0 14px; color: var(--text-muted); font-size: var(--text-caption); }
+.upd-cols span:nth-child(1) { grid-column: 2; }
+.upd-cols span:nth-child(4) { justify-self: end; grid-column: 5; }
+@media (max-width: 1000px) { .upd-cols { display: none; } }
+
+.upd-group { display: flex; flex-direction: column; gap: var(--space-2); }
+.upd-group__title { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-2) 0 0; font-size: var(--text-subhead); line-height: var(--lh-subhead); font-weight: var(--weight-semibold); }
+.upd-group__hint { color: var(--text-muted); font-weight: var(--weight-regular); font-size: var(--text-small); }
+.upd-list { display: flex; flex-direction: column; gap: var(--space-2); }
+
+.upd-extra { display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-2); min-width: 0; }
+.upd-note { margin: 0; color: var(--text-muted); font-size: var(--text-small); line-height: var(--lh-small); }
+.upd-facts { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--text-small); line-height: var(--lh-small); }
+.upd-progress { display: flex; flex-direction: column; gap: var(--space-1); }
+.upd-actions-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+
+.upd-build { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--field); }
+.upd-build__title { margin: 0; font-size: var(--text-body); font-weight: var(--weight-semibold); }
+.upd-release { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.upd-options { display: flex; flex-direction: column; gap: var(--space-2); }
+.upd-line { display: flex; flex-direction: column; gap: var(--space-1); margin-top: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--panel); }
+.upd-line code { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text-body); }
+.upd-log { margin: var(--space-2) 0 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 9em; overflow: auto; }
+.upd-consent-list { margin: 0 0 var(--space-3); padding-left: var(--space-5); display: flex; flex-direction: column; gap: var(--space-1); }
+.upd-input-label { display: flex; flex-direction: column; gap: var(--space-1); margin-top: var(--space-3); }
+.upd-input { box-sizing: border-box; width: 100%; height: var(--control-h); padding: 0 var(--space-3); border-radius: var(--radius-sm); border: 1px solid var(--border-strong); background: var(--field); color: var(--text); font: inherit; font-family: var(--font-mono); }
+.upd-input:focus-visible { outline: 2px solid var(--info); outline-offset: 1px; }
+
+.upd-run { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); border: 1px solid var(--border); background: var(--panel); }
+.upd-run__title { margin: 0; font-size: var(--text-body); font-weight: var(--weight-semibold); }
+.upd-changed, .upd-results, .upd-pruned { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--text-small); }
+.upd-result { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1); }
+.upd-result--failed { color: var(--danger); }
+.upd-result--skipped { color: var(--warn); }
+.upd-result--updated { color: var(--ok); }
+.upd-result .fgsa-muted { color: var(--text-muted); }
+.upd-house { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding: var(--space-3) var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--panel); }
+.upd-house p { margin: 0; }
+
+/* ---- first-run guide ---- */
+.upd-guide { display: flex; justify-content: center; padding: var(--space-6) var(--space-4); }
+.upd-guide > .fgsa-wizard { width: 100%; max-width: 1040px; }
+.upd-guide-list { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.upd-guide-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--space-3); }
+.upd-card { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); border: 1px solid var(--border); background: var(--panel); }
+.upd-card h3 { margin: 0; font-size: var(--text-body); font-weight: var(--weight-semibold); }
+.upd-card p { margin: 0; color: var(--text-muted); font-size: var(--text-small); line-height: var(--lh-small); }
+.upd-concepts { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); }
+.upd-item { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--panel); font-size: var(--text-small); }
+.upd-item__name { font-weight: var(--weight-semibold); }
+.upd-item__state { margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-1); }
+.upd-item--failed .upd-item__state { color: var(--danger); }
+.upd-item--done .upd-item__state { color: var(--ok); }
+.upd-total { margin: 0; color: var(--text-muted); font-size: var(--text-small); }
+
+@media (max-width: 1000px) {
+  .upd { padding: var(--space-3); }
+}

@@ -1,10 +1,10 @@
-import { PlaceholderPage } from "./PlaceholderPage";
+import { FirstRunGuide } from "../updates/FirstRunGuide";
 
 /**
- * The first-run guide (`#/first-run`, opened by the router while `useShell().firstRun` is set).
- * Placeholder; the screen task replaces this file's body (keep the export) and calls
- * `useShell().completeFirstRun()` on "Get started" or "Later".
+ * The first-run guide (`#/first-run`, opened by the router while `useShell().firstRun` is set, or
+ * again from the settings page). It calls `useShell().completeFirstRun()` on "Get started" and on
+ * "Later" (see `updates/FirstRunGuide`).
  */
 export function FirstRunPage() {
-  return <PlaceholderPage name="page.firstRun" icon="star" />;
+  return <FirstRunGuide />;
 }
