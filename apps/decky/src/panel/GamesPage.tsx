@@ -17,7 +17,7 @@ import { useTask } from "../store/tasks";
 import type { BackendOption, GameDto } from "../types";
 import { ErrorNote, Note, useAction } from "./common";
 import { GameHeader, GameList, GameSlots, openPicker } from "./GameHeader";
-import { MakoFieldControl, findField } from "./MakoFields";
+import { MakoFieldControl, shownField } from "./MakoFields";
 import { TaskProgressRow } from "./TaskProgress";
 
 export interface GamesPageProps {
@@ -325,7 +325,7 @@ function QuickMakoControl({ game, disabled, goToMako }: { game: GameDto; disable
   if (state.error && !view) return <ErrorNote error={state.error} onRetry={() => void state.refetch()} />;
   if (!view) return null;
   const adaptive = values.adaptive === true;
-  const field = findField(view, adaptive ? "target_fps" : "multiplier");
+  const field = shownField(view, adaptive ? "target_fps" : "multiplier", values);
   return (
     <>
       {field ? <MakoFieldControl field={field} values={values} disabled={disabled} onChange={state.change} /> : null}

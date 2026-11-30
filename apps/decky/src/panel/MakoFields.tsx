@@ -59,6 +59,15 @@ export const COMPACT_FIELDS: ReadonlyArray<string> = [
 ];
 export const COMPACT_SCALING_FIELDS: ReadonlyArray<string> = ["scaling_enabled", "scaling_method"];
 
+/** A field when it and its section are visible for the values, else `undefined`. */
+export function shownField(view: MakoSettingsView, id: string, values: MakoValues = view.values): MakoField | undefined {
+  for (const section of view.sections) {
+    const field = section.fields.find((entry) => entry.id === id);
+    if (field) return ruleHolds(section.visible, values) && ruleHolds(field.visible, values) ? field : undefined;
+  }
+  return undefined;
+}
+
 export function findField(view: MakoSettingsView, id: string): MakoField | undefined {
   for (const section of view.sections) {
     const field = section.fields.find((entry) => entry.id === id);
@@ -74,7 +83,7 @@ function numeric(value: MakoSettingValue | undefined, fallback: number): number 
 }
 
 function round(value: number, step: number): number {
-  const decimals = step < 1 ? Math.max(0, Math.ceil(-Math.log10(step) - 1e-9)) : 0;
+  const decimals = (String(step).split(".")[1] ?? "").length; // 0.25 -> 2, 0.05 -> 2, 0.1 -> 1
   return Number(value.toFixed(decimals));
 }
 

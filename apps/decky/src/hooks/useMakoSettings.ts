@@ -66,12 +66,13 @@ export function useMakoSettings(gameId: GameId | null, powerSet: PowerSet | null
       setWriting(true);
       queue.current = queue.current.then(async () => {
         const view = viewRef.current;
+        let failure: unknown;
         try {
           if (!view) return;
           const applied = await getClient().call("mako.apply_settings", { id: view.game, power_set: view.power_set, values: { [key]: value } });
           if (live.current && applied.needs_restart) setNeedsRestart(true);
         } catch (error) {
-          await showError(error);
+          failure = error;
         } finally {
           await refetchRef.current();
           outstanding.current -= 1;
@@ -82,6 +83,8 @@ export function useMakoSettings(gameId: GameId | null, powerSet: PowerSet | null
             });
             if (outstanding.current === 0) setWriting(false);
           }
+          // The real value is back on screen; the dialog does not hold up the next write.
+          if (failure !== undefined) void showError(failure);
         }
       });
     },

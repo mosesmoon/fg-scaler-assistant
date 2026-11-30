@@ -15,7 +15,7 @@ import type { GameDto, GameId, PowerSet } from "../types";
 import { ErrorNote, Note, useAction } from "./common";
 import { GameHeader, GameList } from "./GameHeader";
 import { chooseGame } from "../selection";
-import { COMPACT_FIELDS, COMPACT_SCALING_FIELDS, MakoFieldControl, findField, ruleHolds, visibleFields } from "./MakoFields";
+import { COMPACT_FIELDS, COMPACT_SCALING_FIELDS, MakoFieldControl, shownField, visibleFields } from "./MakoFields";
 
 /** `DialogButton` types no ARIA props but passes them on to its element. */
 const a11y = (attributes: Record<string, string | boolean>): object => attributes;
@@ -106,7 +106,7 @@ function MakoSettings({ game }: { game: GameDto }) {
   }
 
   const compactIds = (ids: ReadonlyArray<string>) =>
-    ids.map((id) => findField(view, id)).filter((field): field is NonNullable<typeof field> => Boolean(field) && ruleHolds(field!.visible, values));
+    ids.map((id) => shownField(view, id, values)).filter((field): field is NonNullable<typeof field> => field !== undefined);
 
   return (
     <>

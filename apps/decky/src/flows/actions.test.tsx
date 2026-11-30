@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { tasksStore } from "../store/tasks";
 import { applyResult, callsTo, component, defaultOptions, installBackend, makeGame, makePlan, makoGame, makoStatus } from "../test/fixtures";
 import type { Confirmation } from "../types";
-import { buildHelixSr, chooseUpscaler, disableMako, enableMako, fixGame, installMakoRenderer, outdatedComponents, removeUpscaler, saferAlternative, updateAll, updateCount } from "./actions";
+import { buildHelixSr, chooseUpscaler, disableMako, enableMako, fixGame, outdatedComponents, removeUpscaler, saferAlternative, updateAll, updateCount } from "./actions";
 import { runConfirmed } from "./confirmations";
 
 const user = userEvent.setup();
