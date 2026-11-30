@@ -1,0 +1,88 @@
+# Flatpak manifest, prebuilt-binary variant: bundles a release binary built on the host.
+# Build it with build.sh (which stages the binary in dist/flatpak/stage/). The from-source
+# variant is io.github.mosesmoon.FGScalerAssistant.source.yml.
+#
+# FG-Scaler Assistant edits Steam's launch options, installs files into game folders and
+# MAKO Renderer's directories, and watches host processes. The sandbox therefore has broad
+# permissions on purpose; it is a delivery format, not isolation. Every permission below is
+# needed for one thing, stated next to it.
+app-id: io.github.mosesmoon.FGScalerAssistant
+# GNOME 51 is the current stable runtime (freedesktop 26.08 base); it provides WebKitGTK 4.1
+# and GTK 3, which Tauri 2 (wry) links against.
+runtime: org.gnome.Platform
+runtime-version: '51'
+sdk: org.gnome.Sdk
+command: fg-scaler-assistant
+finish-args:
+  # The overlay window needs X11 features (always on top, no focus, click-through); the app
+  # re-executes itself under XWayland on Wayland sessions. IPC is required by X11 (MIT-SHM).
+  - --share=ipc
+  - --socket=x11
+  # Fallback when there is no XWayland (the overlay is then reported as unsupported).
+  - --socket=wayland
+  # WebKitGTK GPU rendering.
+  - --device=dri
+  # Downloads of upscaler releases, update checks, Steam's CEF debugger on 127.0.0.1.
+  - --share=network
+  # `flatpak-spawn --host`: run steam, mako-cli, pgrep-like process scans and the host
+  # process report (crates/fgsa-core hostenv.rs / procscan.rs).
+  - --talk-name=org.freedesktop.Flatpak
+  # Steam: native install, the ~/.steam links and the Flatpak Steam's data.
+  - --filesystem=~/.local/share/Steam
+  - --filesystem=~/.steam
+  - --filesystem=~/.var/app/com.valvesoftware.Steam
+  # Steam libraries on other drives.
+  - --filesystem=/run/media
+  - --filesystem=/mnt
+  - --filesystem=/media
+  # Heroic and Lutris: configuration, library databases and the default game folders
+  # (native and Flatpak installs).
+  - --filesystem=~/.config/heroic
+  - --filesystem=~/.config/legendary
+  - --filesystem=~/.var/app/com.heroicgameslauncher.hgl
+  - --filesystem=~/.config/lutris
+  - --filesystem=~/.local/share/lutris
+  - --filesystem=~/.var/app/net.lutris.Lutris
+  - --filesystem=~/Games
+  # MAKO Renderer: its settings, the mako-run / mako-launch wrappers in ~/.local/bin, its
+  # engine files and the implicit Vulkan layer manifests it installs.
+  - --filesystem=~/.config/mako-render:create
+  - --filesystem=~/.local/bin:create
+  - --filesystem=~/.local/share/mako-render:create
+  - --filesystem=~/.local/share/vulkan:create
+  - --filesystem=~/.config/vulkan:create
+  # The app's own state, backups and downloaded-component store. Must be the host's
+  # directories (not ~/.var/app/...) so that the host's Steam and games, and the MAKO
+  # installer staged here and run on the host, can see the files.
+  - --filesystem=~/.config/fg-scaler-assistant:create
+  - --filesystem=~/.local/share/fg-scaler-assistant:create
+modules:
+  - name: fg-scaler-assistant
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 fgsa-desktop /app/bin/fgsa-desktop
+      - install -Dm755 fg-scaler-assistant.sh /app/bin/fg-scaler-assistant
+      - install -Dm644 io.github.mosesmoon.FGScalerAssistant.desktop
+        /app/share/applications/io.github.mosesmoon.FGScalerAssistant.desktop
+      - install -Dm644 io.github.mosesmoon.FGScalerAssistant.metainfo.xml
+        /app/share/metainfo/io.github.mosesmoon.FGScalerAssistant.metainfo.xml
+      - mkdir -p /app/share/icons && cp -r hicolor /app/share/icons/
+      - install -Dm644 LICENSE /app/share/licenses/io.github.mosesmoon.FGScalerAssistant/LICENSE
+      - install -Dm644 CREDITS.md /app/share/licenses/io.github.mosesmoon.FGScalerAssistant/CREDITS.md
+    sources:
+      # Staged by build.sh (--binary PATH or the cargo build output).
+      - type: file
+        path: ../../dist/flatpak/stage/fgsa-desktop
+      - type: file
+        path: fg-scaler-assistant.sh
+      - type: file
+        path: ../common/io.github.mosesmoon.FGScalerAssistant.desktop
+      - type: file
+        path: ../common/io.github.mosesmoon.FGScalerAssistant.metainfo.xml
+      - type: dir
+        path: ../common/icons/hicolor
+        dest: hicolor
+      - type: file
+        path: ../../LICENSE
+      - type: file
+        path: ../../CREDITS.md
