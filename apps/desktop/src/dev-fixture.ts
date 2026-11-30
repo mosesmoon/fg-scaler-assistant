@@ -234,4 +234,4 @@ export interface DevFixtureContext {
 /** An area's fixture file default-exports this. */
 export type DevFixture = (context: DevFixtureContext) => Partial<api.MockTransport["handlers"]>;
 
-const areaFixtures = import.meta.glob<{ default: DevFixture }>("./dev-fixtures/*.ts", { eager: true });
+const areaFixtures = import.meta.glob<{ default: DevFixture }>(["./dev-fixtures/*.ts", "!./dev-fixtures/*.test.ts"], { eager: true });
