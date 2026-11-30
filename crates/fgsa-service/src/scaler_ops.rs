@@ -50,6 +50,7 @@ use fgsa_scaler::foreign::{
 };
 use fgsa_scaler::helixsr::{self, FrameGenKind, HelixSrFolder, Layout as HxLayout, Problem};
 use fgsa_scaler::hx_install::{self, HxInputs, HxInstallError, HxWay};
+use fgsa_scaler::hxlog;
 use fgsa_scaler::hxscaler::{self, HxScalerError, HxUpscaler};
 use fgsa_scaler::hxsettings::{self, SettingsError};
 use fgsa_scaler::hxsetup::{self, BuildOptions, BuildOutcome, SetupError};
@@ -1394,6 +1395,71 @@ pub struct LogText {
     pub text: String,
     /// The file is longer than what is returned.
     pub truncated: bool,
+    /// What `helixsr.log` says (`None` for other logs and when the file cannot be inspected).
+    #[serde(default)]
+    pub summary: Option<LogSummaryDto>,
+}
+
+/// What kind of problem a log line reports.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export, export_to = "../../../packages/ui/src/generated/")]
+pub enum LogProblemKind {
+    /// The line says `error`.
+    Error,
+    /// The line says `failed`.
+    Failed,
+    /// The line says the network is not running.
+    NotRunning,
+    /// The line mentions a red frame or red border.
+    RedFrame,
+}
+
+/// A log line that reports a problem.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../packages/ui/src/generated/")]
+pub struct LogProblemDto {
+    /// What the line reports.
+    pub kind: LogProblemKind,
+    /// The line, trimmed.
+    pub line: String,
+}
+
+/// The typed summary of `helixsr.log`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../packages/ui/src/generated/")]
+pub struct LogSummaryDto {
+    /// The first HelixSR version named in the log.
+    pub version: Option<String>,
+    /// Lanes of the network kernels (32 or 64) when the log says.
+    pub wave_size: Option<u32>,
+    /// The last `wave size:` line of the log (empty when there is none).
+    pub wave_line: String,
+    /// The last four distinct problem lines.
+    pub problems: Vec<LogProblemDto>,
+}
+
+impl From<hxlog::LogSummary> for LogSummaryDto {
+    fn from(summary: hxlog::LogSummary) -> Self {
+        Self {
+            version: summary.version,
+            wave_size: summary.wave,
+            wave_line: summary.wave_line,
+            problems: summary
+                .problems
+                .into_iter()
+                .map(|problem| LogProblemDto {
+                    kind: match problem.kind {
+                        hxlog::ProblemKind::Error => LogProblemKind::Error,
+                        hxlog::ProblemKind::Failed => LogProblemKind::Failed,
+                        hxlog::ProblemKind::NotRunning => LogProblemKind::NotRunning,
+                        hxlog::ProblemKind::RedFrame => LogProblemKind::RedFrame,
+                    },
+                    line: problem.line,
+                })
+                .collect(),
+        }
+    }
 }
 
 /// Largest part of an upstream `WARNING.txt` that [`Service::warning_text`] returns.
@@ -3989,10 +4055,15 @@ impl Service {
         let (text, truncated) = tail(&path, LOG_CAP).map_err(|e| {
             ScalerError::from(EngineFailure::new(Engine::Settings, EngineCode::Io, e))
         })?;
+        let summary = (path.file_name().and_then(|name| name.to_str()) == Some(hx_install::LOG))
+            .then(|| hxlog::summarize(&path))
+            .flatten()
+            .map(LogSummaryDto::from);
         Ok(Some(LogText {
             path,
             text,
             truncated,
+            summary,
         }))
     }
 

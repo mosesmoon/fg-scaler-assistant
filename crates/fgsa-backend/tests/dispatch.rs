@@ -598,3 +598,29 @@ fn warning_text_answers_empty_for_unknown_keys_and_before_the_download() {
     let bad = backend.call("scaler.warning_text", json!({}));
     assert_eq!(code_of(&bad), "invalid_params");
 }
+
+#[test]
+fn scaler_log_has_a_summary_only_for_helixsr_logs() {
+    let fx = Fx::new();
+    let (backend, _sink) = fx.scanned();
+    let none = backend
+        .call(
+            "scaler.log",
+            json!({ "id": "steam:100", "which": "helix_sr" }),
+        )
+        .unwrap();
+    assert!(none.is_null(), "{none}");
+    write(
+        fx.steam_root()
+            .join("steamapps/common/FsrGame/Game/Binaries/Win64/OptiScaler.log"),
+        "an error line\n",
+    );
+    let opti = backend
+        .call(
+            "scaler.log",
+            json!({ "id": "steam:100", "which": "opti_scaler" }),
+        )
+        .unwrap();
+    assert_eq!(opti["text"], "an error line\n");
+    assert!(opti["summary"].is_null(), "{opti}");
+}

@@ -1469,6 +1469,38 @@ fn logs_and_helixsr_settings() {
     assert!(log.truncated);
     assert!(log.text.ends_with("last line\n"));
     assert_eq!(log.text.len() as u64, fgsa_service::scaler_ops::LOG_CAP);
+    // A log without the known lines has an empty summary, not none.
+    let summary = log.summary.unwrap();
+    assert_eq!((summary.version, summary.wave_size), (None, None));
+    write(
+        win64.join("helixsr.log"),
+        "HelixSR 3.4.1 loaded\nwave size: network kernels wave32\nbuild failed here\nthe network is not running\n",
+    );
+    let log = service
+        .log_text(&id(FSR), fgsa_service::scaler_ops::LogKind::HelixSr)
+        .unwrap()
+        .unwrap();
+    let summary = log.summary.unwrap();
+    assert_eq!(summary.version.as_deref(), Some("3.4.1"));
+    assert_eq!(summary.wave_size, Some(32));
+    assert_eq!(summary.wave_line, "wave size: network kernels wave32");
+    assert_eq!(
+        summary
+            .problems
+            .iter()
+            .map(|p| (p.kind, p.line.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            (
+                fgsa_service::scaler_ops::LogProblemKind::Failed,
+                "build failed here"
+            ),
+            (
+                fgsa_service::scaler_ops::LogProblemKind::NotRunning,
+                "the network is not running"
+            ),
+        ]
+    );
     assert_eq!(
         service
             .log_text(&id(FSR), fgsa_service::scaler_ops::LogKind::OptiScaler)
