@@ -1179,3 +1179,83 @@ fn unknown_and_sourceless_games_are_refused() {
         Err(LaunchError::UnknownGame(_))
     ));
 }
+
+/// A `localconfig.vdf` where app 300 has a node without `LaunchOptions` and app 301 has no node.
+fn localconfig_without_keys(fx: &Fx) -> String {
+    let text = "\"UserLocalConfigStore\"\n{\n\t\"Software\"\n\t{\n\t\t\"Valve\"\n\t\t{\n\
+                \t\t\t\"Steam\"\n\t\t\t{\n\t\t\t\t\"apps\"\n\t\t\t\t{\n\
+                \t\t\t\t\t\"300\"\n\t\t\t\t\t{\n\t\t\t\t\t\t\"Playtime\"\t\t\"12\"\n\t\t\t\t\t}\n\
+                \t\t\t\t\t\"999\"\n\t\t\t\t\t{\n\t\t\t\t\t\t\"LaunchOptions\"\t\t\"-x\"\n\t\t\t\t\t}\n\
+                \t\t\t\t}\n\t\t\t}\n\t\t}\n\t}\n}\n";
+    write(fx.localconfig(), text);
+    text.to_owned()
+}
+
+#[test]
+fn removing_the_last_fragment_leaves_localconfig_byte_identical() {
+    let fx = Fx::new();
+    let mut steam = FakeSteam::new(fx.steam_root());
+    for (id, name) in [(300, "Three"), (301, "Four")] {
+        steam.add_game(GameSpec::new(id, name).exe("bin/game.exe"));
+    }
+    steam.build();
+    let original = localconfig_without_keys(&fx);
+    let (mut service, _) = fx.service();
+    for app in ["steam:300", "steam:301"] {
+        let id = gid(app);
+        for wrapper_first in [true, false] {
+            let steps = if wrapper_first {
+                [add_mako(&fx), add_dll("winmm.dll")]
+            } else {
+                [add_dll("winmm.dll"), add_mako(&fx)]
+            };
+            for step in steps {
+                service.apply_launch(&id, step).unwrap();
+            }
+            assert_ne!(read(&fx.localconfig()), original, "{app}");
+            service
+                .apply_launch(&id, LaunchChange::RemoveMakoWrapper)
+                .unwrap();
+            // The options are not empty yet: the key stays.
+            assert!(read(&fx.localconfig()).contains("LaunchOptions"), "{app}");
+            service.apply_launch(&id, remove_dll("winmm.dll")).unwrap();
+            assert_eq!(
+                read(&fx.localconfig()),
+                original,
+                "{app} wrapper_first={wrapper_first}"
+            );
+            assert!(service.state().games.is_empty(), "{app}: records left");
+        }
+    }
+}
+
+#[test]
+fn a_key_that_was_there_before_stays_as_an_empty_string() {
+    let fx = Fx::new();
+    let mut steam = FakeSteam::new(fx.steam_root());
+    steam.add_game(GameSpec::new(300, "Three").exe("bin/game.exe"));
+    steam.launch_option(USER, 300, "");
+    steam.build();
+    let original = read(&fx.localconfig());
+    let (mut service, _) = fx.service();
+    let id = gid("steam:300");
+    service.apply_launch(&id, add_dll("winmm.dll")).unwrap();
+    service.apply_launch(&id, remove_dll("winmm.dll")).unwrap();
+    assert_eq!(read(&fx.localconfig()), original);
+}
+
+#[test]
+fn the_live_route_sets_empty_options_instead_of_removing_the_key() {
+    let fx = Fx::new();
+    let mut steam = FakeSteam::new(fx.steam_root());
+    steam.add_game(GameSpec::new(300, "Three").exe("bin/game.exe"));
+    steam.build();
+    let (mut service, fake) = fx.service();
+    fx.steam_process();
+    fake.with_cef(&[(300, "")]);
+    let id = gid("steam:300");
+    service.apply_launch(&id, add_dll("winmm.dll")).unwrap();
+    let report = service.apply_launch(&id, remove_dll("winmm.dll")).unwrap();
+    assert_eq!(report.route, Some(ApplyRoute::Live));
+    assert_eq!(report.options.as_deref(), Some(""));
+}

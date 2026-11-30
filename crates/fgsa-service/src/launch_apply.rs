@@ -45,6 +45,12 @@
 //! `fgsa_mako::launch::remove_mako` for the wrapper, and for a DLL override only an entry that
 //! is exactly `name=n,b`. Two records on one target are independent: the fragments commute, so
 //! adding and removing them in either order leaves the settings as they started.
+//!
+//! For a Steam app whose `localconfig.vdf` had no `LaunchOptions` key (or no node at all), the
+//! first added fragment also records what it created; when the options are empty again the key
+//! (and a node it created) is removed through the file, so the file is byte-identical to the
+//! original. Through the live Steam client the key cannot be removed: that route sets empty
+//! options, and the key stays until Steam is closed.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -436,6 +442,9 @@ enum RecordChange {
 struct Records {
     wrapper: Option<StoredRecord>,
     dll: Option<StoredRecord>,
+    /// What this tool created in `localconfig.vdf` when it first added a fragment to a Steam
+    /// app that had no `LaunchOptions` key.
+    key_added: Option<KeyAdded>,
 }
 
 fn records_of(state: &AppState, game: &Game, source: &GameSource) -> Records {
@@ -445,6 +454,10 @@ fn records_of(state: &AppState, game: &Game, source: &GameSource) -> Records {
         .map(|launch| Records {
             wrapper: launch.mako_wrapper.clone(),
             dll: launch.dll_override.clone(),
+            key_added: launch
+                .extra
+                .get(KEY_ADDED_FIELD)
+                .and_then(|v| serde_json::from_value(v.clone()).ok()),
         })
         .unwrap_or_default()
 }
@@ -454,10 +467,12 @@ fn store_records(
     game: &Game,
     source: &GameSource,
     changes: Vec<(Slot, RecordChange)>,
+    key_added: Option<KeyAdded>,
 ) {
-    if changes
-        .iter()
-        .all(|(_, change)| matches!(change, RecordChange::Keep))
+    if key_added.is_none()
+        && changes
+            .iter()
+            .all(|(_, change)| matches!(change, RecordChange::Keep))
     {
         return;
     }
@@ -474,6 +489,14 @@ fn store_records(
                 RecordChange::Clear => *target = None,
                 RecordChange::Keep => {}
             }
+        }
+        if let Some(added) = key_added
+            && let Ok(value) = serde_json::to_value(added)
+        {
+            launch.extra.insert(KEY_ADDED_FIELD.to_owned(), value);
+        }
+        if launch.mako_wrapper.is_none() && launch.dll_override.is_none() {
+            launch.extra.remove(KEY_ADDED_FIELD);
         }
     }
     if record
@@ -851,22 +874,46 @@ fn plan_steam(
     }
 }
 
+/// What one change to Steam options produced.
+struct SteamApplied {
+    report: ApplyReport,
+    changes: Vec<(Slot, RecordChange)>,
+    /// What the change created in `localconfig.vdf`, when it was the first fragment added.
+    key_added: Option<KeyAdded>,
+}
+
 fn apply_steam(
     ctx: &LaunchContext<'_>,
     source: &GameSource,
     change: &LaunchChange,
     records: &Records,
-) -> Result<(ApplyReport, Vec<(Slot, RecordChange)>), LaunchError> {
+) -> Result<SteamApplied, LaunchError> {
     let target = SteamTarget::of(source)?;
     let running = steam_running(ctx.env);
     let current = read_steam_options(ctx, &target, running)?;
+    let first_add = matches!(
+        change,
+        LaunchChange::AddMakoWrapper { .. } | LaunchChange::AddDllOverride { .. }
+    ) && records.wrapper.is_none()
+        && records.dll.is_none();
+    let key_candidate = match &target {
+        SteamTarget::App(app_id) if first_add => key_state(ctx, *app_id),
+        _ => None,
+    };
     let plan = plan_steam(&ctx.env.home, change, &current, records)?;
     let route = if plan.options != current {
         let mode = steam_mode(ctx, &target, running)?;
-        Some(write_steam_options(ctx, &target, mode, &plan.options)?)
+        Some(write_steam_options_keyed(
+            ctx,
+            &target,
+            mode,
+            &plan.options,
+            records.key_added,
+        )?)
     } else {
         None
     };
+    let key_added = key_candidate.filter(|_| plan.outcome == ApplyOutcome::Added);
     let report = ApplyReport {
         target: source.id.clone(),
         launch: source.launch,
@@ -876,7 +923,225 @@ fn apply_steam(
     };
     let mut changes = vec![(change.slot(), plan.record)];
     changes.extend(plan.other);
-    Ok((report, changes))
+    Ok(SteamApplied {
+        report,
+        changes,
+        key_added,
+    })
+}
+
+// ---------------------------------------------------------------------------------------------
+// The `LaunchOptions` key of a Steam app
+// ---------------------------------------------------------------------------------------------
+
+/// The field of `LaunchRecords.extra` that remembers what this tool created in `localconfig.vdf`.
+const KEY_ADDED_FIELD: &str = "steam_options_created";
+
+/// What this tool created in `localconfig.vdf` when it first set launch options for an app, so
+/// that taking its fragments out again leaves the file as it was.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum KeyAdded {
+    /// The app's node existed without a `LaunchOptions` key: only the key was added.
+    Key,
+    /// The app had no node at all: the node was added with the key in it.
+    Node,
+}
+
+/// What a write of `LaunchOptions` would create for `app_id` (`None` when the key exists in some
+/// user's `localconfig.vdf`, or there is no file to look at).
+fn key_state(ctx: &LaunchContext<'_>, app_id: u32) -> Option<KeyAdded> {
+    let steam = ctx.env.steam()?;
+    let mut result = None;
+    for path in steam.localconfig_paths() {
+        let bytes = std::fs::read(&path).ok()?;
+        let data = fgsa_steam::vdf::parse(&String::from_utf8_lossy(&bytes)).ok()?;
+        let apps = ["UserLocalConfigStore", "Software", "Valve", "Steam", "apps"]
+            .iter()
+            .try_fold(&data, |node, key| fgsa_steam::vdf::child_ci(node, key));
+        let node = apps.and_then(|apps| fgsa_steam::vdf::child_ci(apps, &app_id.to_string()));
+        match node {
+            Some(node) if fgsa_steam::vdf::get_ci(node, "LaunchOptions").is_some() => return None,
+            Some(_) => result = Some(KeyAdded::Key),
+            None => result = result.or(Some(KeyAdded::Node)),
+        }
+    }
+    result
+}
+
+/// Writes the options; empty options for an app whose key (or node) this tool created remove
+/// it again through the file. Through the live client the key cannot be removed: that route
+/// sets empty options.
+fn write_steam_options_keyed(
+    ctx: &LaunchContext<'_>,
+    target: &SteamTarget,
+    mode: ApplyMode,
+    options: &str,
+    created: Option<KeyAdded>,
+) -> Result<ApplyRoute, LaunchError> {
+    if let (SteamTarget::App(app_id), ApplyMode::File, Some(created), true) =
+        (target, mode, created, options.is_empty())
+    {
+        let steam = steam_install(ctx)?;
+        remove_launch_options_offline(&steam, *app_id, created == KeyAdded::Node)?;
+        return Ok(ApplyRoute::File);
+    }
+    write_steam_options(ctx, target, mode, options)
+}
+
+/// Removes the `LaunchOptions` key of `app_id` from every active user's `localconfig.vdf` (and
+/// the app's node when it is left empty and `remove_node` is set). A file without the key is
+/// handled by setting empty options instead; every other byte of a file stays as it was. Only
+/// valid while Steam is closed.
+fn remove_launch_options_offline(
+    steam: &SteamInstallation,
+    app_id: u32,
+    remove_node: bool,
+) -> Result<(), LaunchError> {
+    let paths = steam.localconfig_paths();
+    if paths.is_empty() {
+        return Err(LocalConfigError::NotFound.into());
+    }
+    let mut edits = Vec::new();
+    for path in &paths {
+        let bytes = std::fs::read(path).map_err(LocalConfigError::from)?;
+        let text = String::from_utf8_lossy(&bytes).into_owned();
+        edits.push(removed_key_text(&text, app_id, remove_node));
+    }
+    if edits.iter().any(Option::is_none) {
+        return Ok(localconfig::write_launch_options_offline(
+            steam, app_id, "",
+        )?);
+    }
+    for (path, edit) in paths.iter().zip(edits.into_iter().flatten()) {
+        fgsa_core::fsx::write_with_backup(path, edit.as_bytes()).map_err(LocalConfigError::from)?;
+    }
+    Ok(())
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Tok {
+    Open,
+    Close,
+    Str,
+}
+
+/// Tokens of VDF text with their byte ranges (comments and `[...]` conditionals skipped).
+fn vdf_tokens(text: &str) -> Option<Vec<(Tok, usize, usize)>> {
+    let data = text.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < data.len() {
+        match data[i] {
+            b' ' | b'\t' | b'\r' | b'\n' => i += 1,
+            b'/' if data.get(i + 1) == Some(&b'/') => {
+                while i < data.len() && data[i] != b'\n' {
+                    i += 1;
+                }
+            }
+            b'{' => {
+                out.push((Tok::Open, i, i + 1));
+                i += 1;
+            }
+            b'}' => {
+                out.push((Tok::Close, i, i + 1));
+                i += 1;
+            }
+            b'[' => i += data[i..].iter().position(|&b| b == b']')? + 1,
+            b'"' => {
+                let start = i;
+                i += 1;
+                while *data.get(i)? != b'"' {
+                    i += if data[i] == b'\\' { 2 } else { 1 };
+                }
+                i += 1;
+                out.push((Tok::Str, start, i));
+            }
+            _ => {
+                let start = i;
+                while i < data.len() && !b" \t\r\n{}\"".contains(&data[i]) {
+                    i += 1;
+                }
+                out.push((Tok::Str, start, i));
+            }
+        }
+    }
+    Some(out)
+}
+
+/// The text without the `LaunchOptions` entry of `app_id` (and without the app's node when that
+/// is left empty and `remove_node` is set). `None` when the key is not there or the text cannot
+/// be read.
+fn removed_key_text(text: &str, app_id: u32, remove_node: bool) -> Option<String> {
+    const STORE: [&str; 5] = ["UserLocalConfigStore", "Software", "Valve", "Steam", "apps"];
+    let tokens = vdf_tokens(text)?;
+    let unquote = |start: usize, end: usize| {
+        let raw = &text[start..end];
+        raw.strip_prefix('"')
+            .and_then(|r| r.strip_suffix('"'))
+            .unwrap_or(raw)
+    };
+    let app = app_id.to_string();
+    let on_store = |stack: &[(String, usize, usize)]| {
+        stack.len() >= STORE.len()
+            && stack
+                .iter()
+                .zip(STORE)
+                .all(|((key, _, _), want)| key.eq_ignore_ascii_case(want))
+    };
+    // (key, start of the key token, number of entries so far)
+    let mut stack: Vec<(String, usize, usize)> = Vec::new();
+    let mut pending: Option<(usize, usize)> = None;
+    let mut entry: Option<(usize, usize)> = None;
+    let mut node: Option<(usize, usize, usize)> = None; // start, end, entries
+    for (tok, start, end) in tokens {
+        match tok {
+            Tok::Open => {
+                let (key_start, key_end) = pending.take()?;
+                if let Some(top) = stack.last_mut() {
+                    top.2 += 1;
+                }
+                stack.push((unquote(key_start, key_end).to_owned(), key_start, 0));
+            }
+            Tok::Close => {
+                let (key, key_start, entries) = stack.pop()?;
+                if stack.len() == STORE.len() && on_store(&stack) && key == app {
+                    node = Some((key_start, end, entries));
+                }
+            }
+            Tok::Str => match pending.take() {
+                None => pending = Some((start, end)),
+                Some((key_start, key_end)) => {
+                    if let Some(top) = stack.last_mut() {
+                        top.2 += 1;
+                    }
+                    if stack.len() == STORE.len() + 1
+                        && on_store(&stack)
+                        && stack[STORE.len()].0 == app
+                        && unquote(key_start, key_end).eq_ignore_ascii_case("LaunchOptions")
+                    {
+                        entry = Some((key_start, end));
+                    }
+                }
+            },
+        }
+    }
+    let (mut from, mut to) = entry?;
+    if remove_node
+        && let Some((node_start, node_end, 1)) = node
+        && node_start < from
+        && node_end > to
+    {
+        (from, to) = (node_start, node_end);
+    }
+    // Whole lines when the range is all that is on them.
+    let line_start = text[..from].rfind('\n').map_or(0, |p| p + 1);
+    let line_end = text[to..].find('\n').map_or(text.len(), |p| to + p + 1);
+    let blank = |s: &str| s.chars().all(|c| matches!(c, ' ' | '\t' | '\r' | '\n'));
+    if blank(&text[line_start..from]) && blank(&text[to..line_end]) {
+        (from, to) = (line_start, line_end);
+    }
+    Some(format!("{}{}", &text[..from], &text[to..]))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1122,15 +1387,17 @@ pub fn apply_to_source(
     change: LaunchChange,
 ) -> Result<ApplyReport, LaunchError> {
     let records = records_of(state, game, source);
-    let (report, record_changes) = match source.launch {
+    let (report, record_changes, key_added) = match source.launch {
         LaunchKind::SteamLaunchOptions | LaunchKind::ShortcutLaunchOptions => {
-            apply_steam(ctx, source, &change, &records)?
+            let applied = apply_steam(ctx, source, &change, &records)?;
+            (applied.report, applied.changes, applied.key_added)
         }
         LaunchKind::HeroicConfig | LaunchKind::LutrisConfig => {
-            apply_launcher(ctx, source, &change, &records)?
+            let (report, changes) = apply_launcher(ctx, source, &change, &records)?;
+            (report, changes, None)
         }
     };
-    store_records(state, game, source, record_changes);
+    store_records(state, game, source, record_changes, key_added);
     Ok(report)
 }
 
