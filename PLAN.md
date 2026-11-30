@@ -263,7 +263,11 @@ G1（UI/UX 設計審核）：**已核准（2026-11-30）**。使用者回覆「�
 2026-11-30 與使用者討論後的方向，Linux 版 v1 完成並實機驗證後再規劃：
 - **補幀欄位改由 OptiScaler 的補幀提供**（FSR 3 補幀、XeSS 補幀、把遊戲的 DLSS 補幀抽換成 FSR 3），取代 Linux 版的 MAKO。**這個功能只做在 Windows 版，不加進 Linux 版**（使用者決定）。
   - 需要：`optiscaler` 元件多取出 `libxess_fg.dll`、`libxell.dll`、`dlssg_to_fsr3_amd_is_better.dll`；安裝引擎納入這些檔案；`OptiScaler.ini` 的 `[FrameGen]`（0.9 起為 `FGInput`／`FGOutput`，可用值要對 ini 註解核對）。
-  - 限制：只適用於有內建升頻的 DirectX 12 遊戲。其他遊戲只做偵測與引導（Lossless Scaling 本體、AMD AFMF、NVIDIA Smooth Motion），不接管它們的設定。
+  - 限制：只適用於有內建升頻的 DirectX 12 遊戲。
+- **其他遊戲的補幀：管理 Lossless Scaling 本體的每款遊戲 profile**（2026-11-30 使用者要求納入 Windows 版）。範圍：偵測安裝、建立／修改 profile（補幀模式、倍數、縮放）、設定自動套用、啟動它；介面自行設計，不照抄其介面。
+  - 做法：讀寫它的設定檔（沒有公開 API）。**格式與位置未查證**，需在裝有 Lossless Scaling 的 Windows 機器上確認，可能需要使用者提供設定檔樣本。
+  - 限制：它執行中會覆寫設定檔（修改前需關閉或改完重啟）；沒有執行狀態可讀，卡片只能顯示「已設定」；它改版時格式可能變。
+  - AMD AFMF、NVIDIA Smooth Motion 只做偵測與引導，不接管。
 - **升頻**：沿用現有引擎。`WINEDLLOVERRIDES` 與啟動選項管理在 Windows 不需要。
 - **不適用**：MAKO（Linux Vulkan layer，無 Windows 版；其工具不能管理 Lossless Scaling 本體）、lsfg-vk／decky-lsfg-vk（同為 Linux layer）、Lutris、Flatpak、Decky。
 - **啟動器**：Steam、Heroic（路徑不同）。
