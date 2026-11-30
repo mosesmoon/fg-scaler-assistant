@@ -41,8 +41,17 @@ const DEFAULT_ICON: Record<DialogTone, IconName> = {
  * Modal dialog: labelled by its title, described by its body, focus trapped, Escape closes. Focus starts on
  * the element marked `data-fgsa-autofocus` (the safe button) and returns to the opener when it closes.
  */
-export function Dialog({
-  open,
+export function Dialog(props: DialogProps) {
+  if (!props.open) return null;
+  return (
+    <Portal>
+      <DialogSurface {...props} />
+    </Portal>
+  );
+}
+
+/** The dialog itself, mounted inside the portal so focus handling starts when its DOM exists. */
+function DialogSurface({
   onClose,
   title,
   icon,
@@ -58,12 +67,11 @@ export function Dialog({
   const titleId = useId();
   const bodyId = useId();
   const ref = useRef<HTMLDivElement>(null);
-  useFocusTrap(ref, open);
+  useFocusTrap(ref, true);
 
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   useEffect(() => {
-    if (!open) return undefined;
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape" && !event.defaultPrevented && !busy) {
         event.preventDefault();
@@ -72,51 +80,42 @@ export function Dialog({
     }
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [open, busy]);
+  }, [busy]);
 
-  if (!open) return null;
   return (
-    <Portal>
+    <div
+      className="fgsa-scrim"
+      onMouseDown={(event) => {
+        if (closeOnScrim && !busy && event.target === event.currentTarget) onClose();
+      }}
+    >
       <div
-        className="fgsa-scrim"
-        onMouseDown={(event) => {
-          if (closeOnScrim && !busy && event.target === event.currentTarget) onClose();
-        }}
+        ref={ref}
+        role={tone === "danger" ? "alertdialog" : "dialog"}
+        aria-modal="true"
+        aria-labelledby={titleId}
+        aria-describedby={children ? bodyId : undefined}
+        aria-busy={busy || undefined}
+        tabIndex={-1}
+        className={cx("fgsa-dialog", `fgsa-dialog--${width}`, `fgsa-dialog--${tone}`, className)}
       >
-        <div
-          ref={ref}
-          role={tone === "danger" ? "alertdialog" : "dialog"}
-          aria-modal="true"
-          aria-labelledby={titleId}
-          aria-describedby={children ? bodyId : undefined}
-          aria-busy={busy || undefined}
-          tabIndex={-1}
-          className={cx("fgsa-dialog", `fgsa-dialog--${width}`, `fgsa-dialog--${tone}`, className)}
-        >
-          <h2 id={titleId} className="fgsa-dialog__title">
-            <span className={cx("fgsa-dialog__icon", `fgsa-dialog__icon--${tone}`)} aria-hidden="true">
-              <Icon name={icon ?? DEFAULT_ICON[tone]} size="lg" />
-            </span>
-            <span>{title}</span>
-          </h2>
-          {children ? (
-            <div id={bodyId} className="fgsa-dialog__body">
-              {children}
-            </div>
-          ) : null}
-          {footer ? <div className="fgsa-dialog__actions">{footer}</div> : null}
-          <button
-            type="button"
-            className="fgsa-dialog__close"
-            aria-label={t("dialog.close")}
-            disabled={busy}
-            onClick={onClose}
-          >
-            <Icon name="x" />
-          </button>
-        </div>
+        <h2 id={titleId} className="fgsa-dialog__title">
+          <span className={cx("fgsa-dialog__icon", `fgsa-dialog__icon--${tone}`)} aria-hidden="true">
+            <Icon name={icon ?? DEFAULT_ICON[tone]} size="lg" />
+          </span>
+          <span>{title}</span>
+        </h2>
+        {children ? (
+          <div id={bodyId} className="fgsa-dialog__body">
+            {children}
+          </div>
+        ) : null}
+        {footer ? <div className="fgsa-dialog__actions">{footer}</div> : null}
+        <button type="button" className="fgsa-dialog__close" aria-label={t("dialog.close")} disabled={busy} onClick={onClose}>
+          <Icon name="x" />
+        </button>
       </div>
-    </Portal>
+    </div>
   );
 }
 
