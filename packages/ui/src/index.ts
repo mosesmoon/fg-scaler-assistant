@@ -88,3 +88,6 @@ export { EmptyState, type EmptyStateProps } from "./components/EmptyState";
 
 // helpers for apps that build their own roving or dismissable pieces
 export { cx, nextIndex, useControllable, useDismiss, useFocusTrap } from "./components/util";
+
+// backend RPC client (typed methods, events, errors, mock and JSON-RPC line transports)
+export * as api from "./api";
