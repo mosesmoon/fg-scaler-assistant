@@ -1362,3 +1362,163 @@ fn launcher_targets_have_no_options_string() {
         assert!(matches!(err, LaunchError::NoOptionsString), "{id}");
     }
 }
+
+// ---------------------------------------------------------------------------------------------
+// The write target changes in one operation
+// ---------------------------------------------------------------------------------------------
+
+/// A Heroic game and the shortcut that starts it through Heroic, with MAKO's wrapper and a DLL
+/// override on Heroic (the launcher's settings are the default target).
+fn heroic_with_shortcut(fx: &Fx) -> (Service, GameId, GameId, PathBuf) {
+    let game = fx
+        .heroic_game("Fortnite")
+        .wrapper("/usr/bin/gamemoderun", "");
+    fx.heroic(vec![game]);
+    let mut steam = FakeSteam::new(fx.steam_root());
+    steam.shortcuts(
+        USER,
+        vec![Shortcut {
+            app_id: SHORTCUT_1,
+            app_name: "Fortnite".into(),
+            exe: "\"heroic\"".into(),
+            launch_options: "--no-gui \"heroic://launch?appName=Fortnite&runner=legendary\"".into(),
+            ..Shortcut::default()
+        }],
+    );
+    steam.build();
+    fx.install_launcher();
+    let (mut service, _) = fx.service();
+    let heroic_id = gid("heroic:epic:Fortnite");
+    let shortcut_id = gid(&format!("shortcut:{SHORTCUT_1}"));
+    let heroic_path = service
+        .game(&heroic_id)
+        .unwrap()
+        .write_target()
+        .unwrap()
+        .launcher_game()
+        .unwrap()
+        .config_path
+        .clone()
+        .unwrap();
+    service.apply_launch(&heroic_id, add_mako(fx)).unwrap();
+    service
+        .apply_launch(&heroic_id, add_dll("winmm.dll"))
+        .unwrap();
+    (service, heroic_id, shortcut_id, heroic_path)
+}
+
+#[test]
+fn changing_the_write_target_is_one_operation() {
+    let fx = Fx::new();
+    let (mut service, heroic_id, shortcut_id, heroic_path) = heroic_with_shortcut(&fx);
+    let with_fragments = read(&heroic_path);
+
+    let change = service
+        .change_write_target(&heroic_id, &shortcut_id)
+        .unwrap();
+    assert_eq!(
+        (&change.game, &change.old, &change.new),
+        (&heroic_id, &heroic_id, &shortcut_id)
+    );
+    assert!(change.migration.mako_wrapper);
+    assert_eq!(change.migration.dll_overrides, ["winmm"]);
+    // The choice is recorded and the game is scanned again with the new target.
+    assert_eq!(
+        service
+            .state()
+            .record(&heroic_id)
+            .unwrap()
+            .write_target
+            .as_ref(),
+        Some(&shortcut_id)
+    );
+    assert_eq!(
+        service.game(&heroic_id).unwrap().write_target().unwrap().id,
+        shortcut_id
+    );
+    // The fragments left Heroic and sit on the shortcut now, with their records.
+    assert_ne!(read(&heroic_path), with_fragments);
+    let view = service.launch_view(&heroic_id).unwrap();
+    assert!(view.has_mako_wrapper && view.has_dll_override("winmm"));
+    let record = service.state().record(&heroic_id).unwrap();
+    assert!(record.launch_for(&heroic_id).is_none());
+    assert!(record.launch_for(&shortcut_id).is_some());
+
+    // And back: the fragments move back.
+    let back = service.change_write_target(&heroic_id, &heroic_id).unwrap();
+    assert_eq!(
+        (back.old, back.new),
+        (shortcut_id.clone(), heroic_id.clone())
+    );
+    assert!(back.migration.mako_wrapper);
+    assert_eq!(read(&heroic_path), with_fragments);
+
+    // The same target again moves nothing.
+    let same = service.change_write_target(&heroic_id, &heroic_id).unwrap();
+    assert_eq!(same.migration, Default::default());
+    // Not a source of the game, or not a game at all.
+    assert!(matches!(
+        service.change_write_target(&heroic_id, &gid("steam:999")),
+        Err(fgsa_service::TargetChangeError::Service(
+            fgsa_service::ServiceError::InvalidWriteTarget { .. }
+        ))
+    ));
+    assert!(matches!(
+        service.change_write_target(&gid("steam:999"), &shortcut_id),
+        Err(fgsa_service::TargetChangeError::Service(
+            fgsa_service::ServiceError::UnknownGame(_)
+        ))
+    ));
+}
+
+#[test]
+fn changing_the_write_target_is_refused_up_front_when_a_target_is_not_writable() {
+    let fx = Fx::new();
+    let (mut service, heroic_id, shortcut_id, heroic_path) = heroic_with_shortcut(&fx);
+    // The shortcut is the target now.
+    service
+        .change_write_target(&heroic_id, &shortcut_id)
+        .unwrap();
+    // Heroic runs and would overwrite a change: moving back to it is refused, with nothing
+    // changed (the choice, the state, Heroic's file and the shortcut).
+    fx.launcher_process(200, "heroic");
+    let state_before = service.state().clone();
+    let heroic_before = read(&heroic_path);
+    let shortcuts_before = read(&fx.shortcuts_vdf());
+    let error = service
+        .change_write_target(&heroic_id, &heroic_id)
+        .unwrap_err();
+    assert!(
+        matches!(
+            error,
+            fgsa_service::TargetChangeError::Launch(LaunchError::LauncherMustClose {
+                launcher: LauncherKind::Heroic
+            })
+        ),
+        "{error:?}"
+    );
+    assert_eq!(service.state(), &state_before);
+    assert_eq!(
+        service.game(&heroic_id).unwrap().write_target().unwrap().id,
+        shortcut_id
+    );
+    assert_eq!(read(&heroic_path), heroic_before);
+    assert_eq!(read(&fx.shortcuts_vdf()), shortcuts_before);
+    // The same from the other side: the old target is not writable.
+    service.set_write_target(&heroic_id, None).unwrap();
+    service.scan().unwrap();
+    let error = service
+        .change_write_target(&heroic_id, &shortcut_id)
+        .unwrap_err();
+    assert!(
+        matches!(
+            error,
+            fgsa_service::TargetChangeError::Launch(LaunchError::LauncherMustClose { .. })
+        ),
+        "{error:?}"
+    );
+    assert_eq!(
+        service.game(&heroic_id).unwrap().write_target().unwrap().id,
+        heroic_id
+    );
+}

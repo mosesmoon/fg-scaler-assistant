@@ -1592,6 +1592,28 @@ fn status_reports_the_installed_version_its_capabilities_and_the_update() {
 }
 
 #[test]
+fn a_fresh_service_knows_the_renderer_component_without_a_refresh() {
+    let fx = Fx::new();
+    fx.witcher();
+    let (mut service, _) = fx.service();
+    assert!(matches!(
+        service.mako_status().update,
+        MakoUpdate::NotInstalled { .. }
+    ));
+    // The install goes as far as the (offline) download: not "no manifest component".
+    let mut progress = |_| {};
+    let result = service.mako_install_or_update(&mut progress);
+    assert!(
+        !matches!(result, Err(MakoError::NoManifestComponent)),
+        "{result:?}"
+    );
+    assert!(
+        fx.downloads.load(std::sync::atomic::Ordering::SeqCst) > 0 || result.is_err(),
+        "{result:?}"
+    );
+}
+
+#[test]
 fn installing_is_refused_without_a_manifest_entry_and_over_a_system_package() {
     let fx = Fx::new();
     fx.witcher();

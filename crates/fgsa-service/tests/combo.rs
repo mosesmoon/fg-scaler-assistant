@@ -389,3 +389,72 @@ fn current_backend_and_mako_warning() {
     );
     assert_eq!(find(&list, "fsr3").combo_warning, None);
 }
+
+#[test]
+fn helixsr_frame_generation_beside_mako_warns_but_never_blocks() {
+    use fgsa_service::combo::warning_for;
+    let hx = BackendId::HelixSr(HxWay::Scaler);
+    let both = ComboGame {
+        mako: true,
+        hx_fg: true,
+        current: Some(hx),
+        ..game()
+    };
+    let list = options_for(&both, &ctx(None));
+    assert_eq!(
+        find(&list, "helixsr:scaler").combo_warning,
+        Some(ComboWarning::TwoFrameGenerators)
+    );
+    assert_eq!(
+        find(&list, "mako").combo_warning,
+        Some(ComboWarning::TwoFrameGenerators)
+    );
+    assert_eq!(
+        warning_for(hx, &both),
+        Some(ComboWarning::TwoFrameGenerators)
+    );
+    // Only one of them: no warning. The other HelixSR ways and other upscalers never have one.
+    for game in [
+        ComboGame {
+            hx_fg: false,
+            ..both.clone()
+        },
+        ComboGame {
+            current: None,
+            hx_fg: false,
+            ..both.clone()
+        },
+    ] {
+        let list = options_for(&game, &ctx(None));
+        assert_eq!(find(&list, "helixsr:scaler").combo_warning, None);
+        assert_eq!(find(&list, "mako").combo_warning, None);
+    }
+    // MAKO not enabled yet: the HelixSR option has nothing to warn about, the MAKO option says
+    // what enabling it would mean (as it does beside ANR FG).
+    let list = options_for(
+        &ComboGame {
+            mako: false,
+            ..both.clone()
+        },
+        &ctx(None),
+    );
+    assert_eq!(find(&list, "helixsr:scaler").combo_warning, None);
+    assert_eq!(
+        find(&list, "mako").combo_warning,
+        Some(ComboWarning::TwoFrameGenerators)
+    );
+    assert_eq!(warning_for(BackendId::Fsr3, &both), None);
+    assert_eq!(warning_for(BackendId::HelixSr(HxWay::Direct), &both), None);
+    // It is only a warning: the combination is allowed.
+    assert_eq!(combine(hx, BackendId::Mako), Combination::Allowed);
+    // A HelixSR folder this project has not verified (3.4.x) makes its options unverified.
+    let unverified = ComboContext {
+        helixsr_unverified: true,
+        ..ctx(None)
+    };
+    let list = options_for(&both, &unverified);
+    assert!(!find(&list, "helixsr:scaler").verified);
+    assert!(!find(&list, "helixsr:direct").verified);
+    assert!(find(&list, "fsr3").verified);
+    assert!(find(&options_for(&both, &ctx(None)), "helixsr:scaler").verified);
+}
