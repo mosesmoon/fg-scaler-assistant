@@ -53,4 +53,13 @@ cli: string | null,
 /**
  * Lossless Scaling's DLL (for the LSFG models), when installed.
  */
-lossless_scaling: string | null, };
+lossless_scaling: string | null, 
+/**
+ * Size in bytes of the native renderer download in the manifest component the service
+ * holds (`None` without a component or without a native asset).
+ */
+download_size: bigint | null, 
+/**
+ * Size in bytes of the Flatpak bundle download in that component.
+ */
+flatpak_bundle_size: bigint | null, };

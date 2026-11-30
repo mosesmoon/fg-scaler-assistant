@@ -1707,3 +1707,38 @@ fn generated_typescript_of_the_mako_and_launch_types_is_current() {
         MakoSettingsApplied,
     );
 }
+
+#[test]
+fn status_reports_the_download_sizes_of_the_component() {
+    let fx = Fx::new();
+    fx.witcher();
+    let (mut service, _) = fx.service();
+    service.set_mako_component(None);
+    let status = service.mako_status();
+    assert_eq!(
+        (status.download_size, status.flatpak_bundle_size),
+        (None, None)
+    );
+
+    let mut entry = component("5.0.0", true);
+    entry.assets[0].size = 12_345;
+    entry.assets.push(Asset {
+        name: "flatpak.tar.xz".into(),
+        url: "https://example.invalid/flatpak.tar.xz".into(),
+        sha256: "0".repeat(64),
+        size: 678,
+        archive: ArchiveKind::TarXz,
+        members: Vec::new(),
+        when: Some(BTreeMap::from([(
+            "kind".to_string(),
+            "flatpak".to_string(),
+        )])),
+    });
+    service.set_mako_component(Some(entry));
+    let status = service.mako_status();
+    assert_eq!(status.download_size, Some(12_345));
+    assert_eq!(status.flatpak_bundle_size, Some(678));
+
+    service.set_mako_component(Some(component("5.0.0", false)));
+    assert_eq!(service.mako_status().download_size, None);
+}

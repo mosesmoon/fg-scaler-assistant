@@ -486,6 +486,13 @@ pub struct MakoStatusDto {
     pub cli: Option<PathBuf>,
     /// Lossless Scaling's DLL (for the LSFG models), when installed.
     pub lossless_scaling: Option<PathBuf>,
+    /// Size in bytes of the native renderer download in the manifest component the service
+    /// holds (`None` without a component or without a native asset).
+    #[serde(default)]
+    pub download_size: Option<u64>,
+    /// Size in bytes of the Flatpak bundle download in that component.
+    #[serde(default)]
+    pub flatpak_bundle_size: Option<u64>,
 }
 
 /// The initial `conf.toml` step of an install.
@@ -1011,6 +1018,24 @@ impl Service {
             launcher: locate_launcher(&self.env).map(|l| l.path),
             cli: mako_launch::find_mako_cli(&self.env.home, &path_dirs(&self.env)),
             lossless_scaling: install::find_lossless_scaling(&libraries),
+            download_size: self
+                .mako_component
+                .as_ref()
+                .and_then(update::native_asset)
+                .map(|asset| asset.size),
+            flatpak_bundle_size: self.mako_component.as_ref().and_then(|component| {
+                component
+                    .assets
+                    .iter()
+                    .find(|asset| {
+                        asset
+                            .when
+                            .as_ref()
+                            .and_then(|when| when.get("kind"))
+                            .is_some_and(|kind| kind == "flatpak")
+                    })
+                    .map(|asset| asset.size)
+            }),
         }
     }
 

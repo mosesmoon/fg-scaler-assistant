@@ -573,3 +573,13 @@ fn games_details_reports_sources_with_their_launch_views() {
     let missing = backend.call("games.details", json!({ "id": "steam:999" }));
     assert_eq!(code_of(&missing), "not_found");
 }
+
+#[test]
+fn mako_status_carries_the_download_sizes_of_the_bundled_component() {
+    let fx = Fx::new();
+    let (backend, _sink) = fx.backend();
+    let status = backend.call("mako.status", Value::Null).unwrap();
+    assert!(status.get("download_size").is_some());
+    assert!(status.get("flatpak_bundle_size").is_some());
+    assert!(status["download_size"].is_u64());
+}
