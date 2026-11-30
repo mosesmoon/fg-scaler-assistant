@@ -78,7 +78,7 @@ const messages = {
   "tools.diag.run": "Create report",
   "tools.diag.runAgain": "Create a new report",
   "tools.diag.running": "Creating the report…",
-  "tools.diag.target": "Written to {folder}",
+  "tools.diag.target": "Report folder: {folder}",
   "tools.diag.privacyTitle": "Read the report before you share it",
   "tools.diag.privacyBody": "It can contain folder paths and the names of programs that were running, which may include your user name and the games you own. Open it and remove what you do not want to share.",
   "tools.diag.written": "The report was written to:",

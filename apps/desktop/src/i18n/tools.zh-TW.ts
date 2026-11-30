@@ -78,7 +78,7 @@ const messages = {
   "tools.diag.run": "建立報告",
   "tools.diag.runAgain": "建立新的報告",
   "tools.diag.running": "正在建立報告…",
-  "tools.diag.target": "會寫到 {folder}",
+  "tools.diag.target": "報告資料夾：{folder}",
   "tools.diag.privacyTitle": "分享前請先看過報告內容",
   "tools.diag.privacyBody": "報告可能包含資料夾路徑與當時執行中的程式名稱，其中可能有你的使用者名稱與你擁有的遊戲。請先打開檢查，把不想分享的內容刪掉。",
   "tools.diag.written": "報告已寫到：",
