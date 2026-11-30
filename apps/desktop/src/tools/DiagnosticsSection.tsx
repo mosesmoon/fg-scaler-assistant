@@ -98,7 +98,7 @@ export function DiagnosticsSection() {
     <ToolSection id="diagnostics" title={msg("tools.diag.title")} description={msg("tools.diag.desc")}>
       <div className="fgsa-tools-toolbar">
         <Button
-          variant="primary"
+          variant="neutral"
           icon="wrench"
           loading={run.status === "running"}
           disabled={!outDir}
