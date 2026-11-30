@@ -308,7 +308,7 @@ function UpdateAllPanel({ live, results, failures, haltedBy, declined, titleOf, 
               <span className="fgsa-muted">
                 {entry.outcome.kind === "updated"
                   ? msg("updates.all.updated")
-                  : `${msg(entry.outcome.kind === "skipped" ? "updates.all.skipped" : "updates.all.failed")}: ${msg(reasonKey(entry.outcome.error))}`}
+                  : msg("common.valueOf", { label: msg(entry.outcome.kind === "skipped" ? "updates.all.skipped" : "updates.all.failed"), value: msg(reasonKey(entry.outcome.error)) })}
               </span>
             </li>
           ))}

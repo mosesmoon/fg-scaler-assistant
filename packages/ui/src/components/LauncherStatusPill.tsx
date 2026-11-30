@@ -27,8 +27,9 @@ export function LauncherStatusPill({ launchers, className, ...rest }: LauncherSt
           {index > 0 ? <span className="fgsa-pill__sep" aria-hidden="true" /> : null}
           <span className={cx("fgsa-pill__dot", l.running ? "fgsa-pill__dot--ok" : "fgsa-pill__dot--off")} aria-hidden="true" />
           <span>
-            {t(`launcher.${l.id}` as TranslationKey)}
-            {l.writeMode ? `: ${t(`launcher.mode.${l.writeMode}` as TranslationKey)}` : ""}
+            {l.writeMode
+              ? t("launcher.pill.entry", { launcher: t(`launcher.${l.id}` as TranslationKey), mode: t(`launcher.mode.${l.writeMode}` as TranslationKey) })
+              : t(`launcher.${l.id}` as TranslationKey)}
             <span className="fgsa-sr-only">{`, ${t(l.running ? "launcher.state.running" : "launcher.state.notRunning")}`}</span>
           </span>
         </span>

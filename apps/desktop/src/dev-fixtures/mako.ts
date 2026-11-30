@@ -231,6 +231,14 @@ const fixture: DevFixture = ({ games }) => {
     ...(set === "handheld" ? state.handheld : set === "docked" ? state.docked : null),
   });
 
+  /** The game's own MAKO profile (the name its card shows), or one named after the game. */
+  const profileOf = (id: string): string => {
+    const game = games.find((candidate) => candidate.id === id);
+    const slot = game?.frame_generation;
+    if (slot && (slot.kind === "mako" || slot.kind === "profile_only")) return slot.profile;
+    return (game?.display_title ?? id).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  };
+
   return {
     "mako.settings": ({ id, power_set }) => {
       const state = stateOf(id);
@@ -241,7 +249,7 @@ const fixture: DevFixture = ({ games }) => {
       const generation: Gen = "V5_0";
       return {
         game: id,
-        profile: "thornveil-crown",
+        profile: profileOf(id),
         generation: GENERATION[generation],
         capabilities: {
           mako_fg: true,
@@ -287,7 +295,7 @@ const fixture: DevFixture = ({ games }) => {
         changed.push(key);
       }
       const restart = changed.some((key) => makoSchema.some((entry) => entry.fields.some((candidate) => candidate.id === key && candidate.needs_restart)));
-      return { profile: "thornveil-crown", power_set, changed, needs_restart: restart };
+      return { profile: profileOf(id), power_set, changed, needs_restart: restart };
     },
     "mako.shaders": ({ id }) => shadersOf(stateOf(id)),
     "mako.set_shaders": ({ id, enabled }) => {

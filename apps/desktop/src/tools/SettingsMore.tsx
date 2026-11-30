@@ -205,7 +205,8 @@ export function DataAboutCard() {
           <ul className="fgsa-tools-list">
             {report.sources.map((source) => (
               <li key={source.path} className="fgsa-tools-small">
-                {msg(`settings.migration.tool.${source.tool}`)}: <span className="fgsa-tools-mono">{source.path}</span> ({msg(`settings.migration.status.${source.status}`)})
+                {msg("common.valueOf", { label: msg(`settings.migration.tool.${source.tool}`), value: "" })}
+                <span className="fgsa-tools-mono">{source.path}</span> ({msg(`settings.migration.status.${source.status}`)})
               </li>
             ))}
           </ul>

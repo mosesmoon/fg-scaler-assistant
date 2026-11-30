@@ -47,6 +47,7 @@ export const zhTW: Readonly<Record<keyof typeof en, string>> = {
   "launcher.mode.live": "即時寫入",
   "launcher.mode.file": "寫入檔案",
   "launcher.mode.mustClose": "需先關閉才能寫入",
+  "launcher.pill.entry": "{launcher} {mode}",
   "launcher.state.running": "執行中",
   "launcher.state.notRunning": "未執行",
   "launcher.pill.label": "啟動器寫入狀態",

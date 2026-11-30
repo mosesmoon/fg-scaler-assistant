@@ -88,7 +88,7 @@ export default {
   "updates.unverified.accept": "我信任它，保留檔案",
 
   // ---- MAKO 區塊 ----
-  "updates.mako.found": "偵測到",
+  "updates.mako.found": "偵測到：{what}",
   "updates.mako.kind.native": "由本工具安裝",
   "updates.mako.kind.system_package": "系統套件",
   "updates.mako.kind.decky_mako": "Decky 外掛 MAKO",
@@ -107,7 +107,7 @@ export default {
   "updates.mako.unknownOwner": "來源不明的安裝",
   "updates.mako.unknownOwnerBody": "有一份不是本工具安裝、也看不出由誰管理的安裝。只會使用它，不會更動。",
   "updates.mako.noBuild": "版本清單裡沒有這個工具能安裝的 MAKO Renderer 版本。",
-  "updates.mako.config": "設定檔",
+  "updates.mako.config": "設定檔：{state}",
   "updates.mako.config.missing": "尚未建立（沒有 conf.toml）",
   "updates.mako.config.default_profile_present": "就緒（找到預設設定檔）",
   "updates.mako.config.default_profile_absent": "conf.toml 沒有預設設定檔，MAKO 自己的程式會建立",

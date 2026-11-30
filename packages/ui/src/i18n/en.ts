@@ -53,6 +53,7 @@ export const en = {
   "launcher.mode.live": "live writes",
   "launcher.mode.file": "file writes",
   "launcher.mode.mustClose": "must be closed to write",
+  "launcher.pill.entry": "{launcher}: {mode}",
   "launcher.state.running": "running",
   "launcher.state.notRunning": "not running",
   "launcher.pill.label": "Launcher write status",

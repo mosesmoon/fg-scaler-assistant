@@ -68,7 +68,8 @@ export function WriteTargetSection({ game, onChanged }: PanelProps) {
     <Panel title={msg("details.section.writeTarget")} icon="swap" data-testid="details-write-target">
       <ExplainBox icon="info">{msg("details.writeTarget.explain")}</ExplainBox>
       <p className="fgsa-det-line">
-        {msg("details.writeTarget.now")}: <strong>{labelOf(target.source)}</strong>{" "}
+        {msg("common.valueOf", { label: msg("details.writeTarget.now"), value: "" })}
+        <strong>{labelOf(target.source)}</strong>{" "}
         <span className="fgsa-det-muted">
           {target.user_chosen ? msg("details.writeTarget.chosenByYou") : msg("details.writeTarget.chosenAutomatically")}
         </span>

@@ -137,9 +137,10 @@ describe("the app shell", () => {
   it("shows Update all with the count of components and games, and opens the updates page with it", async () => {
     const user = userEvent.setup();
     await shown();
-    // the fixture has one component and one game with an update
-    const button = await screen.findByRole("button", { name: /Update all \(2\)/ });
-    expect(screen.getByRole("tab", { name: /Updates/ })).toHaveTextContent("2");
+    // the fixture has one store component, MAKO Renderer and one game with an update (counted as
+    // the components page counts them)
+    const button = await screen.findByRole("button", { name: /Update all \(3\)/ });
+    expect(screen.getByRole("tab", { name: /Updates/ })).toHaveTextContent("3");
     await user.click(button);
     expect(window.location.hash).toBe("#/updates?action=update-all");
     expect(await screen.findByTestId("page-page.updates")).toBeInTheDocument();
@@ -149,6 +150,8 @@ describe("the app shell", () => {
     const transport = testTransport();
     transport.handlers["components.status"] = () => [];
     transport.handlers["games.list"] = () => [];
+    const mako = transport.handlers["mako.status"] as () => api.ResultOf<"mako.status">;
+    transport.handlers["mako.status"] = () => ({ ...mako(), update: { kind: "up_to_date" } });
     await shown(transport);
     await waitFor(() => expect(methodsCalled(transport)).toContain("components.status"));
     expect(screen.queryByRole("button", { name: /Update all/ })).not.toBeInTheDocument();

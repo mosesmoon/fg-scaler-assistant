@@ -18,9 +18,23 @@ const mako = (summary: Partial<Extract<Game["frame_generation"], { kind: "mako" 
   summary: { model: "mako_fg", adaptive: false, multiplier: 2, max_multiplier: 3, target_fps: null, paused: false, ...summary },
 });
 
+/** Where each game's launch options are written: its write-target badge, as the backend reports it. */
+function withWriteTargets(list: Game[]): Game[] {
+  const launchOf = (kind: Game["badges"][number]["kind"]): NonNullable<Game["write_target"]>["launch"] =>
+    kind === "steam" ? "steam_launch_options" : kind === "shortcut" ? "shortcut_launch_options" : kind === "lutris" ? "lutris_config" : "heroic_config";
+  return list.map((game) => {
+    const target = game.badges.find((badge) => badge.write_target) ?? game.badges[0];
+    if (!target || game.write_target) return game;
+    return {
+      ...game,
+      write_target: { source: target.source, launch: launchOf(target.kind), user_chosen: false, default_source: target.source, choices: game.badges.map((badge) => badge.source) },
+    };
+  });
+}
+
 /** The extra games of the dev page: one per card state. */
 export function extraGames(): Game[] {
-  return [
+  return withWriteTargets([
     fixtureGame("steam:900001", "Neon Harbor Nights", {
       names: { tchinese: "霓虹港之夜" },
       api: "dx12",
@@ -108,7 +122,7 @@ export function extraGames(): Game[] {
       status: { kind: "configured" },
       running: true,
     }),
-  ];
+  ]);
 }
 
 const hasConfirmation = (given: ReadonlyArray<api.Confirmation>, kind: api.Confirmation["kind"]) => given.some((entry) => entry.kind === kind);
