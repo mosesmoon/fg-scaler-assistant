@@ -3,4 +3,4 @@
 /**
  * Why HelixSR's frame generation cannot be switched.
  */
-export type HxFgBlock = "no_folder" | "not_installed" | "no_dlss_frame_gen" | "not_built";
+export type HxFgBlock = "no_folder" | "not_installed" | "no_dlss_frame_gen" | "not_built" | "files_missing";

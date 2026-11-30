@@ -162,6 +162,9 @@ impl ServiceEnv {
     }
 }
 
+/// The manifest component of MAKO Renderer.
+pub const MAKO_COMPONENT: &str = "mako-renderer";
+
 /// Seconds since the Unix epoch (0 when the clock is before it).
 pub fn unix_now() -> u64 {
     SystemTime::now()
@@ -772,6 +775,31 @@ pub enum ServiceError {
     FolderMissing(PathBuf),
 }
 
+/// Why [`Service::change_write_target`] did not change the write target.
+#[derive(Debug, thiserror::Error)]
+pub enum TargetChangeError {
+    /// The game or the target is not known, or the state could not be saved.
+    #[error(transparent)]
+    Service(#[from] ServiceError),
+    /// A target's launch settings cannot be written now, or moving the fragments failed.
+    #[error(transparent)]
+    Launch(#[from] launch_apply::LaunchError),
+}
+
+/// What [`Service::change_write_target`] did.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export, export_to = "../../../packages/ui/src/generated/")]
+pub struct TargetChange {
+    /// The game.
+    pub game: GameId,
+    /// The write target before.
+    pub old: GameId,
+    /// The write target now.
+    pub new: GameId,
+    /// What moved from the old target to the new one.
+    pub migration: launch_apply::TargetMigration,
+}
+
 /// The application service: holds the environment, the state and the last scan.
 ///
 /// Operation modules extend it with their own `impl Service` blocks; they read and write
@@ -790,6 +818,7 @@ pub struct Service {
     mako_backends: mako_ops::MakoBackends,
     mako_component: Option<ComponentEntry>,
     scaler: scaler_ops::ScalerState,
+    mako_sync: Vec<mako_ops::MakoSyncChange>,
 }
 
 impl Service {
@@ -808,19 +837,24 @@ impl Service {
             migration = Some(migrate::import_legacy(&env, &mut state));
             store.save(&state)?;
         }
+        // The bundled manifest and compatibility database are what `refresh_manifests` falls back
+        // to; using them from the start means the MAKO Renderer component is known before the
+        // first refresh.
+        let scaler = scaler_ops::ScalerState::system(&env);
         Ok(Self {
             actions: Arc::new(launch_apply::RealActions::new(&env)),
             mako_backends: mako_ops::MakoBackends::system(&env),
-            mako_component: None,
-            scaler: scaler_ops::ScalerState::system(&env),
+            mako_component: scaler.manifest.components.get(MAKO_COMPONENT).cloned(),
+            compat: CompatDb::parse(scaler_ops::BUNDLED_COMPAT).unwrap_or_default(),
+            scaler,
             env,
             store,
             state,
-            compat: CompatDb::default(),
             scan: None,
             migration,
             notices,
             working: BTreeMap::new(),
+            mako_sync: Vec::new(),
         })
     }
 
@@ -871,12 +905,19 @@ impl Service {
     }
 
     /// Scans every launcher, updates the layout cache and the scan time, and saves the state.
+    /// Afterwards the executables of the games MAKO is managed for are synced
+    /// ([`Service::mako_sync_paths`]; nothing happens without MAKO's configuration or managed
+    /// games); what that changed is in [`Service::summary`]'s `mako_sync`. A failure of that
+    /// sync does not fail the scan.
     pub fn scan(&mut self) -> Result<&ScanResult, ServiceError> {
-        let mut result = games::scan(&self.env, &mut self.state, &self.compat);
-        result
-            .warnings
-            .extend(scaler_ops::interrupted_installs(&result.games));
-        self.save()?;
+        let result = self.scan_games()?;
+        self.mako_sync = match self.sync_paths_in(Some(&result)) {
+            Ok(changes) => changes,
+            Err(error) => {
+                log::warn!("MAKO's executables could not be synced after the scan: {error}");
+                Vec::new()
+            }
+        };
         Ok(self.scan.insert(result))
     }
 
@@ -925,12 +966,14 @@ impl Service {
         if let Some(scan) = &self.scan {
             warnings.extend(scan.warnings.iter().cloned());
         }
-        dto::summary(
+        let mut summary = dto::summary(
             self.scan.as_ref(),
             &games,
             warnings,
             dto::mako_installed(&self.env),
-        )
+        );
+        summary.mako_sync.clone_from(&self.mako_sync);
+        summary
     }
 
     /// The settings for the UI.
@@ -994,6 +1037,66 @@ impl Service {
         self.state.record_for_mut(&game).write_target = target;
         self.state.prune_empty();
         self.save()
+    }
+
+    /// Changes the write target of a game in one operation: refuses at once when the launch
+    /// settings of the old or the new target cannot be written now (Steam without a reachable
+    /// client, a running Heroic or Lutris), then records the choice, scans again, and moves this
+    /// tool's launch fragments (the MAKO wrapper, the `WINEDLLOVERRIDES` entry) from the old
+    /// target to the new one ([`Service::migrate_write_target`]). A refusal changes nothing; if
+    /// moving the fragments fails after that, the choice stays (and the error says what
+    /// failed: `launch.migrate_target` with the old target can be tried again).
+    ///
+    /// `games.set_write_target` and `launch.migrate_target` still do the two halves alone.
+    pub fn change_write_target(
+        &mut self,
+        id: &GameId,
+        new_target: &GameId,
+    ) -> Result<TargetChange, TargetChangeError> {
+        let game = self
+            .game(id)
+            .cloned()
+            .ok_or_else(|| ServiceError::UnknownGame(id.clone()))?;
+        let new_source =
+            game.source(new_target)
+                .ok_or_else(|| ServiceError::InvalidWriteTarget {
+                    game: id.clone(),
+                    target: new_target.clone(),
+                })?;
+        let old_source = game
+            .write_target()
+            .ok_or(launch_apply::LaunchError::NoWriteTarget)?;
+        let old = old_source.id.clone();
+        {
+            let ctx = launch_apply::LaunchContext::new(&self.env, self.actions.as_ref());
+            launch_apply::check_source_writable(&ctx, old_source)?;
+            launch_apply::check_source_writable(&ctx, new_source)?;
+        }
+        self.set_write_target(id, Some(new_target.clone()))?;
+        self.rescan_keeping_sync()?;
+        let migration = self.migrate_write_target(id, &old)?;
+        Ok(TargetChange {
+            game: id.clone(),
+            old,
+            new: new_target.clone(),
+            migration,
+        })
+    }
+
+    /// The scan itself: every launcher, the layout cache, the warnings; the state is saved.
+    fn scan_games(&mut self) -> Result<ScanResult, ServiceError> {
+        let mut result = games::scan(&self.env, &mut self.state, &self.compat);
+        result
+            .warnings
+            .extend(scaler_ops::interrupted_installs(&result.games));
+        self.save()?;
+        Ok(result)
+    }
+
+    /// A scan of every launcher that leaves the MAKO sync changes of the last full scan alone.
+    fn rescan_keeping_sync(&mut self) -> Result<(), ServiceError> {
+        self.scan = Some(self.scan_games()?);
+        Ok(())
     }
 
     /// Where to look for HelixSR folders: the usual places plus the registered extra roots.

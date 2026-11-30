@@ -47,7 +47,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Map;
 use ts_rs::TS;
 
-use crate::games::{Game, GameId, LaunchKind, SourceDetail};
+use crate::combo::ComboWarning;
+use crate::games::{Game, GameId, LaunchKind, ScanResult, SourceDetail};
 use crate::launch_apply::{self, ApplyReport, LaunchChange, LaunchContext, LaunchError, path_dirs};
 use crate::{MakoManaged, Service, ServiceEnv, ServiceError};
 
@@ -591,6 +592,9 @@ pub struct MakoEnableReport {
     pub warnings: Vec<MakoWarning>,
     /// How the wrapper was written.
     pub launch: ApplyReport,
+    /// The game's upscaling slot generates frames too (ANR FG, or HelixSR with its frame
+    /// generation on): allowed, but the UI warns.
+    pub combo_warning: Option<ComboWarning>,
 }
 
 /// What [`Service::mako_disable`] did.
@@ -1161,6 +1165,7 @@ impl Service {
             executables: paths,
             warnings: work.warnings,
             launch,
+            combo_warning: self.frame_generator_beside_mako(&game),
         })
     }
 
@@ -1285,6 +1290,18 @@ impl Service {
     /// skipped. Does nothing (and returns an empty list) when MAKO's configuration does not
     /// exist.
     pub fn mako_sync_paths(&mut self) -> Result<Vec<MakoSyncChange>, MakoError> {
+        let scan = self.scan.take();
+        let result = self.sync_paths_in(scan.as_ref());
+        self.scan = scan;
+        result
+    }
+
+    /// [`Service::mako_sync_paths`] against a scan that is not stored yet (what
+    /// [`Service::scan`] does after it).
+    pub(crate) fn sync_paths_in(
+        &mut self,
+        scan: Option<&ScanResult>,
+    ) -> Result<Vec<MakoSyncChange>, MakoError> {
         let managed: Vec<GameId> = self
             .state
             .games
@@ -1303,7 +1320,10 @@ impl Service {
         let mut updates: Vec<ManagedUpdate> = Vec::new();
         let mut dirty = false;
         for id in managed {
-            let Some(game) = self.game(&id).cloned() else {
+            let Some(game) = scan
+                .and_then(|scan| scan.games.iter().find(|g| g.id == id))
+                .cloned()
+            else {
                 continue; // uninstalled: keep the old match
             };
             let Some(folder) = game
@@ -1512,8 +1532,16 @@ impl Service {
             .filter_map(|game| game.folder.clone())
             .collect();
         let processes = procscan::scan_with(&self.env.host, &self.env.proc_root, &extra_dirs);
+        self.mako_runtime_in(&processes)
+    }
+
+    /// [`Service::mako_runtime`] on a process snapshot taken by the caller.
+    pub(crate) fn mako_runtime_in(&self, processes: &[ProcessInfo]) -> Vec<MakoRuntimeDto> {
+        let Some(scan) = &self.scan else {
+            return Vec::new();
+        };
         let state_dir = self.env.mako_config_dir().join("runtime-state");
-        let by_app = runtime::detect_running(&processes, &state_dir);
+        let by_app = runtime::detect_running(processes, &state_dir);
         let mut result = Vec::new();
         for game in &scan.games {
             if let Some(app_id) = game.steam_app_id() {
@@ -1526,7 +1554,7 @@ impl Service {
                 }
                 continue;
             }
-            let matched = non_steam_processes(game, &processes);
+            let matched = non_steam_processes(game, processes);
             if matched.is_empty() {
                 continue;
             }

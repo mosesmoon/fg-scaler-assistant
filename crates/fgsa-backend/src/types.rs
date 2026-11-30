@@ -22,7 +22,9 @@ use fgsa_service::games::GameId;
 use fgsa_service::launch_apply::{LaunchChange, LaunchView};
 use fgsa_service::mako_extra::RecordingMode;
 use fgsa_service::mako_ops::{MakoCapabilities, MakoGeneration};
-use fgsa_service::scaler_ops::{AnrModelSize, HelixSrBuildRequest, HxUpscalerName, LogKind};
+use fgsa_service::scaler_ops::{
+    AnrModelSize, HelixSrBuildRequest, HxFgConfig, HxUpscalerName, LogKind,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use ts_rs::TS;
@@ -103,6 +105,16 @@ wire! {
         pub id: GameId,
         /// The source to write launch settings to; `null` restores the default rule.
         pub target: Option<GameId>,
+    }
+}
+
+wire! {
+    /// `games.change_write_target`.
+    pub struct ChangeWriteTargetParams {
+        /// The game.
+        pub id: GameId,
+        /// The source that receives the launch settings from now on (one of the game's sources).
+        pub target: GameId,
     }
 }
 
@@ -415,6 +427,17 @@ wire! {
         pub id: GameId,
         /// Frame generation on or off.
         pub on: bool,
+    }
+}
+
+wire! {
+    /// `scaler.hx_set_frame_generation_config`.
+    pub struct HxFrameGenerationConfigParams {
+        /// The game.
+        pub id: GameId,
+        /// The frame generation settings (HelixSR 3.4); every value is checked before anything
+        /// is written.
+        pub config: HxFgConfig,
     }
 }
 

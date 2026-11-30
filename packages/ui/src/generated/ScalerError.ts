@@ -5,6 +5,8 @@ import type { ComponentNeed } from "./ComponentNeed";
 import type { Confirmation } from "./Confirmation";
 import type { EngineFailure } from "./EngineFailure";
 import type { GameId } from "./GameId";
+import type { HxFgBlock } from "./HxFgBlock";
+import type { HxFgConfigError } from "./HxFgConfigError";
 import type { LaunchFailure } from "./LaunchFailure";
 
 /**
@@ -51,7 +53,15 @@ field: string, } | { "kind": "nothing_to_take_over" } | { "kind": "launch",
 /**
  * Why.
  */
-error: LaunchFailure, } | { "kind": "engine", 
+error: LaunchFailure, } | { "kind": "frame_generation_unavailable", 
+/**
+ * Why.
+ */
+block: HxFgBlock, } | { "kind": "frame_gen_config_invalid", 
+/**
+ * Which value.
+ */
+error: HxFgConfigError, } | { "kind": "engine", 
 /**
  * What failed.
  */

@@ -13,7 +13,8 @@ version: string,
  */
 size: number, 
 /**
- * Newer than the version this project verified.
+ * Newer than the version this project verified, or marked unverified by the manifest
+ * (3.4.x).
  */
 unverified: boolean, 
 /**

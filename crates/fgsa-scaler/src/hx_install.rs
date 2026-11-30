@@ -762,15 +762,18 @@ pub enum FgBlock {
     /// The game has no DLSS Frame Generation (`sl.dlss_g.dll`) to replace.
     NoDlssFrameGen,
     /// HelixSR 2.0: the setup has not built frame generation (and the game has none of its
-    /// files). HelixSR 3.4: nothing is built; this says the frame generation files are not in
-    /// the game (the install is older than 3.4 or the files were deleted): update HelixSR
-    /// Scaler in the game.
+    /// files).
     NotBuilt,
+    /// HelixSR 3.4: nothing is built; the game's HelixSR Scaler install lacks the frame
+    /// generation files (installed from a release without them, or they were deleted): update
+    /// the install.
+    FilesMissing,
 }
 
 /// Why [`set_frame_generation`] would refuse (for the release's [`FrameGenKind`]). `NotBuilt`
 /// only blocks switching it on (2.0); 3.4 is gated on HelixSR Scaler's install, the game's
-/// DLSS Frame Generation and the frame generation files being in the game.
+/// DLSS Frame Generation and the frame generation files being in the game
+/// ([`FgBlock::FilesMissing`]).
 pub fn frame_generation_block(layout: &GameLayout, folder: &HelixSrFolder) -> Option<FgBlock> {
     match folder.frame_gen_kind() {
         FrameGenKind::Custom => custom_block(layout),
@@ -807,7 +810,7 @@ fn custom_block(layout: &GameLayout) -> Option<FgBlock> {
         return Some(FgBlock::NoDlssFrameGen);
     }
     if !exe.join(helixsr::CUSTOM_FG_DLL).is_file() {
-        return Some(FgBlock::NotBuilt);
+        return Some(FgBlock::FilesMissing);
     }
     None
 }
@@ -891,7 +894,7 @@ pub fn set_custom_frame_generation_config(
         .filter(|_| ngx_record(layout).is_some())
         .ok_or(FgConfigWriteError::Unavailable(FgBlock::NotInstalled))?;
     if !exe.join(helixsr::CUSTOM_FG_DLL).is_file() {
-        return Err(FgConfigWriteError::Unavailable(FgBlock::NotBuilt));
+        return Err(FgConfigWriteError::Unavailable(FgBlock::FilesMissing));
     }
     hxscaler::write_fg_config(exe, config)?;
     Ok(())

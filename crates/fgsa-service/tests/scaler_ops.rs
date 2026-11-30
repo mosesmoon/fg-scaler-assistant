@@ -1512,16 +1512,12 @@ fn errors_are_tagged_without_prose() {
 fn helixsr_build_needs_the_third_party_consent() {
     let fx = Fx::new();
     let mut service = fx.service(rx7900());
+    // The question is asked once the release is on this PC (its downloads depend on what is in
+    // it), so offline the release list cannot be fetched first.
     let error = service
         .build_helixsr(&Default::default(), &[], &mut |_| {})
         .unwrap_err();
-    assert_eq!(
-        error,
-        ScalerError::NeedsConfirmation {
-            next: Confirmation::ThirdPartyDownloads
-        }
-    );
-    // Offline: the release list cannot be fetched.
+    assert!(matches!(error, ScalerError::Engine { .. }), "{error:?}");
     let status = service.helixsr_status();
     assert!(status.releases_unavailable);
     assert_eq!(status.version.as_deref(), Some("1.8.1"));
@@ -1529,7 +1525,7 @@ fn helixsr_build_needs_the_third_party_consent() {
     let error = service
         .build_helixsr(
             &Default::default(),
-            &[Confirmation::ThirdPartyDownloads],
+            &[Confirmation::ThirdPartyDownloads { downloads: None }],
             &mut |_| {},
         )
         .unwrap_err();

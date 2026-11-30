@@ -40,6 +40,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::dto::{AntiCheatVendor, ForeignToolKind, GraphicsApi};
+use crate::scaler_ops::HxDownloads;
 use crate::{WARN_FSR4_LITE_LOSSY, WARN_FSR4_LOSSY};
 
 // ---------------------------------------------------------------------------------------------
@@ -301,6 +302,22 @@ pub fn combine(a: BackendId, b: BackendId) -> Combination {
     }
 }
 
+/// The warning for `backend` in this game: it generates frames and so does MAKO (MAKO is on and
+/// `backend` is ANR FG, or HelixSR Scaler with its frame generation on, which an update keeps).
+/// Both are allowed; this never blocks.
+pub fn warning_for(backend: BackendId, game: &ComboGame) -> Option<ComboWarning> {
+    if !game.mako {
+        return None;
+    }
+    match combine(backend, BackendId::Mako) {
+        Combination::AllowedWithWarning(warning) => Some(warning),
+        _ => (game.hx_fg
+            && backend == BackendId::HelixSr(HxWay::Scaler)
+            && game.current == Some(backend))
+        .then_some(ComboWarning::TwoFrameGenerators),
+    }
+}
+
 // ---------------------------------------------------------------------------------------------
 // Option types
 // ---------------------------------------------------------------------------------------------
@@ -489,9 +506,13 @@ pub struct BackendOption {
     pub needs_download: Vec<ComponentNeed>,
     /// HelixSR has to be downloaded and built first.
     pub needs_helixsr_build: bool,
+    /// What that build downloads from third parties (`hxsetup::downloads` of the HelixSR folder
+    /// in use: NVIDIA's DLSS DLL and the shader compiler for 3.4); `None` unless
+    /// `needs_helixsr_build`.
+    pub helixsr_downloads: Option<HxDownloads>,
     /// Anti-cheat vendors the user confirms the risk of before installing.
     pub needs_confirmation: Vec<AntiCheatVendor>,
-    /// Every detail comes from a source that was read and tested.
+    /// Every detail comes from a source that was read and tested (HelixSR 3.4.x is not).
     pub verified: bool,
     /// A warning about combining it with what the game has.
     pub combo_warning: Option<ComboWarning>,
@@ -515,6 +536,9 @@ pub struct ComboGame {
     pub current: Option<BackendId>,
     /// MAKO is on for the game.
     pub mako: bool,
+    /// HelixSR's own frame generation (HelixSR 3.4, or 2.0's) is on in the game's HelixSR Scaler
+    /// install: it generates frames like MAKO and ANR FG do.
+    pub hx_fg: bool,
     /// Compatibility `hide` ids (`helixsr-dropin`, `optiscaler`, ... or backend ids).
     pub hidden: Vec<String>,
     /// Compatibility note key.
@@ -534,6 +558,8 @@ pub struct ComboContext {
     pub fsr4_pack: Option<Fsr4Pack>,
     /// The HelixSR folder in use.
     pub helixsr: Option<HelixSrFolder>,
+    /// The HelixSR folder in use is a release this project has not verified (3.4.x).
+    pub helixsr_unverified: bool,
     /// A set-up HelixSR 1.x release (for OptiScaler + HelixSR).
     pub helixsr_legacy: Option<HelixSrFolder>,
     /// Components that are not downloaded, by store key.
@@ -804,6 +830,7 @@ fn option(id: BackendId, game: &ComboGame, ctx: &ComboContext) -> BackendOption 
             let info = variants::info(choice);
             (info.single_player_only, info.verified)
         }
+        None if matches!(id, BackendId::HelixSr(_)) => (false, !ctx.helixsr_unverified),
         None => (false, !id.experimental()),
     };
     let current = match id {
@@ -814,11 +841,23 @@ fn option(id: BackendId, game: &ComboGame, ctx: &ComboContext) -> BackendOption 
         BackendId::Mako => game.current,
         _ => game.mako.then_some(BackendId::Mako),
     };
-    let combo_warning = other.and_then(|other| match combine(id, other) {
-        Combination::AllowedWithWarning(warning) => Some(warning),
-        _ => None,
-    });
+    let combo_warning = match id {
+        BackendId::Mako => other
+            .and_then(|other| match combine(id, other) {
+                Combination::AllowedWithWarning(warning) => Some(warning),
+                _ => None,
+            })
+            .or_else(|| game.hx_fg.then_some(ComboWarning::TwoFrameGenerators)),
+        _ => warning_for(id, game),
+    };
     let needs_helixsr_build = matches!(availability.block(), Some(BackendBlock::NeedsHelixSrBuild));
+    let helixsr_downloads = needs_helixsr_build
+        .then(|| {
+            ctx.helixsr.as_ref().map(|folder| {
+                crate::scaler_ops::helixsr_build_downloads(&folder.path, false, false)
+            })
+        })
+        .flatten();
     BackendOption {
         id,
         current,
@@ -830,6 +869,7 @@ fn option(id: BackendId, game: &ComboGame, ctx: &ComboContext) -> BackendOption 
             .map(str::to_owned),
         needs_download,
         needs_helixsr_build,
+        helixsr_downloads,
         needs_confirmation: if id == BackendId::Mako || current {
             Vec::new()
         } else {

@@ -3,6 +3,8 @@ import type { BackendId } from "./BackendId";
 import type { HelixSrLayoutName } from "./HelixSrLayoutName";
 import type { HelixSrProblem } from "./HelixSrProblem";
 import type { HelixSrRelease } from "./HelixSrRelease";
+import type { HxDownloads } from "./HxDownloads";
+import type { HxFgKind } from "./HxFgKind";
 
 /**
  * The HelixSR page: the folder in use, what is built, the releases.
@@ -37,9 +39,22 @@ network_built: boolean,
  */
 hlx_built: boolean, 
 /**
- * Frame generation is built (2.0).
+ * Frame generation is built (2.0; 3.4's needs no build and counts as built).
  */
 fg_built: boolean, 
+/**
+ * The frame generation the folder in use has: none, HelixSR 2.0's, or 3.4's own.
+ */
+frame_gen: HxFgKind, 
+/**
+ * The HelixSR folder in use is newer than what this project verified (3.4.x).
+ */
+unverified: boolean, 
+/**
+ * What building the folder in use downloads from third parties (NVIDIA's DLSS DLL and the
+ * shader compiler for 3.4; more for older releases).
+ */
+downloads: HxDownloads | null, 
 /**
  * Preset K can be built (3.2.1 and newer).
  */

@@ -5,6 +5,7 @@ import type { BackendId } from "./BackendId";
 import type { ComboWarning } from "./ComboWarning";
 import type { ComponentNeed } from "./ComponentNeed";
 import type { GameId } from "./GameId";
+import type { HxFgCarryOver } from "./HxFgCarryOver";
 
 /**
  * What [`Service::apply`](crate::confirm) did.
@@ -53,4 +54,9 @@ steam_restarted: boolean,
 /**
  * A warning about the combination with MAKO.
  */
-combo_warning: ComboWarning | null, };
+combo_warning: ComboWarning | null, 
+/**
+ * HelixSR Scaler was installed over an install with HelixSR's frame generation on (an
+ * update): whether it is still on, was switched on again, or could not be.
+ */
+frame_generation: HxFgCarryOver | null, };

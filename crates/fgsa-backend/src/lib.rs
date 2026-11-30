@@ -38,9 +38,7 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use fgsa_service::games::GameId;
-use fgsa_service::scaler_ops::BUNDLED_COMPAT;
 use fgsa_service::{Service, ServiceEnv};
-use fgsa_updater::manifest::CompatDb;
 use serde_json::{Map, Value};
 
 pub use errors::{ErrorCode, RpcError};
@@ -87,10 +85,9 @@ fn panic_text(payload: &(dyn std::any::Any + Send)) -> String {
 
 impl Backend {
     /// A backend over an opened service. Events go to `sink` (more sinks can be added with
-    /// [`Backend::subscribe`]). The MAKO Renderer component of the service's manifest is
-    /// wired into the service.
-    pub fn new(mut service: Service, sink: Arc<dyn EventSink>) -> Self {
-        methods::wire_manifest(&mut service);
+    /// [`Backend::subscribe`]). The service wires its own manifest, compatibility data and MAKO
+    /// Renderer component when it is opened.
+    pub fn new(service: Service, sink: Arc<dyn EventSink>) -> Self {
         let hub = Arc::new(events::EventHub::default());
         hub.subscribe(sink);
         Self {
@@ -101,15 +98,11 @@ impl Backend {
         }
     }
 
-    /// Opens the service for an environment (the real machine's, or a test's) and loads the
-    /// bundled compatibility data (the manifest is bundled already; `components.refresh_manifests`
+    /// Opens the service for an environment (the real machine's, or a test's). The service
+    /// starts with the bundled manifest and compatibility data (`components.refresh_manifests`
     /// fetches fresh copies).
     pub fn open(env: ServiceEnv, sink: Arc<dyn EventSink>) -> Result<Self, RpcError> {
-        let mut service = Service::open(env)?;
-        if let Ok(compat) = CompatDb::parse(BUNDLED_COMPAT) {
-            service.set_compat(compat);
-        }
-        Ok(Self::new(service, sink))
+        Ok(Self::new(Service::open(env)?, sink))
     }
 
     fn lock_service(&self) -> MutexGuard<'_, Service> {

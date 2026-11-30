@@ -1770,13 +1770,13 @@ fn helixsr_3_4_frame_generation_is_gated() {
     let layout = fx.layout(DLSS_GAME);
     assert_eq!(
         frame_generation_block(&layout, &hx),
-        Some(FgBlock::NotBuilt)
+        Some(FgBlock::FilesMissing)
     );
-    assert_eq!(refused(&layout, true), Some(FgBlock::NotBuilt));
+    assert_eq!(refused(&layout, true), Some(FgBlock::FilesMissing));
     assert_eq!(refused(&layout, false), None);
     assert!(matches!(
         set_custom_frame_generation_config(&layout, &hx, &hxscaler::FgConfig::default()),
-        Err(FgConfigWriteError::Unavailable(FgBlock::NotBuilt))
+        Err(FgConfigWriteError::Unavailable(FgBlock::FilesMissing))
     ));
     assert!(!calls(&hx).contains("scaler-fg"));
     // a release without frame generation (3.3) and the 2.0 kind
@@ -1792,7 +1792,7 @@ fn helixsr_3_4_frame_generation_is_gated() {
     assert!(frame_generation_state(&layout).is_none());
     assert_eq!(
         frame_generation_block(&layout, &hx),
-        Some(FgBlock::NotBuilt)
+        Some(FgBlock::FilesMissing)
     );
 }
 

@@ -28,10 +28,10 @@ use std::collections::BTreeSet;
 
 use fgsa_mako::update::UpdateProgress;
 use fgsa_scaler::hxsetup::Stage;
-use fgsa_service::dto::ThemeName;
+use fgsa_service::Service;
+use fgsa_service::dto::SettingsUpdate;
 use fgsa_service::games::{self as service_games, GameId};
 use fgsa_service::mako_extra::FlatpakProgress;
-use fgsa_service::{Fsr4PackSetting, Service, Theme};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
@@ -291,30 +291,10 @@ fn game_or_404(svc: &Service, id: &GameId) -> Result<fgsa_service::dto::GameDto,
         .ok_or_else(|| RpcError::not_found("game", id))
 }
 
-fn fsr4_setting(name: fgsa_service::dto::Fsr4PackName) -> Fsr4PackSetting {
-    use fgsa_service::dto::Fsr4PackName as N;
-    let text = match name {
-        N::Auto => "auto",
-        N::Rx7000 => "rx7000",
-        N::Rx6000 => "rx6000",
-        N::IgpuRdna2 => "igpu_rdna2",
-        N::IgpuRdna3 => "igpu_rdna3",
-        N::Native => "native",
-        N::Dgpu => "dgpu",
-        N::Igpu => "igpu",
-    };
-    Fsr4PackSetting::parse(text).unwrap_or_default()
-}
-
-/// After the manifest changed: the MAKO Renderer component the install uses comes from it.
-pub fn wire_manifest(svc: &mut Service) {
-    let component = svc.manifest().components.get("mako-renderer").cloned();
-    svc.set_mako_component(component);
-}
-
-fn mako_runtime_views(svc: &Service) -> Result<Vec<MakoRuntimeView>, RpcError> {
-    svc.mako_runtime()
-        .into_iter()
+fn mako_runtime_views(
+    dtos: Vec<fgsa_service::mako_ops::MakoRuntimeDto>,
+) -> Result<Vec<MakoRuntimeView>, RpcError> {
+    dtos.into_iter()
         .map(|dto| {
             Ok(MakoRuntimeView {
                 game: dto.game,
@@ -325,9 +305,10 @@ fn mako_runtime_views(svc: &Service) -> Result<Vec<MakoRuntimeView>, RpcError> {
         .collect()
 }
 
-fn scaler_runtime_views(svc: &Service) -> Result<Vec<ScalerRuntimeView>, RpcError> {
-    svc.scaler_runtime()
-        .into_iter()
+fn scaler_runtime_views(
+    dtos: Vec<fgsa_service::scaler_ops::ScalerRuntimeDto>,
+) -> Result<Vec<ScalerRuntimeView>, RpcError> {
+    dtos.into_iter()
         .map(|dto| {
             Ok(ScalerRuntimeView {
                 game: dto.game,
@@ -402,6 +383,12 @@ table! {
         Ok(svc.set_write_target(&p.id, p.target)?)
     }
 
+    "games.change_write_target", write, Game, "Changes the write target of a merged game in one step: checks both targets are writable, records the choice, rescans and moves this tool's launch fragments.",
+    |svc, rep, p: ChangeWriteTargetParams| -> fgsa_service::TargetChange {
+        let _ = rep;
+        Ok(svc.change_write_target(&p.id, &p.target)?)
+    }
+
     "games.set_manual_folder", write, Game, "Sets or clears the game folder the user picked (applies at the next scan).",
     |svc, rep, p: SetManualFolderParams| -> () {
         let _ = rep;
@@ -418,32 +405,13 @@ table! {
     "settings.set", write, None, "Changes the global settings that are present in the patch; returns the settings after.",
     |svc, rep, p: SettingsPatch| -> fgsa_service::dto::SettingsDto {
         let _ = rep;
-        // The only step that can be refused goes first, so a refusal changes nothing.
-        if let Some(folder) = p.helixsr_folder.as_ref().filter(|f| !f.as_os_str().is_empty()) {
-            svc.set_helixsr_folder(folder)?;
-        }
-        let settings = &mut svc.state_mut().settings;
-        if let Some(language) = p.language {
-            settings.language = Some(language).filter(|code| !code.is_empty());
-        }
-        if let Some(theme) = p.theme {
-            settings.theme = match theme {
-                ThemeName::Auto => Theme::Auto,
-                ThemeName::Dark => Theme::Dark,
-                ThemeName::Light => Theme::Light,
-            };
-        }
-        if let Some(overlay) = p.overlay {
-            settings.overlay = overlay;
-        }
-        if let Some(pack) = p.fsr4_pack {
-            settings.fsr4_pack = fsr4_setting(pack);
-        }
-        if p.helixsr_folder.as_ref().is_some_and(|f| f.as_os_str().is_empty()) {
-            settings.helixsr_folder = None;
-        }
-        svc.save()?;
-        Ok(svc.settings())
+        Ok(svc.update_settings(SettingsUpdate {
+            language: p.language,
+            theme: p.theme,
+            overlay: p.overlay,
+            fsr4_pack: p.fsr4_pack,
+            helixsr_folder: p.helixsr_folder,
+        })?)
     }
 
     // ---- launch ----------------------------------------------------------------------------
@@ -578,7 +546,7 @@ table! {
     "mako.runtime", read, None, "What MAKO is doing in each running game.",
     |svc, rep, p: Empty| -> Vec<MakoRuntimeView> {
         let _ = (&p, rep);
-        mako_runtime_views(svc)
+        mako_runtime_views(svc.mako_runtime())
     }
 
     // ---- MAKO extras -----------------------------------------------------------------------
@@ -748,10 +716,22 @@ table! {
         Ok(svc.set_hx_upscaler(&p.id, p.value)?)
     }
 
-    "scaler.hx_set_frame_generation", write, Game, "Switches HelixSR's frame generation.",
-    |svc, rep, p: HxFrameGenerationParams| -> () {
+    "scaler.hx_frame_generation", read, None, "HelixSR's frame generation in a game: kind, state, settings, what can be set and the known issues.",
+    |svc, rep, p: GameRef| -> fgsa_service::scaler_ops::HxFrameGenDto {
+        let _ = rep;
+        Ok(svc.helixsr_frame_generation(&p.id)?)
+    }
+
+    "scaler.hx_set_frame_generation", write, Game, "Switches HelixSR's frame generation; the answer is the warning when MAKO generates frames for the game too.",
+    |svc, rep, p: HxFrameGenerationParams| -> Option<fgsa_service::combo::ComboWarning> {
         let _ = rep;
         Ok(svc.set_hx_frame_generation(&p.id, p.on)?)
+    }
+
+    "scaler.hx_set_frame_generation_config", write, Game, "Writes HelixSR 3.4's frame generation settings (multiplier, dynamic mode, cap, scene change, latency pacing, pause in menu); returns the state after.",
+    |svc, rep, p: HxFrameGenerationConfigParams| -> fgsa_service::scaler_ops::HxFrameGenDto {
+        let _ = rep;
+        Ok(svc.set_hx_frame_generation_config(&p.id, &p.config)?)
     }
 
     "scaler.hx_settings", read, None, "The editable settings of a HelixSR install.",
@@ -793,7 +773,7 @@ table! {
     "scaler.runtime", read, None, "What the upscaler layer is doing in each running game.",
     |svc, rep, p: Empty| -> Vec<ScalerRuntimeView> {
         let _ = (&p, rep);
-        scaler_runtime_views(svc)
+        scaler_runtime_views(svc.scaler_runtime())
     }
 
     // ---- components ------------------------------------------------------------------------
@@ -831,9 +811,7 @@ table! {
     "components.refresh_manifests", long, None, "Fetches the manifest and compatibility data (cache and bundled copies as fallback).",
     |svc, rep, p: TaskOnly| -> fgsa_service::scaler_ops::ManifestStatus {
         let _ = (&p, rep);
-        let status = svc.refresh_manifests();
-        wire_manifest(svc);
-        Ok(status)
+        Ok(svc.refresh_manifests())
     }
 
     "components.manifest_status", read, None, "Where the manifest and compatibility data in use came from.",
@@ -906,9 +884,10 @@ table! {
     "runtime.poll", poll, None, "MAKO and the upscaler layer in every running game, in one call (for the 3-second poll).",
     |svc, rep, p: Empty| -> RuntimePoll {
         let _ = (&p, rep);
+        let snapshot = svc.runtime();
         Ok(RuntimePoll {
-            mako: mako_runtime_views(svc)?,
-            upscaler: scaler_runtime_views(svc)?,
+            mako: mako_runtime_views(snapshot.mako)?,
+            upscaler: scaler_runtime_views(snapshot.upscaler)?,
             stale: false,
         })
     }
