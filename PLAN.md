@@ -368,3 +368,9 @@ G1（UI/UX 設計審核）：**已核准（2026-11-30）**。使用者回覆「�
 - **偏離**：英文介面仍用「GPU」而非改寫（約 70 處，未動）。T78b 的提交尾註寫的是 Opus 5.5（實際執行的模型）。
 - **仍缺（後端）**：接手安裝與 MAKO 啟用／匯入沒有 `progress.*` 鍵（卡片顯示「處理中…」）；`OptiScaler.log` 沒有摘要。
 - **未驗證**：`StartupWMClass=fgsa-desktop` 為依原始碼推導，未實機確認。
+
+### 打包補強（協調者，2026-12-01）
+- 新增 `packaging/tarball/build.sh`：產生 AUR 套件要下載的 `fg-scaler-assistant-<版本>-x86_64.tar.gz` 與 `.sha256`（已實際建置，11.9 MB）。
+- 用本機壓縮檔跑過 `makepkg`：發現並修正 `PKGBUILD` 把圖示裝到 `/usr/share/icons/<尺寸>`（少了 `hicolor`）的錯誤；另把 `CREDITS.md` 與 7-Zip 授權檔一併裝入。
+- Flatpak（預建版 manifest）已實際建置成功（7.0 MB）；沙盒內 `ldd` 無缺少的函式庫（runtime glibc 2.44）。尚未安裝執行。
+- 仍未做：AppImage 需要 `squashfs-tools`；Flatpak `--from-source` 版未建置；`PKGBUILD` 的維護者與 checksum 待發行時填入。
