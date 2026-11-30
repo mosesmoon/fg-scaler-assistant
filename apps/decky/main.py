@@ -26,7 +26,7 @@ import shutil
 import stat
 import sys
 import time
-from typing import Any, Awaitable, Callable, Dict, List, Optional
+from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
 
 import decky
 
@@ -246,7 +246,8 @@ class Backend:
         self._stable = stable_seconds
         self._proc: Optional["asyncio.subprocess.Process"] = None
         self._tasks: List["asyncio.Task[None]"] = []
-        self._pending: Dict[int, "asyncio.Future[Dict[str, Any]]"] = {}
+        # request id -> (the process it was written to, its answer)
+        self._pending: Dict[int, Tuple["asyncio.subprocess.Process", "asyncio.Future[Dict[str, Any]]"]] = {}
         self._next_id = 0
         self._start_lock = asyncio.Lock()
         self._stopping = False
@@ -378,9 +379,9 @@ class Backend:
                 decky.logger.exception("forwarding an event")
             return
         request_id = message.get("id")
-        future = self._pending.pop(request_id, None) if isinstance(request_id, int) else None
-        if future is not None and not future.done():
-            future.set_result(reply_from_message(message))
+        entry = self._pending.pop(request_id, None) if isinstance(request_id, int) else None
+        if entry is not None and not entry[1].done():
+            entry[1].set_result(reply_from_message(message))
 
     async def _exited(self, proc: "asyncio.subprocess.Process", reason: str) -> None:
         try:
@@ -388,6 +389,8 @@ class Backend:
         except asyncio.TimeoutError:
             self._kill(proc)
             await proc.wait()
+        # The calls waiting for this process fail, even when a newer process has been started since.
+        self._fail_pending("%s (status %s)" % (reason, proc.returncode), proc)
         if proc is not self._proc:
             return
         self._stdout_done = True
@@ -398,7 +401,6 @@ class Backend:
             self._failures += 1
             self._exited_at = now
             decky.logger.warning("backend exited with status %s", proc.returncode)
-        self._fail_pending("%s (status %s)" % (reason, proc.returncode))
 
     @staticmethod
     def _kill(proc: "asyncio.subprocess.Process") -> None:
@@ -407,9 +409,10 @@ class Backend:
         except ProcessLookupError:
             pass
 
-    def _fail_pending(self, detail: str) -> None:
-        pending, self._pending = self._pending, {}
-        for future in pending.values():
+    def _fail_pending(self, detail: str, proc: Optional["asyncio.subprocess.Process"] = None) -> None:
+        """Answers the waiting calls (of one process, or all) with ``backend_unavailable``."""
+        for request_id in [key for key, (owner, _) in self._pending.items() if proc is None or owner is proc]:
+            _, future = self._pending.pop(request_id)
             if not future.done():
                 future.set_result(failure("backend_unavailable", detail=detail))
 
@@ -427,7 +430,7 @@ class Backend:
         self._next_id += 1
         request_id = self._next_id
         future: "asyncio.Future[Dict[str, Any]]" = asyncio.get_running_loop().create_future()
-        self._pending[request_id] = future
+        self._pending[request_id] = (proc, future)
         line = json.dumps(
             {"jsonrpc": "2.0", "id": request_id, "method": method, "params": params},
             ensure_ascii=False,

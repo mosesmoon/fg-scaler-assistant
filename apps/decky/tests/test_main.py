@@ -391,6 +391,28 @@ class ShutdownTests(AdapterTestCase):
         await plugin._uninstall()
 
 
+class OldProcessTests(AdapterTestCase):
+    async def test_calls_waiting_for_a_process_that_was_replaced_still_fail(self):
+        """A newer process may already run when the end of the older one is noticed."""
+
+        class Gone:
+            returncode = 1
+
+            async def wait(self):
+                return 1
+
+        old, new = Gone(), Gone()
+        loop = asyncio.get_running_loop()
+        waiting_old, waiting_new = loop.create_future(), loop.create_future()
+        self.backend._proc = new
+        self.backend._pending = {1: (old, waiting_old), 2: (new, waiting_new)}
+        await self.backend._exited(old, "the backend exited")
+        self.assertEqual(waiting_old.result()["error"]["code"], "backend_unavailable")
+        self.assertFalse(waiting_new.done())  # the newer process's call is not touched
+        self.backend._pending = {}
+        self.backend._proc = None
+
+
 class BackendInfoTests(AdapterTestCase):
     async def test_the_version_comes_from_dash_dash_version(self):
         self.assertEqual(await self.plugin.backend_info(), {"ok": True, "version": "9.9.9", "running": False})
