@@ -203,7 +203,7 @@ describe("the first-run guide", () => {
     const card = await screen.findByTestId("scan-migration");
     await waitFor(() => expect(card).toHaveTextContent("Imported 3 items (2 games)"));
     expect(card).toHaveTextContent("From MAKO Assistant");
-    expect(card).toHaveTextContent("1 items were not imported");
+    expect(card).toHaveTextContent("1 item was not imported");
   });
 
   it("says so when the scan found no launcher and offers a rescan", async () => {
