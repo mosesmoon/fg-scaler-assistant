@@ -261,7 +261,6 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
- "thiserror",
  "ts-rs",
 ]
 
