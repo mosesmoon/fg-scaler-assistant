@@ -1,14 +1,11 @@
 /* The details and logs panels of the expanded game card. Colours, spacing and type come from the
    tokens of @fgsa/ui (theme.css); nothing here restyles a shared component. */
 
-.fgsa-det {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr));
-  gap: var(--space-4);
-  align-items: start;
-  min-width: 0;
-}
-.fgsa-det > .fgsa-det-danger { grid-column: 1 / -1; }
+.fgsa-det { display: grid; gap: var(--space-4); min-width: 0; }
+/* The blocks flow down two columns (one below 900 px of width) and are never split. */
+.fgsa-det__cols { columns: 2 420px; column-gap: var(--space-4); }
+.fgsa-det__cols > * { break-inside: avoid; margin-bottom: var(--space-4); }
+.fgsa-det__cols > *:last-child { margin-bottom: 0; }
 .fgsa-det .fgsa-panel__body > * + * { margin-top: var(--space-3); }
 
 .fgsa-det-muted { color: var(--text-muted); }
@@ -134,3 +131,4 @@
 .fgsa-logs__text:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; box-shadow: var(--focus-glow); }
 .fgsa-logs__line { display: block; min-height: 1.5em; }
 .fgsa-logs__line.is-problem { color: var(--warn); font-weight: var(--weight-semibold); background: var(--warn-bg); border-inline-start: 3px solid var(--warn); padding-inline-start: 6px; margin-inline-start: -9px; }
+.fgsa-det-leftover__fixed > .fgsa-tag { justify-self: start; }

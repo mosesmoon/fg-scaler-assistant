@@ -22,15 +22,17 @@ export function DetailsPanel(props: { game: GameDto; onChanged(): void }) {
   const msg = useMessages();
   return (
     <div className="fgsa-det" data-testid="panel-details" data-game={game.id} role="region" aria-label={msg("details.panel.name")}>
-      <FactsSection game={game} />
-      <LaunchSection game={game} />
-      <FolderSection game={game} onChanged={onChanged} />
-      <WriteTargetSection game={game} onChanged={onChanged} />
-      {optiScalerApplies(game) ? <OptiNameSection game={game} onChanged={onChanged} /> : null}
-      {game.upscaling.kind === "helix_sr" ? <HelixSettingsSection game={game} onChanged={onChanged} /> : null}
-      <RecordingSection game={game} onChanged={onChanged} />
-      <ForeignSection game={game} onChanged={onChanged} />
-      <LeftoversSection game={game} onChanged={onChanged} />
+      <div className="fgsa-det__cols">
+        <FactsSection game={game} />
+        <LaunchSection game={game} />
+        <FolderSection game={game} onChanged={onChanged} />
+        <WriteTargetSection game={game} onChanged={onChanged} />
+        {optiScalerApplies(game) ? <OptiNameSection game={game} onChanged={onChanged} /> : null}
+        {game.upscaling.kind === "helix_sr" ? <HelixSettingsSection game={game} onChanged={onChanged} /> : null}
+        <RecordingSection game={game} onChanged={onChanged} />
+        <ForeignSection game={game} onChanged={onChanged} />
+        <LeftoversSection game={game} onChanged={onChanged} />
+      </div>
       <DangerSection game={game} onChanged={onChanged} />
     </div>
   );
