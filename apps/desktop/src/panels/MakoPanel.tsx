@@ -1,12 +1,10 @@
-import { EmptyState } from "@fgsa/ui";
-import { useMessages } from "../messages";
+import { MakoSettings } from "../mako/MakoSettings";
 import type { GameDto } from "./types";
 
 /**
- * Full MAKO settings and shaders of the expanded game card. Placeholder: its owner (a later task)
- * replaces this file's body and `i18n/mako.{en,zh-TW}.ts`; the props stay.
+ * Full MAKO settings and shaders of the expanded game card: the per-game form with the setting
+ * sets, staged changes and the vkBasalt shader list (see `../mako/`).
  */
 export function MakoPanel(props: { game: GameDto; onChanged(): void }) {
-  const msg = useMessages();
-  return <EmptyState data-testid="panel-mako" icon="tool" title={msg("mako.panel.name")} data-game={props.game.id} />;
+  return <MakoSettings game={props.game} onChanged={props.onChanged} />;
 }
