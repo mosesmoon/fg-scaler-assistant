@@ -1,0 +1,19 @@
+.fgsa-fx-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.fgsa-fx { display: flex; flex-direction: column; gap: 6px; padding: 10px 0; border-top: 1px solid var(--border); }
+.fgsa-fx:first-child { border-top: 0; }
+.fgsa-fx__head { display: flex; align-items: center; gap: 10px; font-weight: var(--weight-medium); }
+.fgsa-fx__handle { color: var(--text-muted); }
+.fgsa-fx__check { flex: 1 1 auto; min-width: 0; }
+.fgsa-fx__tools { display: inline-flex; align-items: center; gap: 2px; flex: none; }
+.fgsa-fx__params {
+  margin-left: 28px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--field);
+  border: 1px solid var(--border);
+}
+.fgsa-shader-params { display: flex; flex-direction: column; gap: 2px; }
+.fgsa-shader-param { display: grid; grid-template-columns: minmax(0, 12ch) minmax(0, 1fr); align-items: center; gap: 8px; font-size: var(--text-small); }
+.fgsa-shader-param__label { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; color: var(--text); }
+.fgsa-shader-param__vector { display: inline-flex; flex-wrap: wrap; gap: var(--space-2); }
+.fgsa-shader-param__vector .fgsa-number__input { width: 72px; }

@@ -1,0 +1,58 @@
+.fgsa-card-list { display: flex; flex-direction: column; gap: 10px; }
+
+.fgsa-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--cover-w) minmax(0, 1fr) auto;
+  grid-template-areas: "cover main actions";
+  column-gap: var(--space-4);
+  row-gap: var(--space-3);
+  padding: 12px 14px 12px 12px;
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  border: 1px solid var(--border);
+}
+.fgsa-card:not(:has(.fgsa-card__cover)) { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "main actions"; }
+.fgsa-card.is-expanded { grid-template-areas: "cover main actions" "body body body"; }
+.fgsa-card:not(:has(.fgsa-card__cover)).is-expanded { grid-template-areas: "main actions" "body body"; }
+
+/* left-edge state stripe: solid teal = running, solid amber = update, red dashes = repair, blue dots = other tool */
+.fgsa-card::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  border-radius: var(--radius-lg) 0 0 var(--radius-lg);
+  background: transparent;
+}
+.fgsa-card--stripe-running::before { background: var(--ok); }
+.fgsa-card--stripe-update::before { background: var(--warn); }
+.fgsa-card--stripe-repair::before { background: repeating-linear-gradient(180deg, var(--danger) 0 6px, transparent 6px 10px); }
+.fgsa-card--stripe-foreign::before { background: repeating-linear-gradient(180deg, var(--info) 0 3px, transparent 3px 6px); }
+.fgsa-card.is-dim { background: transparent; }
+.fgsa-card.is-dim .fgsa-card__main { opacity: .8; }
+
+.fgsa-card__cover { grid-area: cover; align-self: start; }
+.fgsa-card__main { grid-area: main; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.fgsa-card__title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.fgsa-card__title { margin: 0; font: var(--weight-semibold) var(--text-heading) / var(--lh-heading) var(--font-display); letter-spacing: .1px; min-width: 0; overflow-wrap: anywhere; }
+.fgsa-card__meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; color: var(--text-muted); font-size: var(--text-small); line-height: var(--lh-small); }
+.fgsa-card__actions { grid-area: actions; align-self: center; display: flex; align-items: center; flex-wrap: nowrap; gap: var(--space-2); }
+.fgsa-card__body { grid-area: body; margin: 0 -2px; padding-top: var(--space-3); border-top: 1px solid var(--border); min-width: 0; }
+
+.fgsa-card.is-loading { pointer-events: none; }
+.fgsa-skeleton { display: block; height: 14px; border-radius: 7px; background: var(--panel-2); animation: fgsa-skeleton-pulse 1.4s ease-in-out infinite; }
+.fgsa-skeleton--title { width: 40%; height: 18px; }
+.fgsa-skeleton--short { width: 60%; }
+@keyframes fgsa-skeleton-pulse { 50% { opacity: .5; } }
+@media (prefers-reduced-motion: reduce) { .fgsa-skeleton { animation: none; } }
+
+/* narrower windows (UIUX 4.3): smaller cover, then actions move below */
+@media (max-width: 1100px) { .fgsa-card { --cover-w: 132px; --cover-h: 74px; } }
+@media (max-width: 860px) {
+  .fgsa-card { grid-template-columns: var(--cover-w) minmax(0, 1fr); grid-template-areas: "cover main" "actions actions"; }
+  .fgsa-card.is-expanded { grid-template-areas: "cover main" "actions actions" "body body"; }
+  .fgsa-card__actions { justify-content: flex-end; flex-wrap: wrap; }
+}

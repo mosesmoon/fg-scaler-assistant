@@ -1,0 +1,23 @@
+.fgsa-tooltip-host { position: relative; display: inline-flex; max-width: 100%; }
+.fgsa-tooltip {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  width: max-content;
+  max-width: 280px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--popover);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-card);
+  backdrop-filter: blur(var(--blur-glass));
+  font: var(--weight-regular) var(--text-small) / var(--lh-small) var(--font-body);
+  text-align: left;
+  white-space: normal;
+  pointer-events: none;
+}
+.fgsa-tooltip[hidden] { display: none; }
+.fgsa-tooltip--top { bottom: calc(100% + 6px); }
+.fgsa-tooltip--bottom { top: calc(100% + 6px); }

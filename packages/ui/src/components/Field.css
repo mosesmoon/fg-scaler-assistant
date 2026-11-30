@@ -1,0 +1,9 @@
+.fgsa-field { display: flex; flex-direction: column; gap: 6px; padding: 10px 0; border-top: 1px solid var(--border); }
+.fgsa-field:first-child { border-top: 0; }
+.fgsa-field__head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.fgsa-field__label { font-weight: var(--weight-medium); min-width: 0; }
+.fgsa-field__value { margin-left: auto; color: var(--text-muted); font-size: var(--text-small); }
+.fgsa-field--inline .fgsa-field__control { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; }
+.fgsa-field--inline .fgsa-field__value + .fgsa-field__control { margin-left: 0; }
+.fgsa-field__help { margin: 0; color: var(--text-muted); font-size: var(--text-small); line-height: var(--lh-small); }
+.fgsa-field__control--stacked { min-width: 0; }

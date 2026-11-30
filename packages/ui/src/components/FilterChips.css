@@ -1,0 +1,26 @@
+.fgsa-filters { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.fgsa-fchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--control-h-sm);
+  min-width: var(--target-min);
+  padding: 0 11px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--field);
+  color: var(--text-muted);
+  font: var(--weight-medium) var(--text-small) / 1 var(--font-body);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.fgsa-fchip:hover:not(.is-on):not(:disabled) { color: var(--text); background: var(--field-hover); }
+.fgsa-fchip.is-on {
+  color: var(--text);
+  border-color: var(--border-strong);
+  background: var(--glass-base);
+  box-shadow: var(--shadow-crystal), inset 0 0 0 1px var(--border-strong);
+}
+.fgsa-fchip.is-on .fgsa-icon { color: var(--ok); }
+.fgsa-fchip__n { color: var(--text-muted); font-weight: var(--weight-medium); }
+.fgsa-fchip:disabled { color: var(--text-faint); cursor: not-allowed; }

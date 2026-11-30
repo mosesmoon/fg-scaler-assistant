@@ -1,0 +1,27 @@
+.fgsa-switch {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  width: 40px;
+  height: 22px;
+  padding: 0;
+  border-radius: 11px;
+  border: 1px solid var(--border);
+  background: var(--track);
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-standard);
+}
+.fgsa-switch__thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px #0006, inset 0 -1px 0 #0001;
+  transition: left var(--dur-fast) var(--ease-standard);
+}
+.fgsa-switch.is-on { background: var(--grad-accent); border-color: transparent; }
+.fgsa-switch.is-on .fgsa-switch__thumb { left: 20px; }
+.fgsa-switch:disabled { opacity: .45; cursor: not-allowed; }

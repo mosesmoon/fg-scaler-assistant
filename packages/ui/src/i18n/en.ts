@@ -311,9 +311,6 @@ export const en = {
 
   // ---- dialogs ----
   "dialog.close": "Close",
-  "dialog.tone.consent": "Confirmation",
-  "dialog.tone.warning": "Warning",
-  "dialog.tone.danger": "Danger",
   "dialog.download.title": "{count, plural, one {Need to download # file} other {Need to download # files}}",
   "dialog.download.confirm": "Download and continue",
   "dialog.download.total": "Total",

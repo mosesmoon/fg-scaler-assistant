@@ -1,0 +1,21 @@
+.fgsa-collapsible { border-radius: 14px; background: var(--panel-2); border: 1px solid var(--border); }
+.fgsa-collapsible__heading { margin: 0; }
+.fgsa-collapsible__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 46px;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--text);
+  font: var(--weight-semibold) var(--text-body) / var(--lh-body) var(--font-display);
+  text-align: left;
+  cursor: pointer;
+}
+.fgsa-collapsible__summary { color: var(--text-muted); font: var(--weight-regular) var(--text-small) / var(--lh-small) var(--font-body); }
+.fgsa-collapsible__chev { margin-left: auto; color: var(--text-muted); }
+.fgsa-collapsible__body { padding: 0 14px 14px; }
+.fgsa-collapsible__body[hidden] { display: none; }

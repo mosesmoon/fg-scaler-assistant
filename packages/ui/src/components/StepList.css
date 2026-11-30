@@ -1,0 +1,31 @@
+.fgsa-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  list-style: none;
+  border-radius: var(--radius-md);
+  background: var(--field);
+  border: 1px solid var(--border);
+}
+.fgsa-step { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; align-items: start; min-height: 28px; font-size: var(--text-small); }
+.fgsa-step__mark {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+  border-radius: 50%;
+  border: 1.5px solid var(--border-strong);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: var(--weight-semibold);
+}
+.fgsa-step__body { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 3px 0; }
+.fgsa-step__note { color: var(--text-muted); font-size: var(--text-caption); line-height: var(--lh-caption); }
+.fgsa-step--done .fgsa-step__mark { border-color: var(--ok-border); background: var(--ok-bg); color: var(--ok); }
+.fgsa-step--now .fgsa-step__mark { border-color: var(--sr); color: var(--sr); }
+.fgsa-step--now { color: var(--text); font-weight: var(--weight-medium); }
+.fgsa-step--todo { color: var(--text-muted); }
+.fgsa-step--ask .fgsa-step__mark { border-style: dashed; border-color: var(--warn-border); color: var(--warn); }

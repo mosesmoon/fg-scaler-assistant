@@ -1,0 +1,13 @@
+.fgsa-quote {
+  max-height: 160px;
+  margin: 0;
+  padding: 8px 10px;
+  overflow: auto;
+  border-radius: 10px;
+  background: var(--field);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  font: var(--weight-regular) var(--text-caption) / 17px var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

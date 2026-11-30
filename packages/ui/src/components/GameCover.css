@@ -1,0 +1,40 @@
+.fgsa-cover {
+  position: relative;
+  flex: none;
+  width: var(--cover-w);
+  height: var(--cover-h);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--field);
+}
+.fgsa-cover--compact { --cover-w: 132px; --cover-h: 74px; }
+.fgsa-cover::after { content: ""; position: absolute; inset: 0; background: var(--cover-shade); pointer-events: none; }
+.fgsa-cover__img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.fgsa-cover__name {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 7px;
+  z-index: 1;
+  font: 700 12px / 1.2 var(--font-display);
+  letter-spacing: .6px;
+  text-transform: uppercase;
+  color: #fff;
+  text-shadow: 0 1px 2px #0008;
+  overflow-wrap: anywhere;
+}
+.fgsa-cover.is-dim { filter: saturate(.3) brightness(.7); }
+.fgsa-cover.is-loading { background: var(--panel-2); animation: fgsa-skeleton 1.4s ease-in-out infinite; }
+.fgsa-cover.is-loading::after { display: none; }
+@keyframes fgsa-skeleton { 50% { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .fgsa-cover.is-loading { animation: none; } }
+
+/* Fallback gradients (the eight of the mockups), picked by hashing the game name. */
+.fgsa-cover--c0 { background: radial-gradient(circle at 75% 30%, #ffcf8a, transparent 45%), linear-gradient(135deg, #7a3b12, #d9832e); }
+.fgsa-cover--c1 { background: radial-gradient(circle at 30% 70%, #8ff5d2, transparent 45%), linear-gradient(135deg, #0f3b4a, #1f9e8c); }
+.fgsa-cover--c2 { background: radial-gradient(circle at 70% 40%, #f0a6ff, transparent 45%), linear-gradient(135deg, #2b1a5e, #8a3cc9); }
+.fgsa-cover--c3 { background: radial-gradient(circle at 25% 30%, #a6d8ff, transparent 45%), linear-gradient(135deg, #12305e, #3d7fd1); }
+.fgsa-cover--c4 { background: radial-gradient(circle at 60% 60%, #ff9c9c, transparent 45%), linear-gradient(135deg, #4a0f1c, #c23a4a); }
+.fgsa-cover--c5 { background: radial-gradient(circle at 70% 25%, #e6f0c0, transparent 45%), linear-gradient(135deg, #2c3a14, #7c9a2e); }
+.fgsa-cover--c6 { background: radial-gradient(circle at 40% 30%, #c8c8d8, transparent 45%), linear-gradient(135deg, #24242e, #5a5a72); }
+.fgsa-cover--c7 { background: radial-gradient(circle at 80% 70%, #9cf0ff, transparent 45%), linear-gradient(135deg, #10243a, #0f7fa0); }

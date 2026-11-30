@@ -1,0 +1,2 @@
+.fgsa-state-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: var(--text-small); line-height: var(--lh-small); }
+.fgsa-state-line__why { color: var(--text-muted); min-width: 0; }

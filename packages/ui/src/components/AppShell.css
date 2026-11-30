@@ -1,0 +1,30 @@
+.fgsa-app {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: 1440px;
+  min-height: 100%;
+  margin: 0 auto;
+  padding: var(--space-4) var(--space-6);
+}
+.fgsa-topbar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); }
+.fgsa-topbar__spacer { flex: 1 1 0; }
+.fgsa-topbar__status { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.fgsa-brand { display: flex; align-items: center; gap: 10px; margin-right: var(--space-2); }
+.fgsa-brand__logo { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: var(--grad-accent); color: #fff; flex: none; }
+.fgsa-brand__text { display: flex; flex-direction: column; }
+.fgsa-brand__name {
+  margin: 0;
+  font: var(--weight-bold) var(--text-display) / var(--lh-display) var(--font-display);
+  background: var(--grad-brand-text);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  white-space: nowrap;
+}
+.fgsa-brand__sub { color: var(--text-muted); font-size: var(--text-small); white-space: nowrap; }
+.fgsa-app__banners { display: flex; flex-direction: column; gap: var(--space-2); }
+.fgsa-app__main { display: flex; flex-direction: column; gap: var(--space-3); flex: 1 1 auto; min-width: 0; }
+.fgsa-app__drawer { margin-top: auto; }
+@media (max-width: 1100px) { .fgsa-app { padding: var(--space-3) var(--space-4); } }
+@media (max-width: 1000px) { .fgsa-topbar__status { flex-basis: 100%; } .fgsa-topbar__spacer { display: none; } }

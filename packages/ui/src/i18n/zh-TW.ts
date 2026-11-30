@@ -307,9 +307,6 @@ export const zhTW: Readonly<Record<keyof typeof en, string>> = {
 
   // ---- dialogs ----
   "dialog.close": "關閉",
-  "dialog.tone.consent": "確認",
-  "dialog.tone.warning": "注意",
-  "dialog.tone.danger": "危險",
   "dialog.download.title": "需要下載 {count} 個檔案",
   "dialog.download.confirm": "下載並繼續",
   "dialog.download.total": "合計",

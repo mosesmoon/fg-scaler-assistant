@@ -1,0 +1,27 @@
+/* Launcher badge: monogram + store text, never a logo. */
+.fgsa-lb {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border-strong);
+  overflow: hidden;
+  color: var(--text-muted);
+  font: var(--weight-medium) var(--text-caption) / 1 var(--font-body);
+  white-space: nowrap;
+}
+.fgsa-lb__mono {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 100%;
+  font: 700 10px / 1 var(--font-display);
+  color: var(--text);
+  background: var(--field-hover);
+  border-right: 1px solid var(--border-strong);
+}
+.fgsa-lb__text { padding: 0 6px; }
+.fgsa-lb--write { border-color: var(--text-muted); color: var(--text); }
+.fgsa-lb-merge { display: inline-flex; align-items: center; gap: 3px; flex-wrap: wrap; }
+.fgsa-lb-merge__item { display: inline-flex; align-items: center; gap: 3px; }
+.fgsa-lb-merge__plus { color: var(--text-muted); font-size: var(--text-caption); }

@@ -1,0 +1,17 @@
+.fgsa-number { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.fgsa-number__input {
+  width: 96px;
+  height: var(--control-h);
+  padding: 0 12px;
+  border-radius: 10px;
+  background: var(--field);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font: var(--weight-regular) var(--text-body) / 1 var(--font-body);
+  font-variant-numeric: tabular-nums;
+}
+.fgsa-number__input:hover { border-color: var(--border-strong); }
+.fgsa-number.is-invalid .fgsa-number__input { border-color: var(--danger-border); background: var(--danger-bg); }
+.fgsa-number__unit { color: var(--text-muted); font-size: var(--text-small); }
+.fgsa-number__off { color: var(--text-muted); font-size: var(--text-small); border: 1px dashed var(--border-strong); border-radius: var(--radius-xs); padding: 1px 6px; }
+.fgsa-number__error { flex-basis: 100%; color: var(--danger); font-size: var(--text-small); }
