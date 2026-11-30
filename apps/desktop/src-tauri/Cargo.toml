@@ -30,3 +30,8 @@ serde_json = "1.0.154"
 tauri = { version = "2.13.0", features = ["protocol-asset"] }
 tauri-plugin-single-instance = "2.5.5"
 tauri-plugin-window-state = "2.5.0"
+
+[features]
+# Serve the bundled frontend (../dist) instead of the dev server at devUrl. "tauri build"
+# turns it on; for a plain cargo build use --features custom-protocol.
+custom-protocol = ["tauri/custom-protocol"]
