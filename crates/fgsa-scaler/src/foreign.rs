@@ -42,18 +42,6 @@ const MANAGER_RECORD: &str = "helixsr-decky-optiscaler.json";
 const MANAGER_INI_BACKUP: &str = "OptiScaler.ini.helixsr-backup";
 const DMFG_FOLDER: &str = "HelixSR-OptiScaler";
 const DMFG_RECORD: &str = "multifg-helixsr.json";
-const HX_SCALER_MADE: [&str; 3] = [
-    "OptiScaler.log",
-    "HelixSR-Scaler-remove.sh",
-    "HelixSR-previous.zip",
-];
-const HX_FOLDER_MADE: [&str; 5] = [
-    "helixsr.log",
-    "helixsr.ini",
-    "helixsr-fg/nvexec.log",
-    "amd_fidelityfx_upscaler_dx12.amd.dll",
-    "k/helixsr.log",
-];
 const HX_NETWORK_FILES: [&str; 2] = ["helixsr_weights.bin", "helixsr_kernels.pak"];
 const HX_DROPIN_LOGS: [&str; 2] = ["helixsr.log", "HLX_FSR.log"];
 
@@ -350,18 +338,6 @@ fn read_json(path: &Path) -> Option<Value> {
     serde_json::from_slice(&fs::read(path).ok()?).ok()
 }
 
-/// A relative path that stays inside its folder (no `..`, no root, no empty parts).
-fn safe_relative(text: &str) -> Option<PathBuf> {
-    let text = text.trim().replace('\\', "/");
-    if text.is_empty() {
-        return None;
-    }
-    let path = PathBuf::from(&text);
-    path.components()
-        .all(|c| matches!(c, Component::Normal(_)))
-        .then_some(path)
-}
-
 /// `path` lies under `dir` without `..` parts.
 pub(crate) fn lexically_inside(dir: &Path, path: &Path) -> bool {
     path.starts_with(dir)
@@ -525,14 +501,6 @@ fn tool_of(owner: &Owner) -> ForeignTool {
     }
 }
 
-fn ancestors_below(root: &Path, path: &Path) -> Vec<PathBuf> {
-    path.ancestors()
-        .skip(1)
-        .take_while(|a| *a != root && a.starts_with(root))
-        .map(Path::to_path_buf)
-        .collect()
-}
-
 fn depth_sorted(mut dirs: Vec<PathBuf>) -> Vec<PathBuf> {
     dirs.sort_by(|a, b| {
         b.components()
@@ -555,6 +523,31 @@ struct Ctx {
     /// Scaler Assistant's own install is here.
     ours: bool,
     ours_proxy: Option<String>,
+    /// HelixSR's own records (read and managed by `hx_install`) are here, whoever installed.
+    own_helix: bool,
+    /// Files and folders HelixSR's own records account for (a live install, not leftovers).
+    own_paths: Vec<PathBuf>,
+    /// Proxy DLL names those records account for.
+    own_proxies: Vec<String>,
+}
+
+/// What [`own_helixsr_records`] found: parts of installs in HelixSR's own formats.
+#[derive(Debug, Default)]
+pub(crate) struct OwnRecords {
+    /// Files and folders that belong to such an install.
+    pub(crate) paths: Vec<PathBuf>,
+    /// Lower-case proxy DLL names such a record accounts for.
+    pub(crate) proxies: BTreeSet<String>,
+}
+
+impl Ctx {
+    /// HelixSR's own record is here: it is not foreign, and `paths` / `proxy` are in use.
+    fn own_record(&mut self, paths: Vec<PathBuf>, proxy: Option<&str>) {
+        self.ours = true;
+        self.own_helix = true;
+        self.own_paths.extend(paths);
+        self.own_proxies.extend(proxy.map(str::to_lowercase));
+    }
 }
 
 fn candidate_dirs(exe_dir: &Path, install_dir: &Path) -> Vec<PathBuf> {
@@ -621,28 +614,45 @@ fn candidate_dirs(exe_dir: &Path, install_dir: &Path) -> Vec<PathBuf> {
 /// Finds the installs other tools made in a game. `exe_dir` is the folder of the game's `.exe`,
 /// `install_dir` the game's root (records and replaced DLLs further down are found too).
 ///
-/// The old Scaler Assistant's own installs (and anything marked as installed by this project) are
-/// left out, as is every proxy DLL their records account for.
+/// The old Scaler Assistant's own installs and every install in HelixSR's own record formats
+/// (`HelixSR-Scaler.files`; `helixsr-install.json` with `*.original.dll`, or in the `HelixSR`
+/// folder) are left out whoever ran the installer, as is every proxy DLL their records account
+/// for: `hx_install` reads, updates and removes those natively.
 pub fn detect_foreign(exe_dir: &Path, install_dir: &Path) -> Vec<ForeignInstall> {
     let mut all = Vec::new();
     for dir in candidate_dirs(exe_dir, install_dir) {
-        all.extend(detect_in_dir(&dir));
+        all.extend(scan_dir(&dir).0);
     }
     all
 }
 
-fn detect_in_dir(dir: &Path) -> Vec<ForeignInstall> {
+/// The parts of installs in HelixSR's own record formats (not reported by [`detect_foreign`]):
+/// what a "leftovers" scan must treat as in use.
+pub(crate) fn own_helixsr_records(exe_dir: &Path, install_dir: &Path) -> OwnRecords {
+    let mut out = OwnRecords::default();
+    for dir in candidate_dirs(exe_dir, install_dir) {
+        let ctx = scan_dir(&dir).1;
+        out.paths.extend(ctx.own_paths);
+        out.proxies.extend(ctx.own_proxies);
+    }
+    out
+}
+
+fn scan_dir(dir: &Path) -> (Vec<ForeignInstall>, Ctx) {
     let mut ctx = Ctx {
         dir: dir.to_path_buf(),
         explained: BTreeSet::new(),
         ours: false,
         ours_proxy: None,
+        own_helix: false,
+        own_paths: Vec::new(),
+        own_proxies: Vec::new(),
     };
     detect_scaler_assistant(&mut ctx);
     let mut installs = Vec::new();
     installs.extend(detect_framegen(&mut ctx));
     installs.extend(detect_helix_dropin(&mut ctx));
-    installs.extend(detect_helix_scaler(&mut ctx));
+    detect_helix_scaler(&mut ctx);
     installs.extend(detect_manager_optihelix(&ctx));
     installs.extend(detect_dmfg_optihelix(&ctx));
     installs.extend(detect_official_optihelix(&mut ctx));
@@ -650,7 +660,7 @@ fn detect_in_dir(dir: &Path) -> Vec<ForeignInstall> {
     installs.extend(detect_unexplained(&ctx, &installs));
     installs.extend(detect_injector(&ctx, &installs));
     resolve_conflicts(&ctx, &mut installs);
-    installs
+    (installs, ctx)
 }
 
 fn detect_scaler_assistant(ctx: &mut Ctx) {
@@ -863,8 +873,36 @@ fn detect_helix_dropin(ctx: &mut Ctx) -> Vec<ForeignInstall> {
             }
         }
     }
-    if matches!(owner, Owner::Ours) {
-        ctx.ours = true;
+    // HelixSR's own format: the record plus `<stem>.original.dll`, which `hx_install` reads and
+    // updates natively, whoever ran the installer (and whatever the record's "installed by" says).
+    // Only a parked `.helixsr-disabled.dll` (HelixSR Manager) or a record whose backup is gone is
+    // something else.
+    let own_format = !stems.is_empty()
+        && stems.iter().all(|stem| {
+            names
+                .iter()
+                .any(|n| n.to_lowercase() == format!("{stem}.original.dll"))
+        });
+    if matches!(owner, Owner::Ours) || own_format {
+        let mut paths = vec![record_path.clone()];
+        for stem in &stems {
+            paths.extend(
+                names
+                    .iter()
+                    .filter(|n| {
+                        let n = n.to_lowercase();
+                        n == format!("{stem}.dll") || n == format!("{stem}.original.dll")
+                    })
+                    .map(|n| dir.join(n)),
+            );
+        }
+        paths.extend(
+            HX_DROPIN_LOGS
+                .iter()
+                .chain(HX_NETWORK_FILES.iter())
+                .map(|n| dir.join(n)),
+        );
+        ctx.own_record(paths, None);
         return Vec::new();
     }
 
@@ -943,129 +981,43 @@ fn detect_helix_dropin(ctx: &mut Ctx) -> Vec<ForeignInstall> {
     vec![install]
 }
 
-struct ScalerRecord {
-    by: String,
-    ngx: bool,
-    name: String,
-    files: Vec<String>,
+/// The OptiScaler DLL name `HelixSR-Scaler.files` records (`name=`, default `dxgi.dll`).
+fn scaler_record_name(text: &str) -> String {
+    text.lines()
+        .filter_map(|line| line.trim().strip_prefix("name="))
+        .map(str::trim)
+        .find(|name| !name.is_empty())
+        .unwrap_or("dxgi.dll")
+        .to_owned()
 }
 
-fn parse_scaler_record(text: &str) -> ScalerRecord {
-    let mut record = ScalerRecord {
-        by: String::new(),
-        ngx: false,
-        name: "dxgi.dll".to_owned(),
-        files: Vec::new(),
-    };
-    for line in text.lines() {
-        let line = line.trim();
-        if line == "# layout=ngx" {
-            record.ngx = true;
-        } else if let Some(by) = line.strip_prefix("# HelixSR Scaler, installed by ") {
-            record.by = by.trim().to_owned();
-        } else if let Some(name) = line.strip_prefix("name=") {
-            if !name.trim().is_empty() {
-                record.name = name.trim().to_owned();
-            }
-        } else if !line.is_empty() && !line.starts_with('#') {
-            record.files.push(line.to_owned());
-        }
-    }
-    record
-}
-
-fn detect_helix_scaler(ctx: &mut Ctx) -> Vec<ForeignInstall> {
-    let dir = ctx.dir.clone();
-    let record_path = dir.join(HX_SCALER_FILES);
-    if !record_path.is_file() {
-        return Vec::new();
-    }
+/// `HelixSR-Scaler.files` is HelixSR's own record: `hx_install` updates and removes that install
+/// natively, whatever the "installed by" line says (the release's bridge writes its own), so it
+/// is never reported. Its proxy DLL is accounted for.
+fn detect_helix_scaler(ctx: &mut Ctx) {
+    let record_path = ctx.dir.join(HX_SCALER_FILES);
     let Ok(text) = fs::read_to_string(&record_path) else {
-        return Vec::new();
+        return;
     };
-    let record = parse_scaler_record(&text);
-    let owner = owner_of(&record.by);
-    let proxy = proxy_canonical(&record.name).map(str::to_owned);
-    if let Some(p) = &proxy {
-        ctx.explained.insert(p.to_lowercase());
+    let proxy = proxy_canonical(&scaler_record_name(&text));
+    if let Some(proxy) = proxy {
+        ctx.explained.insert(proxy.to_lowercase());
     }
-    if matches!(owner, Owner::Ours) {
-        ctx.ours = true;
-        return Vec::new();
-    }
-    let mut install = ForeignInstall::new(tool_of(&owner), ForeignKind::HelixSrScaler, &dir);
-    install.markers.push(record_path.clone());
-    match &proxy {
-        None => install.demote(ManualReason::InvalidRecord),
-        Some(name) => {
-            install.proxy_dll = Some(name.clone());
-            let path = dir.join(name);
-            if !path.is_file() {
-                install.demote(ManualReason::ProxyMissing);
-            } else {
-                install.markers.push(path.clone());
-                let sig = scan_signatures(&path);
-                if !(sig.optiscaler || sig.helix_scaler) {
-                    install.demote(ManualReason::FileReplaced);
-                }
-            }
-        }
-    }
-
-    // The game's files the Scaler replaced, relative layout preserved.
-    let backup_root = dir.join(HX_SCALER_BACKUP);
-    if backup_root.is_dir() {
-        install.markers.push(backup_root.clone());
-        for entry in WalkDir::new(&backup_root)
-            .follow_links(false)
-            .into_iter()
-            .filter_map(Result::ok)
-            .filter(|e| e.file_type().is_file())
-        {
-            if let Ok(rel) = entry.path().strip_prefix(&backup_root) {
-                install.backups.push(BackupPair {
-                    backup: entry.path().to_path_buf(),
-                    original: dir.join(rel),
-                });
-            }
-        }
-        install.backups.sort_by(|a, b| a.backup.cmp(&b.backup));
-        install.empty_dirs.push(backup_root.clone());
-        for pair in &install.backups {
-            install
-                .empty_dirs
-                .extend(ancestors_below(&dir, &pair.backup));
-        }
-    }
-
-    let restored: BTreeSet<PathBuf> = install.backups.iter().map(|p| p.original.clone()).collect();
-    let mut created: Vec<PathBuf> = Vec::new();
-    let mut files: Vec<String> = record.files.clone();
-    files.extend(HX_SCALER_MADE.iter().map(|s| (*s).to_owned()));
-    for folder in [HX_FSRFG, HX_FOLDER] {
-        files.extend(HX_FOLDER_MADE.iter().map(|n| format!("{folder}/{n}")));
-    }
-    for file in &files {
-        let Some(rel) = safe_relative(file) else {
-            install.demote(ManualReason::UnsafePath(PathBuf::from(file)));
-            continue;
-        };
-        let path = dir.join(&rel);
-        if restored.contains(&path) || !present(&path) || created.contains(&path) {
-            continue;
-        }
-        install.empty_dirs.extend(ancestors_below(&dir, &path));
-        created.push(path);
-    }
-    install.created = created;
-    install.created.push(record_path);
-    install.empty_dirs = depth_sorted(std::mem::take(&mut install.empty_dirs));
-    if let Some(name) = &proxy {
-        install
-            .launch_fragments
-            .extend(override_fragment(name, true).filter(|_| stem_of(name) != "dxgi"));
-    }
-    vec![install]
+    let dir = ctx.dir.clone();
+    let paths = [
+        HX_SCALER_FILES,
+        HX_SCALER_BACKUP,
+        HX_FOLDER,
+        HX_FSRFG,
+        "HelixSR-Scaler-remove.sh",
+        "HelixSR-previous.zip",
+        "OptiScaler.log",
+    ]
+    .iter()
+    .map(|n| dir.join(n))
+    .chain(proxy.map(|p| dir.join(p)))
+    .collect();
+    ctx.own_record(paths, proxy);
 }
 
 fn ini_restore_from_record(
@@ -1167,15 +1119,28 @@ fn detect_official_optihelix(ctx: &mut Ctx) -> Vec<ForeignInstall> {
     let get = |key: &str| obj.and_then(|o| o.get(key));
     let route = get("route").and_then(Value::as_str).unwrap_or("");
     let has_previous = get("previous").is_some();
-    if !has_previous && route != "optiscaler" && route != "dlss" {
-        return Vec::new(); // not a record of HelixSR in OptiScaler
-    }
     let owner = owner_of(get("installed_by").and_then(Value::as_str).unwrap_or(""));
+    if !has_previous && route != "optiscaler" && route != "dlss" {
+        // Not a record of HelixSR in OptiScaler. A drop-in record kept in the `HelixSR` folder
+        // (the "direct" route) is HelixSR's own format as well.
+        if route == "direct" || matches!(owner, Owner::Ours) {
+            let mut paths = vec![record_path];
+            for file in get("files").and_then(Value::as_array).into_iter().flatten() {
+                if let Some(stem) = file.as_str().map(stem_of) {
+                    paths.push(dir.join(format!("{stem}.dll")));
+                    paths.push(dir.join(format!("{stem}.original.dll")));
+                }
+            }
+            ctx.own_record(paths, None);
+        }
+        return Vec::new();
+    }
     if matches!(owner, Owner::Ours) {
-        ctx.ours = true;
-        if let Some(name) = get("optiscaler").and_then(Value::as_str) {
+        let name = get("optiscaler").and_then(Value::as_str).map(str::to_owned);
+        if let Some(name) = &name {
             ctx.explained.insert(name.to_lowercase());
         }
+        ctx.own_record(vec![folder], name.as_deref());
         return Vec::new();
     }
     if has_previous {
@@ -1212,12 +1177,14 @@ fn detect_official_optihelix(ctx: &mut Ctx) -> Vec<ForeignInstall> {
         install.launch_fragments = NVAPI_ENV.iter().map(|s| (*s).to_owned()).collect();
         return vec![install];
     }
-    // HelixSR's own setup (1.7+): the record's fields are not fully verified.
-    let mut install = ForeignInstall::new(tool_of(&owner), ForeignKind::OptiHelix, &dir);
-    install.markers.push(record_path);
-    install.markers.push(folder);
-    install.demote(ManualReason::UnverifiedLayout);
-    vec![install]
+    // HelixSR's own record (OptiScaler or DLSS way, no `previous`): `hx_install` reads and manages
+    // it whoever ran the installer.
+    let name = get("optiscaler").and_then(Value::as_str).map(str::to_owned);
+    if let Some(name) = &name {
+        ctx.explained.insert(name.to_lowercase());
+    }
+    ctx.own_record(vec![folder], name.as_deref());
+    Vec::new()
 }
 
 fn detect_anr(ctx: &mut Ctx) -> Vec<ForeignInstall> {
@@ -1327,17 +1294,7 @@ fn detect_unexplained(ctx: &Ctx, found: &[ForeignInstall]) -> Vec<ForeignInstall
     }
     // HelixSR's drop-in with no record (a HelixSR DLL where the game's FSR DLL was).
     let covered: BTreeSet<&PathBuf> = found.iter().flat_map(|i| i.markers.iter()).collect();
-    let own_helix_record = [dir.join(HX_MARKER), dir.join(HX_FOLDER).join(HX_MARKER)]
-        .iter()
-        .any(|p| {
-            read_json(p)
-                .and_then(|v| {
-                    v.get("installed_by")
-                        .and_then(Value::as_str)
-                        .map(|by| matches!(owner_of(by), Owner::Ours))
-                })
-                .unwrap_or(false)
-        });
+    let own_helix_record = ctx.own_helix;
     for name in [
         "amd_fidelityfx_upscaler_dx12.dll",
         "amd_fidelityfx_dx12.dll",

@@ -557,29 +557,29 @@ fn make_plain_game_for_helix(exe: &Path) {
     );
 }
 
+/// Every wording of the "installed by" text (and none at all) in HelixSR's own drop-in record.
+const INSTALLED_BY_WORDINGS: [Option<&str>; 8] = [
+    None,
+    Some(""),
+    Some("HelixSR setup"),
+    Some("HelixSR Desktop"),
+    Some("HelixSR Manager"),
+    Some("Scaler Assistant"),
+    Some("FG-Scaler Assistant 0.3.0"),
+    Some("Decky MultiFrameGen"),
+];
+
 #[test]
-fn helixsr_dropin_is_detected_and_taken_over() {
-    let before = TestDir::new();
-    make_plain_game_for_helix(before.path());
-    let tmp = TestDir::new();
-    let game = tmp.join("Game");
-    make_plain_game_for_helix(&game);
-    fs::remove_file(game.join("amd_fidelityfx_upscaler_dx12.dll")).unwrap();
-    make_helix_dropin(&game, None);
-
-    let install = only(detect_foreign(&game, &game));
-    assert_eq!(install.tool, ForeignTool::HelixSrSetup);
-    assert_eq!(install.kind, ForeignKind::HelixSrDropIn);
-    assert_eq!(install.proxy_dll, None);
-    assert_eq!(install.confidence, Confidence::High);
-    assert_eq!(install.backups.len(), 1);
-    assert_eq!(
-        install.backups[0].backup,
-        game.join("amd_fidelityfx_upscaler_dx12.original.dll")
-    );
-
-    apply_takeover(&takeover_plan(&install)).unwrap();
-    assert_eq!(tree(&game), tree(before.path()));
+fn helixsr_dropin_in_helixsrs_own_format_is_not_foreign_whoever_installed_it() {
+    // Changed by T56: this asserted that such an install was `HelixSrSetup`, High, with a backup.
+    for by in INSTALLED_BY_WORDINGS {
+        let tmp = TestDir::new();
+        let game = tmp.join("Game");
+        make_plain_game_for_helix(&game);
+        fs::remove_file(game.join("amd_fidelityfx_upscaler_dx12.dll")).unwrap();
+        make_helix_dropin(&game, by);
+        assert!(detect_foreign(&game, &game).is_empty(), "{by:?}");
+    }
 }
 
 #[test]
@@ -590,10 +590,27 @@ fn helixsr_dropin_is_found_below_the_exe_folder_and_by_manager_marker() {
     let sub = root.join("content/fsr");
     mkdir(&exe);
     write(exe.join("game.exe"), b"MZ");
-    make_helix_dropin(&sub, None);
+    write(
+        sub.join("amd_fidelityfx_upscaler_dx12.dll"),
+        fake_dll(&["game ffx upscaler"]),
+    );
+    write(
+        sub.join("amd_fidelityfx_upscaler_dx12.helixsr-disabled.dll"),
+        helixsr_dll("1.9.3", false, b""),
+    );
+    write(
+        sub.join("helixsr-install.json"),
+        r#"{"helixsr": "1.9.3", "files": ["amd_fidelityfx_upscaler_dx12.dll"]}"#,
+    );
     let install = only(detect_foreign(&exe, &root));
     assert_eq!(install.dir, sub);
     assert_eq!(install.confidence, Confidence::High);
+    // Changed by T56: the same folder with a `.original.dll` (HelixSR's own format) is not foreign.
+    let own = tmp.join("Own");
+    mkdir(&own);
+    write(own.join("game.exe"), b"MZ");
+    make_helix_dropin(&own.join("content/fsr"), None);
+    assert!(detect_foreign(&own, &own).is_empty());
 
     // A disabled install (HelixSR Manager parks its DLL under another name).
     let tmp = TestDir::new();
@@ -628,7 +645,9 @@ fn helixsr_dropin_is_found_below_the_exe_folder_and_by_manager_marker() {
 }
 
 #[test]
-fn helixsr_dropin_replaced_by_a_game_update_is_manual() {
+fn helixsr_dropin_replaced_by_a_game_update_is_still_helixsrs_own() {
+    // Changed by T56: this was a Low foreign install (`FileReplaced`); `hx_install` reports the
+    // updated game DLL itself (`GameUpdated`), so it is not foreign.
     let tmp = TestDir::new();
     let game = tmp.join("Game");
     write(game.join("game.exe"), b"MZ");
@@ -637,20 +656,39 @@ fn helixsr_dropin_replaced_by_a_game_update_is_manual() {
         game.join("amd_fidelityfx_upscaler_dx12.dll"),
         fake_dll(&["game ffx, updated"]),
     );
+    assert!(detect_foreign(&game, &game).is_empty());
+}
+
+#[test]
+fn helixsr_dropin_whose_backup_is_gone_is_manual() {
+    let tmp = TestDir::new();
+    let game = tmp.join("Game");
+    write(game.join("game.exe"), b"MZ");
+    make_helix_dropin(&game, None);
+    fs::remove_file(game.join("amd_fidelityfx_upscaler_dx12.original.dll")).unwrap();
     let install = only(detect_foreign(&game, &game));
+    assert_eq!(install.kind, ForeignKind::HelixSrDropIn);
     assert_eq!(install.confidence, Confidence::Low);
-    assert!(manual_reasons(takeover_plan(&install)).contains(&ManualReason::FileReplaced));
+    assert!(matches!(
+        manual_reasons(takeover_plan(&install)).as_slice(),
+        [ManualReason::BackupMissing(_)]
+    ));
 }
 
 #[test]
 fn hlx_fsr4_drop_in_counts_as_helixsr() {
+    // Changed by T56: with its `.original.dll` the HLX FSR 4 drop-in is HelixSR's own format;
+    // without it the install is still recognised (as a Low foreign one).
     let tmp = TestDir::new();
     let game = tmp.join("Game");
     write(game.join("game.exe"), b"MZ");
     make_helix_dropin(&game, None);
     write(game.join("amd_fidelityfx_upscaler_dx12.dll"), hlx_dll(true));
+    assert!(detect_foreign(&game, &game).is_empty());
+    fs::remove_file(game.join("amd_fidelityfx_upscaler_dx12.original.dll")).unwrap();
     let install = only(detect_foreign(&game, &game));
-    assert_eq!(install.confidence, Confidence::High);
+    assert_eq!(install.kind, ForeignKind::HelixSrDropIn);
+    assert_eq!(install.confidence, Confidence::Low);
 }
 
 #[test]
@@ -693,54 +731,41 @@ fn make_helix_scaler(exe: &Path, by: &str) {
 }
 
 #[test]
-fn helixsr_scaler_is_detected_and_taken_over() {
-    let before = TestDir::new();
-    write(before.join("game.exe"), b"MZ game");
-    write(before.join("dxgi.dll"), fake_dll(&["game dxgi"]));
-
-    let tmp = TestDir::new();
-    let game = tmp.join("Game");
-    make_helix_scaler(&game, "HelixSR setup");
-    let install = only(detect_foreign(&game, &game));
-    assert_eq!(install.tool, ForeignTool::HelixSrSetup);
-    assert_eq!(install.kind, ForeignKind::HelixSrScaler);
-    assert_eq!(install.proxy_dll.as_deref(), Some("dxgi.dll"));
-    assert_eq!(install.confidence, Confidence::High);
-    assert_eq!(install.backups.len(), 1);
-    assert_eq!(install.backups[0].original, game.join("dxgi.dll"));
-    assert!(
-        install.launch_fragments.is_empty(),
-        "dxgi needs no override"
-    );
-
-    let plan = takeover_plan(&install);
-    apply_takeover(&plan).unwrap();
-    assert_eq!(tree(&game), tree(before.path()));
+fn helixsr_scaler_record_is_not_foreign_whatever_the_installed_by_text_says() {
+    // Changed by T56: these were foreign installs (tool by wording, High, taken over).
+    for by in [
+        "HelixSR setup",
+        "HelixSR Desktop",
+        "HelixSR Manager",
+        "Scaler Assistant",
+        "FG-Scaler Assistant 0.3.0",
+        "Decky MultiFrameGen",
+        "",
+    ] {
+        let tmp = TestDir::new();
+        let game = tmp.join("Game");
+        make_helix_scaler(&game, by);
+        assert!(detect_foreign(&game, &game).is_empty(), "{by:?}");
+    }
 }
 
 #[test]
-fn helixsr_scaler_with_another_proxy_name_adds_an_override_fragment() {
+fn helixsr_scaler_with_another_proxy_name_is_accounted_for() {
     let tmp = TestDir::new();
     let game = tmp.join("Game");
-    make_helix_scaler(&game, "Decky MultiFrameGen");
+    make_helix_scaler(&game, "HelixSR Desktop");
     fs::rename(game.join("dxgi.dll"), game.join("winmm.dll")).unwrap();
     let record = fs::read_to_string(game.join("HelixSR-Scaler.files"))
         .unwrap()
         .replace("name=dxgi.dll", "name=winmm.dll")
         .replace("\ndxgi.dll\n", "\nwinmm.dll\n");
     write(game.join("HelixSR-Scaler.files"), record);
-    fs::remove_file(game.join("HelixSR-Scaler-backup/dxgi.dll")).unwrap();
-    let install = only(detect_foreign(&game, &game));
-    assert_eq!(install.tool, ForeignTool::DeckyMultiFrameGen);
-    assert_eq!(install.proxy_dll.as_deref(), Some("winmm.dll"));
-    assert_eq!(
-        install.launch_fragments,
-        vec!["WINEDLLOVERRIDES=\"winmm=n,b\""]
-    );
+    // Neither reported as foreign nor as an unrecorded OptiScaler build.
+    assert!(detect_foreign(&game, &game).is_empty());
 }
 
 #[test]
-fn helixsr_scaler_record_with_an_escaping_path_is_manual() {
+fn helixsr_scaler_record_with_an_escaping_path_is_never_acted_on() {
     let tmp = TestDir::new();
     let game = tmp.join("Game");
     make_helix_scaler(&game, "HelixSR setup");
@@ -749,12 +774,7 @@ fn helixsr_scaler_record_with_an_escaping_path_is_manual() {
     let mut record = fs::read_to_string(game.join("HelixSR-Scaler.files")).unwrap();
     record.push_str("../precious.txt\n");
     write(game.join("HelixSR-Scaler.files"), record);
-    let install = only(detect_foreign(&game, &game));
-    assert_eq!(install.confidence, Confidence::Low);
-    assert!(matches!(
-        manual_reasons(takeover_plan(&install)).as_slice(),
-        [ManualReason::UnsafePath(_)]
-    ));
+    assert!(detect_foreign(&game, &game).is_empty());
     assert!(outside.is_file());
 }
 
@@ -873,7 +893,8 @@ fn helixsr_ngx_way_by_manager_and_official_setup_records() {
     let ini = install.ini_restore.as_ref().unwrap();
     assert!(ini.previous.contains_key("Libraries/NvngxPath"));
 
-    // HelixSR's own setup (1.7+): the record layout is unverified.
+    // HelixSR's own setup (1.7+, any "installed by"): HelixSR's own record, not foreign
+    // (changed by T56: it was a Low `UnverifiedLayout` install).
     let game = tmp.join("Game2");
     write(game.join("game.exe"), b"MZ");
     write(game.join("OptiScaler.ini"), "[Upscalers]\n");
@@ -881,14 +902,12 @@ fn helixsr_ngx_way_by_manager_and_official_setup_records() {
         game.join("HelixSR/helixsr-install.json"),
         r#"{"helixsr": "1.9.3", "route": "optiscaler"}"#,
     );
-    let install = only(detect_foreign(&game, &game));
-    assert_eq!(install.tool, ForeignTool::HelixSrSetup);
-    assert_eq!(install.kind, ForeignKind::OptiHelix);
-    assert_eq!(install.confidence, Confidence::Low);
-    assert_eq!(
-        manual_reasons(takeover_plan(&install)),
-        vec![ManualReason::UnverifiedLayout]
+    assert!(detect_foreign(&game, &game).is_empty());
+    write(
+        game.join("HelixSR/helixsr-install.json"),
+        r#"{"helixsr": "1.9.3", "route": "optiscaler", "installed_by": "HelixSR Desktop"}"#,
     );
+    assert!(detect_foreign(&game, &game).is_empty());
 }
 
 // ---------------------------------------------------------------------------------------------

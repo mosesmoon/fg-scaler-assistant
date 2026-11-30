@@ -230,35 +230,9 @@ impl Fx {
 fn apply_scaler(service: &mut Service, app: u32) -> fgsa_service::scaler_ops::ApplyResult {
     let backend = BackendId::HelixSr(HxWay::Scaler);
     let answers = service.plan(&id(app), backend).unwrap().confirmations;
-    let result = service
+    service
         .apply(&id(app), backend, &answers)
-        .unwrap_or_else(|e| panic!("{e:?}"));
-    claim_the_record(service, app);
-    result
-}
-
-/// The release's installer writes `# HelixSR Scaler, installed by <who>` in its record, and the
-/// detection of other tools' installs counts a record that does not name this project as
-/// another tool's. The stand-in installer names HelixSR Desktop; the record is rewritten the way
-/// a record of this project reads, so the game is not taken for a foreign install afterwards
-/// (see the report: the real installer's text decides this in practice).
-fn claim_the_record(service: &mut Service, app: u32) {
-    let game = service.game(&id(app)).unwrap().clone();
-    let exe_dir = game.layout.as_ref().unwrap().exe_dir.clone().unwrap();
-    let path = exe_dir.join("HelixSR-Scaler.files");
-    let text = fs::read_to_string(&path).unwrap();
-    let claimed: Vec<String> = text
-        .lines()
-        .map(|line| {
-            if line.starts_with("# HelixSR Scaler, installed by ") {
-                "# HelixSR Scaler, installed by FG-Scaler Assistant".to_owned()
-            } else {
-                line.to_owned()
-            }
-        })
-        .collect();
-    fs::write(&path, claimed.join("\n") + "\n").unwrap();
-    service.scan().unwrap();
+        .unwrap_or_else(|e| panic!("{e:?}"))
 }
 
 fn config() -> HxFgConfig {

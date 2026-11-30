@@ -75,17 +75,6 @@ fn world() -> Option<World> {
             }),
         )
         .unwrap();
-    // The stand-in installer's record names HelixSR Desktop; see the service tests.
-    let record = bin.join("HelixSR-Scaler.files");
-    let text = fs::read_to_string(&record).unwrap();
-    fs::write(
-        &record,
-        text.replace(
-            "installed by HelixSR Desktop",
-            "installed by FG-Scaler Assistant",
-        ),
-    )
-    .unwrap();
     backend
         .call("games.scan", json!({ "task_id": "again" }))
         .unwrap();

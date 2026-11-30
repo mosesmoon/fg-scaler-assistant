@@ -21,7 +21,7 @@ use walkdir::WalkDir;
 
 use crate::foreign::{
     Confidence, ForeignTool, PROXY_LIKE, TAKEOVER_BACKUP_DIR, detect_foreign, lexically_inside,
-    restorable_names, scan_signatures,
+    own_helixsr_records, restorable_names, scan_signatures,
 };
 use crate::layout::{
     HX_FOLDER, HX_FSRFG, HX_SCALER_BACKUP, HX_SCALER_FILES, OPTI_INI, SCALER_FOLDER, SCALER_MARKER,
@@ -233,12 +233,16 @@ pub fn find_leftovers(
             protected.push(pair.original.clone());
         }
     }
+    // Installs in HelixSR's own formats are not "foreign", but they are in use all the same.
+    let own = own_helixsr_records(exe_dir, install_dir);
+    protected.extend(own.paths);
     // A proxy some record accounts for is not an orphan, whatever the record's confidence.
-    let recorded_proxies: BTreeSet<String> = installs
+    let mut recorded_proxies: BTreeSet<String> = installs
         .iter()
         .filter(|i| !i.reasons.contains(&crate::foreign::ManualReason::NoRecord))
         .filter_map(|i| i.proxy_dll.as_ref().map(|p| p.to_lowercase()))
         .collect();
+    recorded_proxies.extend(own.proxies);
 
     let mut scan = Scan {
         install_dir,
