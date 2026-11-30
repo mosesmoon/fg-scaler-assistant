@@ -1,0 +1,36 @@
+/* The page around the app: @fgsa/ui styles nothing outside its own wrapper, so the window's
+   background and the fatal screen are set here. */
+html,
+body,
+#root {
+  margin: 0;
+  min-height: 100%;
+}
+body {
+  background: #0a0a0c;
+  overflow-x: hidden;
+}
+@media (prefers-color-scheme: light) {
+  body {
+    background: #eef0f3;
+  }
+}
+.fgsa-desktop-fatal {
+  display: grid;
+  min-height: 100vh;
+  place-items: center;
+  padding: 24px;
+}
+.fgsa-app__banners > * + * {
+  margin-top: 8px;
+}
+/* The overlay window is transparent: nothing paints outside the card. */
+body.fgsa-overlay-page {
+  background: transparent;
+  overflow: hidden;
+}
+.fgsa-overlay-stage {
+  box-sizing: border-box;
+  padding: 16px;
+  width: 100%;
+}
