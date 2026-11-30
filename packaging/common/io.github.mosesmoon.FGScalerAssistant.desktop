@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=FG-Scaler Assistant
+Name[zh_TW]=FG-Scaler 助手
+GenericName=Frame generation and upscaler manager
+GenericName[zh_TW]=補幀與升頻管理工具
+Comment=Manage frame generation and upscalers for Steam, Heroic and Lutris games
+Comment[zh_TW]=為 Steam、Heroic、Lutris 遊戲管理補幀與升頻
+Exec=fg-scaler-assistant
+Icon=io.github.mosesmoon.FGScalerAssistant
+Terminal=false
+Categories=Utility;
+Keywords=OptiScaler;FSR;DLSS;MAKO;frame generation;upscaler;Steam;Heroic;Lutris;
+StartupWMClass=fgsa-desktop
+StartupNotify=true

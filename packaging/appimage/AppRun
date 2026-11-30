@@ -1,0 +1,10 @@
+#!/bin/sh
+# AppRun for FG-Scaler Assistant: points the app at the bundled static 7-Zip and starts it.
+# The system WebKitGTK 4.1 is used (it is not bundled).
+self="$(readlink -f "$0")"
+here="${self%/*}"
+if [ -z "${FGSA_7Z:-}" ] && [ -x "$here/usr/lib/fg-scaler-assistant/7zzs" ]; then
+    FGSA_7Z="$here/usr/lib/fg-scaler-assistant/7zzs"
+    export FGSA_7Z
+fi
+exec "$here/usr/bin/fgsa-desktop" "$@"

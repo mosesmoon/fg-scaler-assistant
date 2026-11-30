@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.mosesmoon.FGScalerAssistant</id>
+  <name>FG-Scaler Assistant</name>
+  <name xml:lang="zh-TW">FG-Scaler 助手</name>
+  <summary>Frame generation and upscaling for your Linux games in one place</summary>
+  <summary xml:lang="zh-TW">在同一個地方管理 Linux 遊戲的補幀與升頻</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <developer id="io.github.mosesmoon"><name>mosesmoon</name></developer>
+  <url type="homepage">https://github.com/mosesmoon/fg-scaler-assistant</url>
+  <url type="bugtracker">https://github.com/mosesmoon/fg-scaler-assistant/issues</url>
+  <description>
+    <p>FG-Scaler Assistant installs, updates and removes frame generation (MAKO) and upscalers (OptiScaler, FSR 4, HelixSR and others) for games from Steam, Heroic and Lutris.</p>
+    <p>It keeps a backup of every file it changes, tells you what is installed in each game, and can restore a game to its original state.</p>
+    <p xml:lang="zh-TW">FG-Scaler 助手可為 Steam、Heroic、Lutris 的遊戲安裝、更新與移除補幀（MAKO）與升頻（OptiScaler、FSR 4、HelixSR 等）元件。</p>
+    <p xml:lang="zh-TW">它會替每個被修改的檔案留下備份，顯示每款遊戲目前安裝了什麼，並能把遊戲還原成原本的狀態。</p>
+  </description>
+  <launchable type="desktop-id">io.github.mosesmoon.FGScalerAssistant.desktop</launchable>
+  <provides>
+    <binary>fg-scaler-assistant</binary>
+  </provides>
+  <categories>
+    <category>Utility</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+  <releases>
+    <release version="0.1.0" date="2026-11-30">
+      <description>
+        <p>First release.</p>
+        <p xml:lang="zh-TW">第一個版本。</p>
+      </description>
+    </release>
+  </releases>
+</component>
