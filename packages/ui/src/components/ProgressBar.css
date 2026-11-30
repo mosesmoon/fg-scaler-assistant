@@ -1,0 +1,15 @@
+.fgsa-progress-wrap { display: flex; align-items: center; gap: var(--space-2); }
+.fgsa-progress { flex: 1 1 auto; height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
+.fgsa-progress > i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--grad-accent);
+  transition: width var(--dur-base) var(--ease-standard);
+}
+.fgsa-progress--indeterminate > i { width: 30%; margin-left: 0; animation: fgsa-indeterminate 1.4s ease-in-out infinite; }
+.fgsa-progress__value { font-size: var(--text-small); color: var(--text-muted); font-variant-numeric: tabular-nums; min-width: 3ch; text-align: right; }
+@keyframes fgsa-indeterminate { 0% { margin-left: -30%; } 100% { margin-left: 100%; } }
+@media (prefers-reduced-motion: reduce) {
+  .fgsa-progress--indeterminate > i { animation: none; margin-left: 35%; }
+}

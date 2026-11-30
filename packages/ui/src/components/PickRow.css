@@ -1,0 +1,33 @@
+.fgsa-pick {
+  display: grid;
+  grid-template-columns: 22px 34px minmax(0, 1fr) auto;
+  grid-template-areas: "check icon name size" "check icon desc desc";
+  gap: 2px 12px;
+  align-items: center;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--field);
+}
+.fgsa-pick__check { grid-area: check; align-self: center; margin: 0; }
+.fgsa-pick__icon {
+  grid-area: icon;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--field);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+}
+.fgsa-pick__icon.is-fg { color: var(--fg); background: var(--fg-bg); border-color: var(--fg-border); }
+.fgsa-pick__icon.is-sr { color: var(--sr); background: var(--sr-bg); border-color: var(--sr-border); }
+.fgsa-pick__icon.is-na { border: 1px dashed var(--border-strong); background: transparent; }
+.fgsa-pick__name { grid-area: name; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-weight: var(--weight-semibold); cursor: pointer; }
+.fgsa-pick__size { grid-area: size; color: var(--text-muted); font-size: var(--text-small); white-space: nowrap; }
+.fgsa-pick__desc { grid-area: desc; color: var(--text-muted); font-size: var(--text-small); line-height: var(--lh-small); }
+.fgsa-pick.is-on { border-color: var(--border-strong); background: var(--panel-2); }
+.fgsa-pick.is-na { border-style: dashed; background: transparent; }
+.fgsa-pick.is-na .fgsa-pick__name { color: var(--text-muted); cursor: not-allowed; }
+.fgsa-pick.is-na .fgsa-pick__desc .fgsa-icon { color: var(--danger); }

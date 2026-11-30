@@ -1,0 +1,6 @@
+.fgsa-kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px; margin: 0; font-size: var(--text-small); line-height: var(--lh-small); }
+.fgsa-kv__row { display: contents; }
+.fgsa-kv dt { color: var(--text-muted); }
+.fgsa-kv dd { display: flex; align-items: center; gap: 6px; margin: 0; min-width: 0; }
+.fgsa-kv__value { min-width: 0; overflow-wrap: anywhere; }
+.fgsa-kv dd.fgsa-mono { color: var(--text); font-size: var(--text-caption); }

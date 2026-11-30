@@ -1,0 +1,24 @@
+/* Layout of the gallery only; every rule is scoped to .pv-* inside the wrapper element. */
+.pv-page { max-width: 1280px; margin: 0 auto; padding: 20px 24px 60px; display: flex; flex-direction: column; gap: 28px; }
+.pv-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; position: sticky; top: 0; z-index: 20; padding: 10px 0; }
+.pv-bar h1 { font: 700 18px/24px var(--font-display); margin: 0 12px 0 0; }
+.pv-section { display: flex; flex-direction: column; gap: 12px; }
+.pv-section > h2 { margin: 0; padding-bottom: 6px; border-bottom: 1px solid var(--border); font: 600 16px/22px var(--font-display); }
+.pv-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.pv-col { display: flex; flex-direction: column; gap: 10px; }
+.pv-grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.pv-grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.pv-label { color: var(--text-muted); font: 500 11px/16px var(--font-body); text-transform: none; }
+.pv-box { padding: 12px; border: 1px dashed var(--border-strong); border-radius: 12px; }
+.pv-deck { width: 300px; padding: 10px 14px; border-radius: 6px; background: #171b22; }
+.pv-screen {
+  position: relative;
+  min-height: 190px;
+  padding: 18px;
+  border-radius: 14px;
+  background: radial-gradient(circle at 30% 40%, #ffb36b55, transparent 40%), radial-gradient(circle at 75% 60%, #3d7fd166, transparent 45%), linear-gradient(160deg, #1a2a3a, #3a2a4a 50%, #10151c);
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+}
+@media (max-width: 1000px) { .pv-grid2, .pv-grid3 { grid-template-columns: 1fr; } }

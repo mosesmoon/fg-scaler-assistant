@@ -1,0 +1,49 @@
+.fgsa-wizard {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  width: 100%;
+  max-width: 1040px;
+  margin: 0 auto;
+  overflow: hidden;
+  border-radius: var(--radius-xl);
+  background: var(--popover);
+  box-shadow: var(--shadow-dialog);
+}
+.fgsa-wizard__side { display: flex; flex-direction: column; gap: 6px; padding: var(--space-5); background: var(--panel); border-right: 1px solid var(--border); }
+.fgsa-wizard__brand {
+  margin: 0 0 12px;
+  font: var(--weight-bold) var(--text-title) / var(--lh-title) var(--font-display);
+  background: var(--grad-brand-text);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.fgsa-wizard__steps { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.fgsa-wstep { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; color: var(--text-muted); font-weight: var(--weight-medium); }
+.fgsa-wstep__n {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1.5px solid var(--border-strong);
+  font-size: 11px;
+  font-weight: 700;
+}
+.fgsa-wstep--done .fgsa-wstep__n { background: var(--ok-bg); border-color: var(--ok-border); color: var(--ok); }
+.fgsa-wstep--now { color: var(--text); background: var(--glass-base); box-shadow: inset 0 0 0 1px var(--border-strong); }
+.fgsa-wstep--now .fgsa-wstep__n { background: var(--grad-primary); border-color: transparent; color: #fff; }
+.fgsa-wizard__main { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; padding: var(--space-6); }
+.fgsa-wizard__content { flex: 1 1 auto; min-width: 0; }
+.fgsa-wizard__step { display: flex; flex-direction: column; gap: var(--space-3); }
+.fgsa-wizard__title { margin: 0; font: var(--weight-semibold) var(--text-title) / var(--lh-title) var(--font-display); }
+.fgsa-wizard__desc { margin: 0; color: var(--text-muted); }
+.fgsa-wizard__footer { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); padding-top: var(--space-3); border-top: 1px solid var(--border); }
+.fgsa-wizard__spacer { flex: 1 1 auto; }
+@media (max-width: 1000px) {
+  .fgsa-wizard { grid-template-columns: 1fr; }
+  .fgsa-wizard__side { flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--border); }
+  .fgsa-wizard__brand { width: 100%; margin-bottom: 4px; }
+  .fgsa-wizard__steps { flex-direction: row; flex-wrap: wrap; }
+}

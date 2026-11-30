@@ -1,0 +1,20 @@
+.fgsa-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: var(--radius-xs);
+  font: var(--weight-semibold) var(--text-caption) / 1 var(--font-body);
+  letter-spacing: .2px;
+  white-space: nowrap;
+}
+.fgsa-tag--recommended { color: var(--rec-fg); background: var(--rec-bg); }
+.fgsa-tag--experimental { color: var(--fg); border: 1px dashed var(--fg-border); background: transparent; }
+.fgsa-tag--antiCheat { color: var(--warn); border: 1px solid var(--warn-border); }
+.fgsa-tag--restart { color: var(--warn); background: var(--warn-bg); }
+.fgsa-tag--neutral { color: var(--text-muted); background: var(--idle-bg); border: 1px solid var(--border); }
+.fgsa-tag--fgTech { color: var(--fg); background: var(--fg-bg); border: 1px solid var(--fg-border); }
+.fgsa-tag--inUse { color: var(--ok); border: 1px solid var(--ok-border); }
+.fgsa-tag--modified { color: var(--warn); background: transparent; padding: 0; height: auto; }
+.fgsa-tag__dot { width: 7px; height: 7px; border-radius: 50%; background: var(--warn); }

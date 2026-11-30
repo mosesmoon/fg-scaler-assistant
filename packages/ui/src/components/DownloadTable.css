@@ -1,0 +1,9 @@
+.fgsa-dl { width: 100%; border-collapse: collapse; font-size: var(--text-small); }
+.fgsa-dl th,
+.fgsa-dl td { padding: 6px 0; border-top: 1px solid var(--border); vertical-align: top; text-align: left; font-weight: var(--weight-regular); }
+.fgsa-dl__name { color: var(--text); }
+.fgsa-dl__source { display: block; color: var(--text-muted); font-size: var(--text-caption); line-height: var(--lh-caption); overflow-wrap: anywhere; }
+.fgsa-dl__license { padding-left: 12px; color: var(--text-muted); }
+.fgsa-dl td.fgsa-dl__size { text-align: right; white-space: nowrap; color: var(--text-muted); padding-left: 12px; font-variant-numeric: tabular-nums; }
+.fgsa-dl__total th,
+.fgsa-dl__total td { font-weight: var(--weight-semibold); color: var(--text); }

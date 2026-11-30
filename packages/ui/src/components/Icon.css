@@ -1,0 +1,15 @@
+.fgsa-icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vertical-align: -3px;
+}
+.fgsa-icon--sm { width: 13px; height: 13px; vertical-align: -2px; }
+.fgsa-icon--md { width: 16px; height: 16px; }
+.fgsa-icon--lg { width: 20px; height: 20px; }
+.fgsa-icon--xl { width: 28px; height: 28px; }

@@ -1,0 +1,84 @@
+.fgsa-opts { display: flex; flex-direction: column; gap: 6px; }
+.fgsa-opts.is-disabled { opacity: .6; }
+
+.fgsa-opt {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: start;
+  gap: 4px 10px;
+  padding: 9px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--field);
+}
+.fgsa-opt > .fgsa-opt__radio-btn { grid-column: 1; }
+.fgsa-opt > .fgsa-opt__tags { grid-column: 2; }
+.fgsa-opt > .fgsa-opt__side { grid-column: 3; }
+.fgsa-opt > .fgsa-opt__desc,
+.fgsa-opt > .fgsa-opt__why,
+.fgsa-opt > .fgsa-opt__note { grid-column: 1 / -1; padding-left: 28px; }
+.fgsa-opt > .fgsa-subopts { grid-column: 1 / -1; }
+.fgsa-opt.is-on { border-color: var(--sr-border); background: var(--sr-bg); box-shadow: inset 0 0 0 1px var(--sr-border); }
+.fgsa-opt.is-na { background: transparent; border-style: dashed; }
+
+.fgsa-opt__radio-btn {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.fgsa-opt.is-na > .fgsa-opt__radio-btn,
+.fgsa-subopt.is-na > .fgsa-opt__radio-btn { cursor: not-allowed; }
+.fgsa-opt__radio {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  border-radius: 50%;
+  border: 1.5px solid var(--border-strong);
+}
+.fgsa-opt__radio-btn[aria-checked="true"] .fgsa-opt__radio { border-color: var(--sr); }
+.fgsa-opt__radio-btn[aria-checked="true"] .fgsa-opt__radio::after { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--sr); }
+.fgsa-opt__radio-btn[aria-disabled="true"] .fgsa-opt__radio { opacity: .35; }
+.fgsa-opt__name { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 6px; min-width: 0; font-weight: var(--weight-semibold); }
+.fgsa-opt.is-na > .fgsa-opt__radio-btn .fgsa-opt__name,
+.fgsa-subopt.is-na > .fgsa-opt__radio-btn .fgsa-opt__name { color: var(--text-muted); }
+.fgsa-opt__qualifier { color: var(--text-muted); font-weight: var(--weight-regular); font-size: var(--text-small); }
+.fgsa-opt__tags { display: inline-flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+.fgsa-opt__side { color: var(--text-muted); font-size: var(--text-small); white-space: nowrap; text-align: right; }
+.fgsa-opt__desc { color: var(--text-muted); font-size: var(--text-small); line-height: var(--lh-small); }
+.fgsa-opt__why { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 6px; color: var(--text-muted); font-size: var(--text-small); line-height: var(--lh-small); }
+.fgsa-opt__why .fgsa-icon { margin-top: 2px; color: var(--danger); }
+.fgsa-opt__why-action { color: var(--info); text-decoration: underline; text-underline-offset: 2px; }
+.fgsa-opt__note { display: block; padding: 6px 8px; border-radius: 8px; background: var(--warn-bg); color: var(--text-muted); font-size: var(--text-caption); line-height: var(--lh-caption); }
+
+/* second level */
+.fgsa-subopts { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; padding-left: 2px; }
+.fgsa-subopt {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: start;
+  gap: 2px 8px;
+  padding: 6px 8px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+}
+.fgsa-subopt > .fgsa-opt__radio-btn { grid-column: 1; }
+.fgsa-subopt > .fgsa-opt__tags { grid-column: 2; }
+.fgsa-subopt > .fgsa-opt__side { grid-column: 3; }
+.fgsa-subopt > .fgsa-opt__desc { grid-column: 1 / -1; padding-left: 28px; font-size: var(--text-caption); line-height: var(--lh-caption); }
+.fgsa-subopt > .fgsa-opt__why { grid-column: 1 / -1; padding-left: 28px; }
+.fgsa-subopt > .fgsa-opt__note { grid-column: 1 / -1; margin-left: 28px; }
+.fgsa-subopt .fgsa-opt__name { font-weight: var(--weight-medium); font-size: var(--text-body); }
+.fgsa-subopt.is-on { background: var(--glass-base); box-shadow: inset 0 0 0 1px var(--sr-border); }
+.fgsa-subopt.is-na { border-color: var(--border); border-style: dashed; }

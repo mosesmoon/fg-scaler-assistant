@@ -1,0 +1,25 @@
+.fgsa-spinner {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  vertical-align: -3px;
+  color: currentColor;
+}
+.fgsa-spinner--sm { width: 13px; height: 13px; }
+.fgsa-spinner--lg { width: 24px; height: 24px; }
+.fgsa-spinner svg {
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  animation: fgsa-spin 800ms linear infinite;
+}
+.fgsa-spinner__track { stroke: currentColor; opacity: .25; }
+.fgsa-spinner__arc { stroke: currentColor; }
+@keyframes fgsa-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .fgsa-spinner svg { animation: none; }
+}

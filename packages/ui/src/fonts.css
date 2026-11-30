@@ -1,0 +1,7 @@
+/* Inter 400/500/600 and Onest 500/600/700 (SIL OFL 1.1, see fonts/OFL.txt). */
+@font-face { font-family: "Inter"; font-weight: 400; src: url("./fonts/Inter-400.ttf") format("truetype"); font-style: normal; font-display: swap; }
+@font-face { font-family: "Inter"; font-weight: 500; src: url("./fonts/Inter-500.ttf") format("truetype"); font-style: normal; font-display: swap; }
+@font-face { font-family: "Inter"; font-weight: 600; src: url("./fonts/Inter-600.ttf") format("truetype"); font-style: normal; font-display: swap; }
+@font-face { font-family: "Onest"; font-weight: 500; src: url("./fonts/Onest-500.ttf") format("truetype"); font-style: normal; font-display: swap; }
+@font-face { font-family: "Onest"; font-weight: 600; src: url("./fonts/Onest-600.ttf") format("truetype"); font-style: normal; font-display: swap; }
+@font-face { font-family: "Onest"; font-weight: 700; src: url("./fonts/Onest-700.ttf") format("truetype"); font-style: normal; font-display: swap; }

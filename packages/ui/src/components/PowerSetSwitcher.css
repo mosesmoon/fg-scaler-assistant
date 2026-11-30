@@ -1,0 +1,5 @@
+.fgsa-powerset { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-3); }
+.fgsa-powerset__label { color: var(--text-muted); font-size: var(--text-small); }
+.fgsa-powerset__single { font-weight: var(--weight-semibold); }
+.fgsa-powerset__using { display: inline-flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: var(--text-small); }
+.fgsa-powerset__locked { flex-basis: 100%; color: var(--warn); font-size: var(--text-small); }

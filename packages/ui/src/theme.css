@@ -1,0 +1,208 @@
+/* FG-Scaler Assistant design tokens (docs/design/tokens.md, D01), scoped to the wrapper element.
+   Dark is the default; light is selected with data-fgsa-theme="light" on the same element. */
+
+.fgsa-root {
+  /* ---- fonts ---- */
+  --font-display: "Onest", "Noto Sans CJK TC", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+  --font-body: "Inter", "Noto Sans CJK TC", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+  --font-mono: "JetBrains Mono", "DejaVu Sans Mono", "Noto Sans Mono", monospace;
+
+  /* ---- type scale: size / line-height ---- */
+  --text-display: 22px;  --lh-display: 28px;
+  --text-title: 18px;    --lh-title: 24px;
+  --text-heading: 16px;  --lh-heading: 22px;
+  --text-subhead: 14px;  --lh-subhead: 20px;
+  --text-body: 13px;     --lh-body: 20px;
+  --text-small: 12px;    --lh-small: 18px;
+  --text-caption: 11px;  --lh-caption: 16px;
+  --weight-regular: 400; --weight-medium: 500; --weight-semibold: 600; --weight-bold: 700;
+
+  /* ---- spacing (4 px grid) ---- */
+  --space-0: 2px; --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
+  --space-5: 20px; --space-6: 24px; --space-8: 32px; --space-10: 40px;
+
+  /* ---- radii ---- */
+  --radius-xs: 6px; --radius-sm: 8px; --radius-md: 12px; --radius-lg: 16px; --radius-xl: 20px; --radius-pill: 999px;
+
+  /* ---- sizes ---- */
+  --control-h: 34px;      /* desktop buttons, inputs */
+  --control-h-sm: 28px;   /* chips that act as filters */
+  --target-min: 32px;     /* smallest pointer target on desktop */
+  --target-decky: 40px;   /* smallest row height in the Decky panel */
+  --cover-w: 168px; --cover-h: 94px;
+
+  /* ---- motion ---- */
+  --dur-instant: 80ms; --dur-fast: 120ms; --dur-base: 180ms; --dur-slow: 260ms;
+  --dur-toast-in: 240ms; --dur-toast-out: 600ms; --toast-hold: 10s;
+  --ease-standard: cubic-bezier(.2, .8, .2, 1); --ease-exit: cubic-bezier(.4, 0, 1, 1);
+
+  /* ---- brand gradient ----
+     --grad-primary: surfaces that carry white text (primary button, selected segment); every stop >= 4.5:1 with #fff.
+     --grad-accent: MAKO's bright gradient, for surfaces without text (switch on, progress, slider, logo, bullets). */
+  --grad-primary: linear-gradient(90deg, #0b7d5a 0%, #0a7391 25%, #2563eb 50%, #4f46e5 75%, #7c3aed 100%);
+  --grad-primary-hover: linear-gradient(90deg, #0e8a64 0%, #0b809f 25%, #3b74ee 50%, #5d55ea 75%, #8a4cf0 100%);
+  --grad-accent: linear-gradient(90deg, #22c98a 0%, #1fb8d8 25%, #3b82f6 50%, #5b5ce2 75%, #9b5cf0 100%);
+  --grad-slider: linear-gradient(90deg, #27d4b3, #946eff);
+
+  /* ---- colour roles: dark ---- */
+  --bg: #0a0a0c;
+  --surface-solid: #131317;
+  --popover: #1a1a20;
+  --panel: #ffffff09;        /* rgba(255,255,255,.035) */
+  --panel-2: #ffffff0d;      /* .05 */
+  --field: #ffffff0f;        /* .06 */
+  --field-hover: #ffffff1a;  /* .10 */
+  --border: #ffffff17;       /* .09 */
+  --border-strong: #ffffff38;/* .22 */
+  --edge: #ffffff42;         /* .26 top highlight */
+  --track: #ffffff24;        /* .14 */
+  --scrim: #050508a6;        /* .65 */
+  --text: #f5f5f5;
+  --text-muted: #f5f5f5a3;   /* .64 */
+  --text-faint: #f5f5f56b;   /* .42 disabled / decorative only */
+  --on-gradient: #ffffff;
+
+  --fg: #b79cff;  --fg-bg: #946eff29;  --fg-border: #b79cff66;      /* 補幀 frame generation */
+  --sr: #5cc8ff;  --sr-bg: #46a8f626;  --sr-border: #5cc8ff66;      /* 升頻 upscaling */
+  --ok: #27d4b3;  --ok-bg: #27d4b321;  --ok-border: #50e6c86b;
+  --warn: #f2c14e; --warn-bg: #f2c14e21; --warn-border: #f2c14e73;
+  --danger: #ff8a87; --danger-bg: #f864611f; --danger-border: #ff8a8766;
+  --info: #7cc0ff; --info-bg: #469ef624; --info-border: #96d2ff66;
+  --idle-bg: #ffffff0f;
+
+  /* crystal buttons */
+  --glass: #6ebeff29; --glass-hover: #6ebeff42; --glass-border: #96d2ff66; --glass-fg: #eaf6ff;
+  --glass-base: #0a0a0c8c;  /* solid base under the tint (.55) */
+  --specular: #ffffff13;    /* .075 */
+  --specular-hover: #ffffff1f;
+  --glint: #ffffff29;       /* .16 */
+  --shadow-crystal: 0 1px 0 #0000004d, 0 2px 0 #00000029, 0 3px 0 #00000012;
+  --shadow-card: 0 8px 24px #00000040;
+  --shadow-dialog: 0 24px 64px #00000080, 0 0 0 1px #ffffff17;
+  --shadow-toast: 0 12px 32px #00000073;
+  --blur-glass: 20px;
+  --blur-scrim: 6px;
+
+  /* backdrop glows */
+  --glow-teal: #27d4b333; --glow-blue: #469ef633; --glow-coral: #f8646133;
+  --cover-shade: linear-gradient(180deg, #0000 40%, #000a 100%);
+  color-scheme: dark;
+}
+
+.fgsa-root[data-fgsa-theme="light"] {
+  --bg: #eef0f3;
+  --surface-solid: #ffffff;
+  --popover: #ffffff;
+  --panel: #ffffffb8;        /* .72 */
+  --panel-2: #ffffffd9;      /* .85 */
+  --field: #ffffffa6;
+  --field-hover: #fffffff2;
+  --border: #15171c1a;
+  --border-strong: #15171c3d;
+  --edge: #ffffff;
+  --track: #15171c24;
+  --scrim: #15171c66;
+  --text: #15171c;
+  --text-muted: #15171ca8;   /* .66 */
+  --text-faint: #15171c70;
+  --fg: #6a46d6;  --fg-bg: #946eff1f;  --fg-border: #6a46d666;
+  --sr: #1670b8;  --sr-bg: #46a8f61f;  --sr-border: #1670b866;
+  --ok: #09705d;  --ok-bg: #0f9e841f;  --ok-border: #0f9e846b;
+  --warn: #855600; --warn-bg: #f2c14e38; --warn-border: #a76d0066;
+  --danger: #c23a37; --danger-bg: #f864611c; --danger-border: #d2423f66;
+  --info: #2364b8; --info-bg: #469ef624; --info-border: #2b74d066;
+  --idle-bg: #15171c0f;
+  --glass: #469ef624; --glass-hover: #469ef638; --glass-border: #2b74d066; --glass-fg: #1d5fae;
+  --glass-base: #ffffffb3;
+  --specular: #ffffff4d; --specular-hover: #ffffff80; --glint: #ffffff8c;
+  --shadow-crystal: 0 1px 0 #0000001f, 0 2px 0 #00000012, 0 3px 0 #00000008;
+  --shadow-card: 0 6px 18px #15171c14;
+  --shadow-dialog: 0 24px 64px #15171c33, 0 0 0 1px #15171c1a;
+  --shadow-toast: 0 12px 32px #15171c2e;
+  --glow-teal: #27d4b329; --glow-blue: #469ef629; --glow-coral: #f8646129;
+  color-scheme: light;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fgsa-root { --dur-instant: 0ms; --dur-fast: 0ms; --dur-base: 0ms; --dur-slow: 0ms; --dur-toast-in: 0ms; --dur-toast-out: 0ms; }
+}
+
+/* ---- values the mockups use that tokens.md does not name (kept next to the tokens) ---- */
+.fgsa-root {
+  --focus-glow: #5cc8ff59;                                   /* 5 px halo of the focus ring (UIUX 9.1, mockup .focus-ring) */
+  --grad-brand-text: linear-gradient(90deg, #27d4b3, #469ef6 55%, #f86461); /* app-name text only (mockup .brand h1) */
+  --rec-bg: #f2c14e;                                          /* "recommended" tag: solid amber (UIUX 5.4) */
+  --rec-fg: #1a1300;
+  --ok-live-bg: #27d4b30f;                                    /* live status strip (mockup .live) */
+}
+.fgsa-root[data-fgsa-theme="light"] {
+  --rec-fg: #3d2900;
+  --ok-live-bg: #0f9e840d;
+}
+
+/* ---- base: everything below is scoped to the wrapper element ---- */
+.fgsa-root {
+  font: var(--weight-regular) var(--text-body) / var(--lh-body) var(--font-body);
+  color: var(--text);
+  text-align: left;
+  -webkit-font-smoothing: antialiased;
+  text-size-adjust: 100%;
+}
+.fgsa-root,
+.fgsa-root *,
+.fgsa-root *::before,
+.fgsa-root *::after {
+  box-sizing: border-box;
+}
+
+/* Window background with the three soft glows (AppShell and previews; the Decky panel leaves it off). */
+.fgsa-root--backdrop {
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(circle at 18% 28%, var(--glow-teal), transparent 55%),
+    radial-gradient(circle at 88% 30%, var(--glow-blue), transparent 50%),
+    radial-gradient(circle at 55% 102%, var(--glow-coral), transparent 55%);
+  background-attachment: fixed;
+  min-height: 100vh;
+}
+
+/* Decky quick-access panel: one step larger (tokens.md section 2, UIUX 9.3). */
+.fgsa-root--decky {
+  --text-body: 14px;
+  --text-heading: 17px;
+  --text-small: 12px;
+  --target-min: 44px;
+  --control-h: 40px;
+}
+
+/* Focus ring: 2 px text-colour outline plus a 5 px blue halo. Zero specificity, so a className can override it. */
+:where(.fgsa-root) :focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px var(--focus-glow);
+}
+:where(.fgsa-root) :focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* ---- utilities (all prefixed) ---- */
+.fgsa-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+.fgsa-mono { font-family: var(--font-mono); font-size: var(--text-caption); color: var(--text-muted); overflow-wrap: anywhere; }
+.fgsa-muted { color: var(--text-muted); }
+.fgsa-faint { color: var(--text-faint); }
+.fgsa-small { font-size: var(--text-small); line-height: var(--lh-small); }
+.fgsa-caption { font-size: var(--text-caption); line-height: var(--lh-caption); }
+.fgsa-row { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.fgsa-stack { display: flex; flex-direction: column; gap: var(--space-3); }
+.fgsa-grow { flex: 1 1 auto; min-width: 0; }
+.fgsa-heading { font-family: var(--font-display); font-weight: var(--weight-semibold); margin: 0; letter-spacing: .1px; }

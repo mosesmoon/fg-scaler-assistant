@@ -1,0 +1,18 @@
+.fgsa-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background: var(--info-bg);
+  border: 1px solid var(--info-border);
+}
+.fgsa-banner--warn { background: var(--warn-bg); border-color: var(--warn-border); }
+.fgsa-banner--danger { background: var(--danger-bg); border-color: var(--danger-border); }
+.fgsa-banner__icon { color: var(--info); }
+.fgsa-banner--warn .fgsa-banner__icon { color: var(--warn); }
+.fgsa-banner--danger .fgsa-banner__icon { color: var(--danger); }
+.fgsa-banner__text { flex: 1 1 auto; min-width: 0; }
+.fgsa-banner__title { color: var(--text); font-weight: var(--weight-medium); }
+.fgsa-banner__body { margin-top: 2px; color: var(--text-muted); font-size: var(--text-small); line-height: var(--lh-small); }
+.fgsa-banner__action { display: flex; flex-wrap: wrap; gap: var(--space-2); flex: none; }

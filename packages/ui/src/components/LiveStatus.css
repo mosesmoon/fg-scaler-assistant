@@ -1,0 +1,24 @@
+/* Live status strip while the game runs. */
+.fgsa-live {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--ok-live-bg);
+  border: 1px solid var(--ok-border);
+  font-size: var(--text-small);
+  line-height: var(--lh-small);
+}
+.fgsa-live--stack { flex-direction: column; align-items: flex-start; gap: 3px; }
+.fgsa-live__head { display: inline-flex; align-items: center; gap: 6px; color: var(--ok); font-weight: var(--weight-semibold); }
+.fgsa-live__pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 4px var(--ok-bg); }
+.fgsa-live__item { display: inline-flex; align-items: flex-start; gap: 4px; }
+.fgsa-live--row .fgsa-live__item { white-space: nowrap; }
+.fgsa-live__item .fgsa-icon { margin-top: 2px; color: var(--ok); }
+.fgsa-live__item.is-pending,
+.fgsa-live__item.is-pending .fgsa-icon { color: var(--warn); }
+.fgsa-live__item.is-bad,
+.fgsa-live__item.is-bad .fgsa-icon { color: var(--danger); }
+.fgsa-live__hint { color: var(--text-muted); }

@@ -1,0 +1,49 @@
+.fgsa-tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+.fgsa-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font: var(--weight-medium) var(--text-body) / var(--lh-body) var(--font-body);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.fgsa-tab:hover:not(.is-active):not(.is-disabled) { color: var(--text); }
+.fgsa-tab.is-disabled { color: var(--text-faint); cursor: not-allowed; }
+.fgsa-tab__badge {
+  font-size: var(--text-caption);
+  line-height: 16px;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: var(--warn-bg);
+  color: var(--warn);
+  border: 1px solid var(--warn-border);
+}
+
+/* underline: tabs inside a card */
+.fgsa-tabs--underline { border-bottom: 1px solid var(--border); margin-bottom: var(--space-4); }
+.fgsa-tabs--underline .fgsa-tab { padding: 8px 12px 9px; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.fgsa-tabs--underline .fgsa-tab.is-active { color: var(--text); border-bottom-color: var(--sr); }
+.fgsa-tabs--underline .fgsa-tab__badge { border: 0; }
+
+/* pill: the top navigation, raised glass in a trough */
+.fgsa-tabs--pill {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  gap: var(--space-0);
+  padding: 3px;
+  background: var(--field);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+}
+.fgsa-tabs--pill .fgsa-tab { height: 30px; padding: 0 14px; border-radius: var(--radius-pill); }
+.fgsa-tabs--pill .fgsa-tab.is-active {
+  color: var(--text);
+  background: var(--glass-base);
+  box-shadow: var(--shadow-crystal), inset 0 0 0 1px var(--border-strong);
+}
+
+.fgsa-nav { display: inline-flex; max-width: 100%; }
+.fgsa-tabpanel:focus-visible { outline-offset: -2px; }
