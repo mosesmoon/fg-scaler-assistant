@@ -25,6 +25,15 @@ mkdir -p "$here/icons"
 for s in "${sizes[@]}"; do
     render "$s" "$here/icons/${s}x${s}.png"
 done
+# The same images in the freedesktop icon-theme layout, which the Flatpak manifest and the AUR
+# package copy as a tree (icons/hicolor/<N>x<N>/apps/<app id>.png).
+app_id="io.github.mosesmoon.FGScalerAssistant"
+for f in "$here"/icons/*x*.png; do
+    size="$(basename "$f" .png)"
+    mkdir -p "$here/icons/hicolor/$size/apps"
+    cp "$f" "$here/icons/hicolor/$size/apps/$app_id.png"
+done
+
 tauri="$root/apps/desktop/src-tauri/icons"
 mkdir -p "$tauri"
 cp "$here/icons/32x32.png" "$tauri/32x32.png"
