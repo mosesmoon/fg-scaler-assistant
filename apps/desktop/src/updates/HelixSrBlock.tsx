@@ -4,7 +4,7 @@ import { useClient } from "../client";
 import { useErrorMessage } from "../errors";
 import { useConfirmations } from "../hooks";
 import { useMessages, type MessageFunction } from "../messages";
-import { openPath } from "../platform";
+import { canPickFolder, openPath, pickFolder as pickSystemFolder } from "../platform";
 import { useBusy } from "./busy";
 import { formatSize } from "./format";
 
@@ -121,16 +121,30 @@ export function HelixSrBlock({ status, onChanged }: HelixSrBlockProps) {
     ];
   };
 
-  const pickFolder = async () => {
+  const applyFolder = async (typed: string = path) => {
     setPickFailure(null);
     try {
-      await busy.run("helixsr-folder", () => client.call("helixsr.set_folder", { path: path.trim() }));
+      await busy.run("helixsr-folder", () => client.call("helixsr.set_folder", { path: typed.trim() }));
       setPickOpen(false);
       setPath("");
       onChanged();
     } catch (error) {
       setPickFailure(error);
     }
+  };
+
+  // The system's folder picker; the dialog's typed field stays for pasting and outside the shell.
+  const browse = async () => {
+    const picked = await pickSystemFolder({ title: msg("updates.helix.pickTitle"), startPath: path.trim() || status.folder });
+    if (picked === null) return;
+    setPath(picked);
+    await applyFolder(picked);
+  };
+
+  const choose = () => {
+    setPickFailure(null);
+    setPickOpen(true);
+    if (canPickFolder()) void browse();
   };
 
   const parts: Array<{ key: string; built: boolean; available: boolean }> = [
@@ -175,7 +189,7 @@ export function HelixSrBlock({ status, onChanged }: HelixSrBlockProps) {
         ]}
       />
       <div className="upd-actions-row">
-        <Button size="sm" icon="folder" disabled={otherBusy} onClick={() => { setPickFailure(null); setPickOpen(true); }}>
+        <Button size="sm" icon="folder" disabled={otherBusy} onClick={choose}>
           {msg("updates.helix.chooseFolder")}
         </Button>
         {status.folder ? (
@@ -283,7 +297,7 @@ export function HelixSrBlock({ status, onChanged }: HelixSrBlockProps) {
         title={msg("updates.helix.pickTitle")}
         actions={[
           { label: msg("action.cancel"), default: true, onClick: () => setPickOpen(false) },
-          { label: msg("updates.helix.pickUse"), variant: "primary", disabled: path.trim() === "", onClick: () => void pickFolder() },
+          { label: msg("updates.helix.pickUse"), variant: "primary", disabled: path.trim() === "", onClick: () => void applyFolder() },
         ]}
       >
         <p>{msg("updates.helix.pickBody")}</p>
@@ -291,6 +305,11 @@ export function HelixSrBlock({ status, onChanged }: HelixSrBlockProps) {
           <span className="fgsa-small">{msg("updates.helix.pickLabel")}</span>
           <input className="upd-input" type="text" value={path} placeholder="/home/…/HelixSR-3.3.0" onChange={(event) => setPath(event.target.value)} spellCheck={false} />
         </label>
+        <div>
+          <Button size="sm" icon="folder" onClick={() => void browse()}>
+            {msg("action.browse")}
+          </Button>
+        </div>
         {pickFailure ? <Banner tone="danger" title={msg("updates.helix.pickFailed")} body={message(pickFailure)} /> : null}
       </ConfirmDialog>
     </>

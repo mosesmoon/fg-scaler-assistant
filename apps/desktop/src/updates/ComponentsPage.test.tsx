@@ -7,8 +7,13 @@ import { deferred, methodsCalled } from "../test/helpers";
 import { outdatedGames, renderPage, setMakoScenario, transportFor, updatesDev } from "./testkit";
 import type { MakoScenario } from "../dev-fixtures/updates";
 
+const picker = vi.hoisted(() => ({ pickFolder: vi.fn(async (): Promise<string | null> => null), canPickFolder: vi.fn(() => false) }));
+vi.mock("../platform", async (importOriginal) => ({ ...(await importOriginal<typeof import("../platform")>()), ...picker }));
+
 beforeEach(() => {
   window.location.hash = "";
+  picker.pickFolder.mockReset().mockResolvedValue(null);
+  picker.canPickFolder.mockReset().mockReturnValue(false);
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -613,5 +618,20 @@ describe("HelixSR", () => {
     await user.click(within(dialog).getByRole("button", { name: "Use this folder" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(transport.calls.filter((entry) => entry.method === "helixsr.set_folder")).toHaveLength(2);
+  });
+
+  it("opens the system folder picker first and keeps the typed field when it is cancelled", async () => {
+    const user = userEvent.setup();
+    picker.canPickFolder.mockReturnValue(true);
+    picker.pickFolder.mockResolvedValueOnce(null).mockResolvedValueOnce("/opt/HelixSR-3.2.1");
+    const transport = await open();
+    await screen.findByTestId("helixsr-extra");
+    await user.click(within(block()).getByRole("button", { name: "Choose folder…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Use a HelixSR folder" });
+    expect(picker.pickFolder).toHaveBeenCalledWith(expect.objectContaining({ title: "Use a HelixSR folder" }));
+    expect(transport.calls.some((entry) => entry.method === "helixsr.set_folder")).toBe(false);
+    await user.click(within(dialog).getByRole("button", { name: "Browse…" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(transport.calls.find((entry) => entry.method === "helixsr.set_folder")?.params).toEqual({ path: "/opt/HelixSR-3.2.1" });
   });
 });

@@ -84,6 +84,9 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             commands::focus_main(app);
         }))
+        // Only for the `pick_folder` command (a directory picker opened from Rust, through the
+        // desktop portal); no window is granted any of the plugin's own `dialog:*` permissions.
+        .plugin(tauri_plugin_dialog::init())
         .plugin(
             tauri_plugin_window_state::Builder::default()
                 .with_denylist(&[overlay_window::LABEL])
@@ -94,6 +97,7 @@ pub fn run() {
             commands::rpc,
             commands::app_status,
             commands::open_path,
+            commands::pick_folder,
             commands::system_theme,
             commands::overlay_test,
             commands::overlay_payload,

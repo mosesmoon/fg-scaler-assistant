@@ -146,6 +146,7 @@ export const zhTW: Readonly<Record<keyof typeof en, string>> = {
   "action.chooseFolder": "選擇遊戲資料夾…",
   "action.openFolder": "開啟遊戲資料夾",
   "action.addFolder": "加入遊戲資料夾…",
+  "action.browse": "瀏覽…",
   "action.showAll": "顯示全部",
   "action.hide": "隱藏",
   "action.skip": "略過",

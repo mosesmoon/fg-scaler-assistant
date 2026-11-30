@@ -1,7 +1,8 @@
+import { useState } from "react";
 import { Banner, Button, ProgressBar, api } from "@fgsa/ui";
 import { useRpc, useTask } from "../hooks";
 import { useMessages, type MessageFunction } from "../messages";
-import { openPath } from "../platform";
+import { openPath, pickFolder } from "../platform";
 import { CopyTextButton, ErrorBanner, ToolSection, dirnameOf } from "./parts";
 import { useToolError } from "./toolErrors";
 import type { DiagnosticFinding } from "./types";
@@ -81,7 +82,16 @@ export function DiagnosticsSection() {
   const info = useRpc("app.info", {});
   const run = useTask("diagnostics.run");
   const report = run.status === "success" ? run.result : undefined;
-  const outDir = info.data ? `${dirnameOf(info.data.state_path)}/diagnostics` : undefined;
+  const defaultDir = info.data ? `${dirnameOf(info.data.state_path)}/diagnostics` : undefined;
+  // Another folder: picked with the system's folder picker, or typed / pasted.
+  const [typedDir, setTypedDir] = useState("");
+  const typed = typedDir.trim();
+  const typedInvalid = typed !== "" && !typed.startsWith("/");
+  const outDir = typedInvalid ? undefined : typed || defaultDir;
+  const browse = async () => {
+    const picked = await pickFolder({ title: msg("tools.diag.pickTitle"), startPath: typed || defaultDir });
+    if (picked !== null) setTypedDir(picked);
+  };
   const rows = report ? summariseFindings(report.findings, msg) : [];
 
   return (
@@ -101,6 +111,22 @@ export function DiagnosticsSection() {
         </Button>
         {outDir ? <span className="fgsa-tools-small">{msg("tools.diag.target", { folder: outDir })}</span> : null}
       </div>
+      <div className="fgsa-tools-path">
+        <input
+          className="fgsa-tools-input"
+          type="text"
+          value={typedDir}
+          aria-label={msg("tools.diag.folderLabel")}
+          aria-invalid={typedInvalid || undefined}
+          placeholder={defaultDir ?? ""}
+          spellCheck={false}
+          onChange={(event) => setTypedDir(event.target.value)}
+        />
+        <Button size="sm" icon="folder" disabled={run.status === "running"} onClick={() => void browse()}>
+          {msg("action.browse")}
+        </Button>
+      </div>
+      {typedInvalid ? <p className="fgsa-tools-small" role="alert">{msg("tools.diag.notAbsolute")}</p> : null}
       {info.error && !info.data ? <ErrorBanner error={info.error} /> : null}
       {run.status === "running" ? <ProgressBar value={run.percent} label={msg("tools.diag.running")} /> : null}
       {run.status === "error" && run.error ? <Banner tone="danger" title={errorText(run.error)} /> : null}

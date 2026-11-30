@@ -8,9 +8,11 @@ import { deferred, methodsCalled } from "../test/helpers";
 import { foreignGame, renderPage, transportWith } from "./testUtils";
 
 const openPath = vi.hoisted(() => vi.fn(async () => undefined));
-vi.mock("../platform", async (importOriginal) => ({ ...(await importOriginal<typeof import("../platform")>()), openPath }));
+const pickFolder = vi.hoisted(() => vi.fn(async (): Promise<string | null> => null));
+vi.mock("../platform", async (importOriginal) => ({ ...(await importOriginal<typeof import("../platform")>()), openPath, pickFolder }));
 
 beforeEach(() => {
+  pickFolder.mockReset().mockResolvedValue(null);
   openPath.mockClear();
   window.location.hash = "";
 });
@@ -196,6 +198,24 @@ describe("diagnostics", () => {
     await user.click(copy);
     await waitFor(() => expect(box.getByRole("button", { name: "Copied" })).toBeInTheDocument());
     expect(transport.calls.find((call) => call.method === "diagnostics.run")?.params).toMatchObject({ out_dir: "/dev/null/diagnostics" });
+  });
+
+  it("writes the report to a folder chosen with the system folder picker or typed", async () => {
+    const user = userEvent.setup();
+    pickFolder.mockResolvedValueOnce("/home/player/reports");
+    const { transport } = renderPage(<ToolsPage />);
+    const box = within(await screen.findByTestId("section-diagnostics"));
+    await user.click(await box.findByRole("button", { name: "Browse…" }));
+    expect(pickFolder).toHaveBeenCalledWith({ title: "Choose where the diagnostics report is written", startPath: "/dev/null/diagnostics" });
+    const field = box.getByRole("textbox", { name: "Report folder (leave empty for the default)" });
+    await waitFor(() => expect(field).toHaveValue("/home/player/reports"));
+    await user.click(box.getByRole("button", { name: "Create report" }));
+    await waitFor(() => expect(transport.calls.find((call) => call.method === "diagnostics.run")?.params).toMatchObject({ out_dir: "/home/player/reports" }));
+    // a relative path is refused before anything runs
+    await user.clear(field);
+    await user.type(field, "reports");
+    expect(box.getByRole("alert")).toHaveTextContent("Enter a full path that starts with /.");
+    expect(await box.findByRole("button", { name: "Create a new report" })).toBeDisabled();
   });
 
   it("shows no notice when the report cannot contain paths, and words a failure", async () => {

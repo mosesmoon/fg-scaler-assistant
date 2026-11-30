@@ -5,7 +5,7 @@ import { useState, type ReactNode } from "react";
 import { Banner, Button, Field, RadioCardList, Segmented, api, type RadioCardOption } from "@fgsa/ui";
 import { useClient, useRpc, useSettings } from "../hooks";
 import { useMessages, type MessageFunction } from "../messages";
-import { overlayTest, type OverlayTestResult } from "../platform";
+import { overlayTest, pickFolder, type OverlayTestResult } from "../platform";
 import { useRouter } from "../router";
 import { useShell } from "../shell/ShellContext";
 import { SwitchRow } from "./parts";
@@ -213,14 +213,21 @@ export function HelixCard() {
   const found = status.data?.folder ?? null;
   const folder = chosen ?? found;
 
-  const use = async () => {
-    const trimmed = path.trim();
+  const use = async (typed: string = path) => {
+    const trimmed = typed.trim();
     if (!trimmed) return;
     const done = await choose.run(() => client.call("helixsr.set_folder", { path: trimmed }));
     if (done) {
       setPath("");
       await Promise.all([refetchSettings(), status.refetch()]);
     }
+  };
+  // The system's folder picker; the typed field below stays for pasting and outside the shell.
+  const browse = async () => {
+    const picked = await pickFolder({ title: msg("settings.helix.pickTitle"), startPath: path.trim() || folder });
+    if (picked === null) return;
+    setPath(picked);
+    await use(picked);
   };
   const forget = async () => {
     const done = await clear.run(() => patch({ helixsr_folder: "" }));
@@ -263,6 +270,9 @@ export function HelixCard() {
             if (event.key === "Enter") void use();
           }}
         />
+        <Button size="sm" icon="folder" disabled={choose.busy} onClick={() => void browse()}>
+          {msg("action.browse")}
+        </Button>
         <Button size="sm" loading={choose.busy} disabled={path.trim() === ""} onClick={() => void use()}>
           {msg("settings.helix.choose")}
         </Button>

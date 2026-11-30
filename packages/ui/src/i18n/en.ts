@@ -150,6 +150,7 @@ export const en = {
   "action.chooseFolder": "Choose game folder…",
   "action.openFolder": "Open game folder",
   "action.addFolder": "Add game folder…",
+  "action.browse": "Browse…",
   "action.showAll": "Show all",
   "action.hide": "Hide",
   "action.skip": "Skip",

@@ -72,6 +72,7 @@ export default {
   "details.folder.empty": "Enter the folder's path.",
   "details.folder.notAbsolute": "Enter the full path, starting with /.",
   "details.folder.use": "Use this folder",
+  "details.folder.pickTitle": "Choose the folder of {game}",
   "details.folder.forget": "Forget the chosen folder",
   "details.folder.checking": "Checking the folder and scanning again",
   "details.folder.saved": "The folder was saved and the games were scanned again.",

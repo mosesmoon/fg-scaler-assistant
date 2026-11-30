@@ -64,6 +64,7 @@ const messages = {
   "settings.helix.pathLabel": "HelixSR 資料夾路徑",
   "settings.helix.pathPlaceholder": "/path/to/HelixSR",
   "settings.helix.choose": "使用這個資料夾",
+  "settings.helix.pickTitle": "選擇現有的 HelixSR 資料夾",
   "settings.helix.clear": "不再使用",
   "settings.helix.download": "下載並建置 HelixSR",
 

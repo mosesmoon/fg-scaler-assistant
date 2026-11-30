@@ -72,6 +72,7 @@ export default {
   "details.folder.empty": "請輸入資料夾的路徑。",
   "details.folder.notAbsolute": "請輸入完整路徑，以 / 開頭。",
   "details.folder.use": "使用這個資料夾",
+  "details.folder.pickTitle": "選擇「{game}」的遊戲資料夾",
   "details.folder.forget": "取消已選的資料夾",
   "details.folder.checking": "正在檢查資料夾並重新掃描",
   "details.folder.saved": "已儲存資料夾，並重新掃描遊戲。",

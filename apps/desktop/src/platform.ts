@@ -1,5 +1,5 @@
 // What the platform gives the page besides the backend call: the Rust side's status, the file
-// manager, the system colour scheme and the overlay test. Outside Tauri (plain `vite dev` in a
+// manager, the folder picker, the system colour scheme and the overlay test. Outside Tauri (plain `vite dev` in a
 // browser) every function has a harmless stand-in so the UI can be developed without Rust.
 
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
@@ -68,6 +68,35 @@ export async function openPath(path: string, reveal = false): Promise<void> {
     return;
   }
   await invoke("open_path", { path, reveal });
+}
+
+/** Options of [`pickFolder`]. */
+export interface PickFolderOptions {
+  /** The picker window's title. */
+  title: string;
+  /** Where the picker starts (its nearest existing folder is used); the system default otherwise. */
+  startPath?: string | null;
+}
+
+/** Whether [`pickFolder`] can show a picker (only inside the desktop shell). */
+export function canPickFolder(): boolean {
+  return isTauri();
+}
+
+/**
+ * Lets the user choose a folder with the system's folder picker and returns its path; `null` when
+ * the user cancelled, when the picker failed or when the page runs outside the desktop shell.
+ * Callers keep a typed path field next to it as the fallback and for pasting.
+ */
+export async function pickFolder({ title, startPath }: PickFolderOptions): Promise<string | null> {
+  if (!isTauri()) return null;
+  try {
+    const picked = await invoke<string | null>("pick_folder", { title, startPath: startPath?.trim() || null });
+    return typeof picked === "string" && picked !== "" ? picked : null;
+  } catch (error) {
+    console.warn("[fgsa] the folder picker failed", error);
+    return null;
+  }
 }
 
 /** The system colour scheme as the window toolkit reports it; `null` when it cannot tell. */

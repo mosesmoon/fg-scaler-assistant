@@ -9,6 +9,7 @@
     "allow-rpc",
     "allow-app-status",
     "allow-open-path",
+    "allow-pick-folder",
     "allow-system-theme",
     "allow-overlay-test"
   ]

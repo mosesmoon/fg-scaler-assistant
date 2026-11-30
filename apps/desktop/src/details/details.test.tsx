@@ -9,11 +9,16 @@ import { gameOf, handle, paramsOf, renderPanel, transportFor } from "./testkit";
 
 const user = () => userEvent.setup();
 
+const picker = vi.hoisted(() => ({ pickFolder: vi.fn(async (): Promise<string | null> => null), canPickFolder: vi.fn(() => false) }));
+vi.mock("../platform", async (importOriginal) => ({ ...(await importOriginal<typeof import("../platform")>()), ...picker }));
+
 beforeEach(() => {
   flowTiming.pollMs = 10;
 });
 afterEach(() => {
   vi.restoreAllMocks();
+  picker.pickFolder.mockReset().mockResolvedValue(null);
+  picker.canPickFolder.mockReset().mockReturnValue(false);
 });
 
 const has = (id: string) => screen.queryByTestId(id) !== null;
@@ -219,6 +224,29 @@ describe("game folder", () => {
     expect(screen.getByRole("textbox", { name: "Game folder" })).toHaveAttribute("aria-invalid", "true");
     expect(paramsOf(transport, "games.scan")).toHaveLength(0);
     expect(onChanged).not.toHaveBeenCalled();
+  });
+
+  it("opens the system folder picker and uses the chosen folder", async () => {
+    picker.canPickFolder.mockReturnValue(true);
+    picker.pickFolder.mockResolvedValueOnce("/home/player/Games/orchard");
+    const { transport, onChanged } = renderPanel(DetailsPanel, gameOf(noFolderGame.id));
+    await user().click(await screen.findByRole("button", { name: "Choose game folder…" }));
+    expect(await screen.findByText("The folder was saved and the games were scanned again.")).toBeInTheDocument();
+    expect(picker.pickFolder).toHaveBeenCalledWith(expect.objectContaining({ title: `Choose the folder of ${noFolderGame.display_title}` }));
+    expect(paramsOf(transport, "games.set_manual_folder")).toEqual([{ id: noFolderGame.id, folder: "/home/player/Games/orchard" }]);
+    expect(onChanged).toHaveBeenCalled();
+  });
+
+  it("keeps the typed field when the picker is cancelled, and Browse… opens it again", async () => {
+    picker.canPickFolder.mockReturnValue(true);
+    picker.pickFolder.mockResolvedValueOnce(null).mockResolvedValueOnce("/srv/games/orchard");
+    const { transport } = renderPanel(DetailsPanel, gameOf(noFolderGame.id));
+    const u = user();
+    await u.click(await screen.findByRole("button", { name: "Choose game folder…" }));
+    expect(await screen.findByRole("textbox", { name: "Game folder" })).toHaveValue("");
+    expect(paramsOf(transport, "games.set_manual_folder")).toHaveLength(0);
+    await u.click(screen.getByRole("button", { name: "Browse…" }));
+    await waitFor(() => expect(paramsOf(transport, "games.set_manual_folder")).toEqual([{ id: noFolderGame.id, folder: "/srv/games/orchard" }]));
   });
 
   it("can forget a folder that was chosen by hand", async () => {
