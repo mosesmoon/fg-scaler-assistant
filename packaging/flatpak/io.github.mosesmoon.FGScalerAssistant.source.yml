@@ -1,0 +1,71 @@
+# Flatpak manifest, from-source variant (Flathub-style, no network during the build).
+# Needs the SDK extensions below and two generated source lists next to this file,
+# produced by `build.sh --generate-sources` (not committed: they are large and change
+# with every lockfile update):
+#   cargo-sources.json   flatpak-cargo-generator.py Cargo.lock
+#   node-sources.json    flatpak-node-generator npm package-lock.json
+# Permissions are identical to the prebuilt manifest (see it for the reasons).
+app-id: io.github.mosesmoon.FGScalerAssistant
+runtime: org.gnome.Platform
+runtime-version: '51'
+sdk: org.gnome.Sdk
+sdk-extensions:
+  # The extension branch is the freedesktop base of the GNOME runtime (51 -> 26.08).
+  - org.freedesktop.Sdk.Extension.rust-stable
+  - org.freedesktop.Sdk.Extension.node22
+command: fg-scaler-assistant
+finish-args:
+  - --share=ipc
+  - --socket=x11
+  - --socket=wayland
+  - --device=dri
+  - --share=network
+  - --talk-name=org.freedesktop.Flatpak
+  - --filesystem=~/.local/share/Steam
+  - --filesystem=~/.steam
+  - --filesystem=~/.var/app/com.valvesoftware.Steam
+  - --filesystem=/run/media
+  - --filesystem=/mnt
+  - --filesystem=/media
+  - --filesystem=~/.config/heroic
+  - --filesystem=~/.config/legendary
+  - --filesystem=~/.var/app/com.heroicgameslauncher.hgl
+  - --filesystem=~/.config/lutris
+  - --filesystem=~/.local/share/lutris
+  - --filesystem=~/.var/app/net.lutris.Lutris
+  - --filesystem=~/Games
+  - --filesystem=~/.config/mako-render:create
+  - --filesystem=~/.local/bin:create
+  - --filesystem=~/.local/share/mako-render:create
+  - --filesystem=~/.local/share/vulkan:create
+  - --filesystem=~/.config/vulkan:create
+  - --filesystem=~/.config/fg-scaler-assistant:create
+  - --filesystem=~/.local/share/fg-scaler-assistant:create
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin:/usr/lib/sdk/node22/bin
+  env:
+    CARGO_HOME: /run/build/fg-scaler-assistant/cargo
+    npm_config_offline: 'true'
+modules:
+  - name: fg-scaler-assistant
+    buildsystem: simple
+    build-commands:
+      # Frontend first (the Tauri build embeds apps/desktop/dist), then the release binary.
+      - npm ci --offline --ignore-scripts
+      - npm run build -w fgsa-desktop
+      - cargo --offline build --release -p fgsa-desktop --features custom-protocol
+      - install -Dm755 target/release/fgsa-desktop /app/bin/fgsa-desktop
+      - install -Dm755 packaging/flatpak/fg-scaler-assistant.sh /app/bin/fg-scaler-assistant
+      - install -Dm644 packaging/common/io.github.mosesmoon.FGScalerAssistant.desktop
+        /app/share/applications/io.github.mosesmoon.FGScalerAssistant.desktop
+      - install -Dm644 packaging/common/io.github.mosesmoon.FGScalerAssistant.metainfo.xml
+        /app/share/metainfo/io.github.mosesmoon.FGScalerAssistant.metainfo.xml
+      - mkdir -p /app/share/icons && cp -r packaging/common/icons/hicolor /app/share/icons/
+      - install -Dm644 LICENSE /app/share/licenses/io.github.mosesmoon.FGScalerAssistant/LICENSE
+      - install -Dm644 CREDITS.md /app/share/licenses/io.github.mosesmoon.FGScalerAssistant/CREDITS.md
+    sources:
+      - type: dir
+        path: ../..
+        skip: [.git, .flatpak-builder, target, dist, node_modules]
+      - cargo-sources.json
+      - node-sources.json
