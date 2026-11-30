@@ -918,7 +918,7 @@ fn recording_mode_reads_the_launch_options() {
 }
 
 #[test]
-fn writing_the_recording_mode_is_unsupported_and_changes_nothing() {
+fn writing_the_recording_mode_edits_the_launch_options_and_keeps_the_rest() {
     let fx = Fx::new();
     fx.witcher();
     let mut service = fx.service();
@@ -926,14 +926,23 @@ fn writing_the_recording_mode_is_unsupported_and_changes_nothing() {
         .steam_root()
         .join(format!("userdata/{USER}/config/localconfig.vdf"));
     let before = read(&localconfig);
-    for mode in [Some(RecordingMode::Burst), None] {
-        assert!(matches!(
-            service.set_recording(&witcher(), mode),
-            Err(MakoExtraError::Unsupported {
-                reason: UnsupportedFeature::LaunchLayerCannotWriteRawOptions
-            })
-        ));
-    }
+    service
+        .set_recording(&witcher(), Some(RecordingMode::Burst))
+        .unwrap();
+    assert!(read(&localconfig).contains("MAKO_RECORD_FRAMES=1"));
+    assert_eq!(
+        service.recording_mode(&witcher()).unwrap(),
+        Some(RecordingMode::Burst)
+    );
+    service
+        .set_recording(&witcher(), Some(RecordingMode::Ring))
+        .unwrap();
+    assert_eq!(
+        service.recording_mode(&witcher()).unwrap(),
+        Some(RecordingMode::Ring)
+    );
+    service.set_recording(&witcher(), None).unwrap();
+    assert_eq!(service.recording_mode(&witcher()).unwrap(), None);
     assert_eq!(read(&localconfig), before);
     assert!(matches!(
         service.set_recording(&GameId::steam(1), None),
