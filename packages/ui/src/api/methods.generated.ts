@@ -109,6 +109,8 @@ import type { UnsupportedFeature } from "../generated/UnsupportedFeature";
 import type { UnverifiedParams } from "../generated/UnverifiedParams";
 import type { UpdateAllParams } from "../generated/UpdateAllParams";
 import type { UpscaleInfo } from "../generated/UpscaleInfo";
+import type { WarningText } from "../generated/WarningText";
+import type { WarningTextParams } from "../generated/WarningTextParams";
 import type { RpcError } from "../generated/RpcError";
 
 export type { Event } from "../generated/Event";
@@ -215,6 +217,8 @@ export interface Methods {
   "scaler.options": { params: GameRef; result: Array<BackendOption> };
   /** What choosing a backend will do and which confirmations are still needed. */
   "scaler.plan": { params: ScalerPlanParams; result: ChoicePlan };
+  /** The upstream WARNING.txt of a one-time warning (by the key of the confirmation); empty until the component is downloaded. */
+  "scaler.warning_text": { params: WarningTextParams; result: WarningText };
   /** Installs, switches to, updates or repairs a backend once every confirmation is given. */
   "scaler.apply": { params: ScalerApplyParams; result: ApplyResult };
   /** Removes the upscaler from a game and restores its files. */
@@ -339,6 +343,7 @@ export const methodInfo: { readonly [M in MethodName]: MethodInfo } = {
   "lossless.configure": { mutates: true, longRunning: false },
   "scaler.options": { mutates: false, longRunning: false },
   "scaler.plan": { mutates: false, longRunning: false },
+  "scaler.warning_text": { mutates: false, longRunning: false },
   "scaler.apply": { mutates: true, longRunning: true },
   "scaler.uninstall": { mutates: true, longRunning: true },
   "scaler.repair": { mutates: true, longRunning: true },

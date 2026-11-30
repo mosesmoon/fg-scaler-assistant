@@ -675,6 +675,12 @@ table! {
         Ok(svc.plan(&p.id, p.backend)?)
     }
 
+    "scaler.warning_text", read, None, "The upstream WARNING.txt of a one-time warning (by the key of the confirmation); empty until the component is downloaded.",
+    |svc, rep, p: WarningTextParams| -> fgsa_service::scaler_ops::WarningText {
+        let _ = rep;
+        Ok(svc.warning_text(&p.key))
+    }
+
     "scaler.apply", long, Game, "Installs, switches to, updates or repairs a backend once every confirmation is given.",
     |svc, rep, p: ScalerApplyParams| -> fgsa_service::scaler_ops::ApplyResult {
         Ok(svc.apply_with_progress(&p.id, p.backend, &p.confirmations, &mut |progress| {

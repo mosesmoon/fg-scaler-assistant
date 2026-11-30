@@ -1726,3 +1726,35 @@ fn a_service_starts_with_the_bundled_manifest_and_compatibility_data() {
         fgsa_updater::manifest::CompatDb::parse(fgsa_service::scaler_ops::BUNDLED_COMPAT).unwrap();
     assert_eq!(service.compat(), &bundled);
 }
+
+#[test]
+fn the_warning_text_is_read_from_the_component_by_key_only() {
+    let fx = Fx::new();
+    let service = fx.service(rx7900());
+    // Not downloaded yet.
+    let before = service.warning_text("fsr4_lite_lossy");
+    assert_eq!((before.text, before.source), (None, None));
+
+    fx.components(&service);
+    let found = service.warning_text("fsr4_lite_lossy");
+    let source = found.source.unwrap();
+    assert!(source.ends_with("4.1.2l-lossy/WARNING.txt"));
+    assert_eq!(
+        found.text.unwrap(),
+        std::fs::read_to_string(&source).unwrap()
+    );
+
+    // A key that names no warning, or a path, reads nothing.
+    for key in ["nope", "../../etc/passwd", "/etc/passwd", ""] {
+        let none = service.warning_text(key);
+        assert_eq!((none.text, none.source), (None, None), "{key}");
+    }
+
+    // The text is capped at 64 KiB and read lossily.
+    let mut big = vec![b'a'; 70_000];
+    big[10] = 0xff;
+    std::fs::write(&source, &big).unwrap();
+    let capped = service.warning_text("fsr4_lite_lossy").text.unwrap();
+    assert_eq!(capped.chars().count(), 65_536);
+    assert!(capped.contains('\u{fffd}'));
+}

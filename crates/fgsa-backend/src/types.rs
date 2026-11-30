@@ -72,6 +72,14 @@ wire! {
 }
 
 wire! {
+    /// `scaler.warning_text`.
+    pub struct WarningTextParams {
+        /// The one-time-warning key a confirmation carries.
+        pub key: String,
+    }
+}
+
+wire! {
     /// A game of the last scan.
     pub struct GameRef {
         /// The game's id.

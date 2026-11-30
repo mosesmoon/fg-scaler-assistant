@@ -583,3 +583,18 @@ fn mako_status_carries_the_download_sizes_of_the_bundled_component() {
     assert!(status.get("flatpak_bundle_size").is_some());
     assert!(status["download_size"].is_u64());
 }
+
+#[test]
+fn warning_text_answers_empty_for_unknown_keys_and_before_the_download() {
+    let fx = Fx::new();
+    let (backend, sink) = fx.backend();
+    for key in ["fsr4_lossy_r2", "fsr4_lite_lossy", "unknown", "../x"] {
+        let answer = backend
+            .call("scaler.warning_text", json!({ "key": key }))
+            .unwrap();
+        assert_eq!(answer, json!({ "text": null, "source": null }), "{key}");
+    }
+    assert!(sink.take().is_empty());
+    let bad = backend.call("scaler.warning_text", json!({}));
+    assert_eq!(code_of(&bad), "invalid_params");
+}

@@ -111,6 +111,7 @@ fn samples(out_dir: &str) -> BTreeMap<&'static str, Value> {
         ),
         ("lossless.status", none.clone()),
         ("lossless.configure", none.clone()),
+        ("scaler.warning_text", json!({ "key": "fsr4_lossy_r2" })),
         ("scaler.options", game.clone()),
         ("scaler.plan", json!({ "id": GAME, "backend": "fsr3" })),
         (

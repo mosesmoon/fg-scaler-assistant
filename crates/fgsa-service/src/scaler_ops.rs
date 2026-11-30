@@ -1396,6 +1396,20 @@ pub struct LogText {
     pub truncated: bool,
 }
 
+/// Largest part of an upstream `WARNING.txt` that [`Service::warning_text`] returns.
+pub const WARNING_TEXT_CAP: u64 = 64 * 1024;
+
+/// The upstream text of a one-time warning.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../packages/ui/src/generated/")]
+pub struct WarningText {
+    /// The upstream `WARNING.txt` (at most [`WARNING_TEXT_CAP`] bytes, UTF-8 lossy); `None`
+    /// when the component is not downloaded yet (or the key has no upstream text).
+    pub text: Option<String>,
+    /// The file the text was read from.
+    pub source: Option<PathBuf>,
+}
+
 /// The state of a component.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
@@ -2827,6 +2841,36 @@ impl Service {
             .component_store()
             .path(&key, &version, &format!("{folder}/WARNING.txt"));
         path.is_file().then_some(path)
+    }
+
+    /// The upstream `WARNING.txt` of a one-time warning, by the key the confirmation carries.
+    /// The caller never names a path: the key selects the backend whose component folder holds
+    /// the file. `text` is `None` while that component is not downloaded.
+    pub fn warning_text(&self, key: &str) -> WarningText {
+        let backend = match key {
+            crate::WARN_FSR4_LOSSY => BackendId::Fsr4(Fsr4Variant::Lossy),
+            crate::WARN_FSR4_LITE_LOSSY => BackendId::Fsr4(Fsr4Variant::LiteLossy),
+            _ => {
+                return WarningText {
+                    text: None,
+                    source: None,
+                };
+            }
+        };
+        let source = self.warning_text_source(backend);
+        let text = source.as_ref().and_then(|path| {
+            let mut bytes = Vec::new();
+            fs::File::open(path)
+                .ok()?
+                .take(WARNING_TEXT_CAP)
+                .read_to_end(&mut bytes)
+                .ok()?;
+            Some(String::from_utf8_lossy(&bytes).into_owned())
+        });
+        WarningText {
+            source: text.is_some().then_some(source).flatten(),
+            text,
+        }
     }
 
     /// Carries out a prepared apply (every confirmation was checked by the caller).
