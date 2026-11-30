@@ -41,4 +41,8 @@ install: ForeignInstallKind, } | { "kind": "unavailable",
 /**
  * Why.
  */
-reason: UpscaleBlock, };
+reason: UpscaleBlock, } | { "kind": "anr_fg", 
+/**
+ * Its proxy DLL.
+ */
+proxy_dll: string, };

@@ -3,4 +3,4 @@
 /**
  * What a warning is about.
  */
-export type WarningCode = "steam_shortcuts_unreadable" | "launcher_file_unreadable" | "launcher_file_too_large" | "launcher_file_malformed" | "launcher_entry_incomplete" | "launcher_database_error" | "ambiguous_shortcut" | "manual_folder_missing" | "write_target_missing" | "state_was_reset";
+export type WarningCode = "steam_shortcuts_unreadable" | "launcher_file_unreadable" | "launcher_file_too_large" | "launcher_file_malformed" | "launcher_entry_incomplete" | "launcher_database_error" | "ambiguous_shortcut" | "manual_folder_missing" | "write_target_missing" | "state_was_reset" | "interrupted_install";
