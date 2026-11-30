@@ -17,6 +17,7 @@ import { backendName, foreignName, NONE, reasonOf, vendorList } from "./names";
 import { buildOptions } from "./options";
 import { launchLinesOf, planLines, PlanSummary } from "./plan";
 import { useOperation, type OpKind } from "./useOperation";
+import { useShowUnavailable } from "../tools/useShowUnavailable";
 import type { HxFgCarryOver, LaunchFailure } from "./types";
 
 export interface UpscaleColumnProps {
@@ -88,6 +89,7 @@ export function UpscaleColumn({ game, options, info, onChanged, onOpenUpdates, o
 
   const running = game.running || runtime.isRunning(game.id);
   const busy = operation.op !== null;
+  const [showUnavailable, setShowUnavailable] = useShowUnavailable();
   const lockedReason = running ? msg("reason.gameRunning") : busy ? msg("upscale.busy") : undefined;
 
   const model = options.data
@@ -98,6 +100,7 @@ export function UpscaleColumn({ game, options, info, onChanged, onOpenUpdates, o
         selectedId: selection,
         installedVersion: info.data?.version ?? null,
         onOpenUpdates,
+        hideUnavailable: !showUnavailable,
       })
     : null;
   const currentId = model?.currentId ?? NONE;
@@ -317,6 +320,14 @@ export function UpscaleColumn({ game, options, info, onChanged, onOpenUpdates, o
         ) : (
           <EmptyState icon="sr" title={msg("upscale.sr.empty")} />
         )}
+        {model && model.hidden > 0 ? (
+          <p className="upscale-hidden" data-testid="upscale-hidden">
+            <span>{msg("upscale.hidden", { count: model.hidden })}</span>
+            <Button size="sm" variant="ghost" onClick={() => setShowUnavailable(true)}>
+              {msg("upscale.hiddenShow")}
+            </Button>
+          </p>
+        ) : null}
 
         {bar}
         {done && !op ? (

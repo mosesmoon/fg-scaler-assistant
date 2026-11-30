@@ -8,9 +8,9 @@ export default {
 
   // section titles
   "details.section.facts": "This game",
-  "details.section.launch": "Launch settings",
+  "details.section.launch": "Launch options",
   "details.section.folder": "Game folder",
-  "details.section.writeTarget": "Where launch settings are written",
+  "details.section.writeTarget": "Where launch options are written",
   "details.section.optiName": "OptiScaler file name",
   "details.section.helix": "HelixSR settings",
   "details.section.recording": "Frame recording",
@@ -58,7 +58,7 @@ export default {
   "details.anticheat.mhyprot": "mhyprot",
   "details.anticheat.net_ease": "NetEase",
 
-  // launch settings
+  // launch options
   "details.launchWrittenTo": "Written to",
   "details.launchKind.steam_launch_options": "Steam launch options",
   "details.launchKind.shortcut_launch_options": "Steam shortcut launch options",
@@ -67,7 +67,7 @@ export default {
   "details.launchEmpty": "(empty)",
   "details.launchMakoWrapper": "MAKO wrapper",
   "details.launchOverrides": "DLL overrides",
-  "details.launchNoTarget": "This game is only remembered by this tool; it has no launcher entry to write launch settings to.",
+  "details.launchNoTarget": "This game is only remembered by this tool; it has no launcher entry to write launch options to.",
   "details.launchEntriesOnly": "Only the entries this tool added are listed; the launcher keeps the rest.",
   "details.sources": "Entries of this game",
   "details.sourceFolder": "Folder",
@@ -88,15 +88,15 @@ export default {
 
   // write target
   "details.writeTarget.explain":
-    "This game is in more than one launcher. Launch settings (the MAKO wrapper and DLL overrides) are written to one of them: by default the entry the game really starts through. If that guess is wrong, choose another one; what this tool added moves with it.",
+    "This game is in more than one launcher. Launch options (the MAKO wrapper and DLL overrides) are written to one of them: by default the entry the game really starts through. If that guess is wrong, choose another one; what this tool added moves with it.",
   "details.writeTarget.now": "Written to now",
   "details.writeTarget.chosenByYou": "(your choice)",
   "details.writeTarget.chosenAutomatically": "(chosen automatically)",
-  "details.writeTarget.label": "Entry that receives launch settings",
+  "details.writeTarget.label": "Entry that receives launch options",
   "details.writeTarget.automatic": "automatic",
   "details.writeTarget.apply": "Write here instead",
-  "details.writeTarget.sameTarget": "This entry already receives the launch settings",
-  "details.writeTarget.done": "Launch settings are written to {target} from now on.",
+  "details.writeTarget.sameTarget": "This entry already receives the launch options",
+  "details.writeTarget.done": "Launch options are written to {target} from now on.",
   "details.writeTarget.movedWrapper": "The MAKO wrapper was moved.",
   "details.writeTarget.movedOverrides": "DLL overrides moved: {names}.",
   "details.writeTarget.movedNothing": "Nothing of this tool's needed to move.",

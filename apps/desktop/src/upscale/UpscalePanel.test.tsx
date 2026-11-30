@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { api } from "@fgsa/ui";
 import { deferred } from "../test/helpers";
 import { emitEvent, fsr3Slot, makoSlot, renderPanel, setup, testGame } from "./testing";
+import { resetShowUnavailable, SHOW_UNAVAILABLE_KEY } from "../tools/useShowUnavailable";
 
 type User = ReturnType<typeof userEvent.setup>;
 
@@ -56,6 +57,27 @@ describe("the list of upscalers", () => {
     const liteLossy = screen.getByRole("radio", { name: "Lite Lossy" }).closest("[data-option]") as HTMLElement;
     expect(within(liteLossy).getByText("Single-player only")).toBeInTheDocument();
     expect(within(liteLossy).getByText("Needs a 9 MB download")).toBeInTheDocument();
+  });
+
+  it("hides the options this PC cannot use when the setting says so, says how many, and shows them on request", async () => {
+    const user = userEvent.setup();
+    window.localStorage.setItem(SHOW_UNAVAILABLE_KEY, "false");
+    resetShowUnavailable();
+    try {
+      const state = setup();
+      renderPanel(state);
+      const line = await screen.findByTestId("upscale-hidden");
+      expect(line).toHaveTextContent(/options this PC cannot use are hidden/);
+      expect(screen.queryByRole("radio", { name: "HelixSR" })).toBeNull();
+      await choose(user, /^FSR 4\.1 \(via OptiScaler\)/);
+      expect(screen.queryByRole("radio", { name: "AMD native FSR 4.1" })).toBeNull();
+      await user.click(within(screen.getByTestId("upscale-hidden")).getByRole("button", { name: "Show them" }));
+      expect(await screen.findByRole("radio", { name: "AMD native FSR 4.1" })).toHaveAttribute("aria-disabled", "true");
+      expect(screen.queryByTestId("upscale-hidden")).toBeNull();
+    } finally {
+      window.localStorage.clear();
+      resetShowUnavailable();
+    }
   });
 
   it("keeps an unavailable option visible and focusable with its reason, but cannot select it", async () => {

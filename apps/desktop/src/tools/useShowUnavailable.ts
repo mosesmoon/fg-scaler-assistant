@@ -1,5 +1,5 @@
 // "Show unavailable options": the backend's settings have no field for it, so the choice lives
-// in this app's own persisted UI state. Other areas can adopt the hook later (the default is on,
+// in this app's own persisted UI state; the upscaling panel's option list follows it (the default is on,
 // as the approved decision says: unavailable options are shown with their reason).
 
 import { useCallback, useSyncExternalStore } from "react";

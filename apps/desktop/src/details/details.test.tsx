@@ -24,7 +24,7 @@ afterEach(() => {
 const has = (id: string) => screen.queryByTestId(id) !== null;
 
 describe("which blocks appear", () => {
-  it("shows facts, launch settings, folder, OptiScaler name and recording for a plain Steam game, and nothing that does not apply", async () => {
+  it("shows facts, launch options, folder, OptiScaler name and recording for a plain Steam game, and nothing that does not apply", async () => {
     renderPanel(DetailsPanel, gameOf(plainGame.id));
     expect(await screen.findByTestId("details-facts")).toBeInTheDocument();
     expect(await screen.findByText(/WINEDLLOVERRIDES/)).toBeInTheDocument();
@@ -66,7 +66,7 @@ describe("which blocks appear", () => {
     expect(within(facts).getAllByText("LanternDrift-Win64-Shipping.exe")).toHaveLength(2);
   });
 
-  it("lists each entry of a merged game with its folder and its own launch settings", async () => {
+  it("lists each entry of a merged game with its folder and its own launch options", async () => {
     renderPanel(DetailsPanel, gameOf(mergedGame.id));
     const sources = await screen.findByTestId("details-sources");
     const entries = within(sources).getAllByRole("listitem");
@@ -110,7 +110,7 @@ describe("which blocks appear", () => {
     expect(within(section).queryByRole("radio")).toBeNull();
   });
 
-  it("lists the entries a Heroic game's launch settings hold", async () => {
+  it("lists the entries a Heroic game's launch options hold", async () => {
     renderPanel(DetailsPanel, gameOf(heroicGame.id));
     expect(await screen.findByText("MAKO wrapper")).toBeInTheDocument();
     expect(screen.getByText(/Only the entries this tool added/)).toBeInTheDocument();
@@ -120,12 +120,12 @@ describe("which blocks appear", () => {
 describe("write target", () => {
   async function chooseHeroic() {
     const u = user();
-    await u.click(await screen.findByRole("button", { name: /Entry that receives launch settings/ }));
+    await u.click(await screen.findByRole("button", { name: /Entry that receives launch options/ }));
     await u.click(await screen.findByRole("option", { name: /heroic:epic:moss-harbor/ }));
     return u;
   }
 
-  it("changes where launch settings are written and shows what was moved", async () => {
+  it("changes where launch options are written and shows what was moved", async () => {
     const { transport, onChanged } = renderPanel(DetailsPanel, gameOf(mergedGame.id));
     const u = await chooseHeroic();
     await u.click(screen.getByRole("button", { name: "Write here instead" }));

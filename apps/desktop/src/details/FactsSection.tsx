@@ -1,4 +1,4 @@
-// The facts of the game as a key/value list, and the current launch settings.
+// The facts of the game as a key/value list, and the current launch options.
 
 import { api, Button, KeyValueList, LauncherBadge, Panel, type KeyValueRow } from "@fgsa/ui";
 import { useRpc } from "../hooks";
@@ -117,7 +117,7 @@ export function FactsSection({ game }: { game: GameDto }) {
   );
 }
 
-/** The launch settings of one launcher entry as key/value rows (Steam: the raw options; Heroic, Lutris: the entries of this tool). */
+/** The launch options of one launcher entry as key/value rows (Steam: the raw options; Heroic, Lutris: the entries of this tool). */
 function launchRows(msg: MessageFunction, raw: boolean, view: Source["launch"]): KeyValueRow[] {
   if (raw) {
     const text = view.raw && view.raw.trim() !== "" ? view.raw : null;
@@ -132,7 +132,7 @@ function launchRows(msg: MessageFunction, raw: boolean, view: Source["launch"]):
 
 const RAW_BADGES = new Set<string>(["steam", "shortcut"]);
 
-/** Each entry of a merged game: its folder and its own launch settings, the one written to marked. */
+/** Each entry of a merged game: its folder and its own launch options, the one written to marked. */
 function SourcesList({ sources }: { sources: ReadonlyArray<Source> }) {
   const msg = useMessages();
   return (
@@ -157,8 +157,8 @@ function SourcesList({ sources }: { sources: ReadonlyArray<Source> }) {
 }
 
 /**
- * The launch settings of the write target as they are now (`launch.view`); for a merged game
- * every entry with its folder and its own launch settings (`games.details`).
+ * The launch options of the write target as they are now (`launch.view`); for a merged game
+ * every entry with its folder and its own launch options (`games.details`).
  */
 export function LaunchSection({ game }: { game: GameDto }) {
   const msg = useMessages();

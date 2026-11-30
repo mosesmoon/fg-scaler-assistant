@@ -277,7 +277,7 @@ export const zhTW: Readonly<Record<keyof typeof en, string>> = {
   "upscale.helixsr.scalerFsr4": "HelixSR Scaler · HLX FSR 4",
   "upscale.helixsr.fsrWay": "FSR 方式（HLX FSR 4 drop-in）",
   "upscale.helixsr.legacy": "舊方式（HelixSR 1.8.x）",
-  "upscale.helixsr.frameGen": "HelixSR 影格生成（HelixSR 2.0，Direct3D 12 加 DLSS-G 的遊戲）",
+  "upscale.helixsr.frameGen": "HelixSR 補幀（HelixSR 2.0，用於有 DLSS 補幀的 Direct3D 12 遊戲）",
   "upscale.helixsr193": "OptiScaler + HelixSR（HelixSR 1.9.3）",
   "upscale.anrFg": "ANR FG",
   "upscale.hint.liteLossy": "最快的 FSR 4.1，畫面接近 Lite。",
@@ -297,7 +297,7 @@ export const zhTW: Readonly<Record<keyof typeof en, string>> = {
   // ---- reasons an option cannot be used ----
   "reason.needsApi": "需要 {api}（這款遊戲是 {current}）",
   "reason.noUpscalerInGame": "遊戲沒有可接手的升頻技術",
-  "reason.noDlssFg": "遊戲沒有 DLSS 影格生成",
+  "reason.noDlssFg": "遊戲沒有 DLSS 補幀",
   "reason.gpuUnsupported": "只能用於 Radeon RX 9000（RDNA 4），這台電腦的顯示卡不支援",
   "reason.rdna1": "FSR 4.1 在 RX 5000 只有黑畫面",
   "reason.needsBuild": "需要先下載並建置 HelixSR。",

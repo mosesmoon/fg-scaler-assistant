@@ -345,7 +345,7 @@ describe("switching the setting set", () => {
     expect(screen.getByText("Apply or discard your changes before switching to another set.")).toBeInTheDocument();
     await user.click(screen.getByRole("radio", { name: /Handheld/ }));
     const dialog = await screen.findByRole("alertdialog", { name: "Apply or discard your changes?" }).catch(() => screen.findByRole("dialog", { name: "Apply or discard your changes?" }));
-    expect(dialog).toHaveTextContent("1 changes are not applied yet");
+    expect(dialog).toHaveTextContent("1 change is not applied yet");
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(screen.queryByText("Apply or discard your changes?")).not.toBeInTheDocument();
     expect(screen.getByRole("radio", { name: /Docked/ })).toBeChecked();

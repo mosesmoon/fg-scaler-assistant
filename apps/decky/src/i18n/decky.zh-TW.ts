@@ -106,7 +106,7 @@ export default {
   "decky.thirdParty.confirm": "下載並建置",
   "decky.thirdParty.unknown": "HelixSR 發布檔列出的檔案",
   "decky.thirdParty.nvidia_dlss": "NVIDIA 的 DLSS 函式庫",
-  "decky.thirdParty.nvidia_frame_generation": "NVIDIA 的 DLSS 補幀函式庫",
+  "decky.thirdParty.nvidia_frame_generation": "NVIDIA 的 DLSS 補幀（DLSS Frame Generation） 函式庫",
   "decky.thirdParty.dxc_2607": "Microsoft 的 DirectX 著色器編譯器（1.9.2607）",
   "decky.thirdParty.dxc_2609": "Microsoft 的 DirectX 著色器編譯器（1.9.2609）",
   "decky.thirdParty.amd_driver": "AMD 的顯示卡驅動程式套件",

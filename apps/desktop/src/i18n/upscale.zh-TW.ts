@@ -27,6 +27,8 @@ export default {
 
   // ---- the list of upscalers ----
   "upscale.sr.empty": "這款遊戲沒有可選的升頻方式。",
+  "upscale.hidden": "已隱藏 {count} 個這台電腦用不到的選項。",
+  "upscale.hiddenShow": "顯示它們",
   "upscale.sr.singlePlayerOnly": "僅限單人遊戲",
   "upscale.sr.card.helixScaler": "HelixSR Scaler",
   "upscale.sr.card.helixOptiScaler": "OptiScaler 方式（HelixSR 1.8.x）",
@@ -34,7 +36,7 @@ export default {
   "upscale.sr.desc.deck": "Valve 為 Steam Deck 的 RDNA 2 顯示晶片製作。",
   "upscale.sr.desc.amdLite": "從 AMD 驅動程式取出，搭配 OptiScaler nightly 與 OptiPatcher；下載前需要你同意 AMD 授權。",
   "upscale.sr.desc.helixScaler": "執行 HelixSR 的 DLSS 或 FSR 4 替代品，裝好後再選用哪一種。",
-  "upscale.sr.desc.anrFg": "神經網路補幀，在遊戲中取代 DLSS 影格生成。它自帶 OptiScaler，所以和其他升頻方式互斥。閉源測試版，未經我們測試。",
+  "upscale.sr.desc.anrFg": "神經網路補幀，在遊戲中取代 DLSS 補幀（DLSS Frame Generation）。它自帶 OptiScaler，所以和其他升頻方式互斥。閉源測試版，未經我們測試。",
   "upscale.sr.name.fsr4": "FSR 4.1",
   "upscale.sr.name.helixsr": "HelixSR",
   "upscale.api.dx12": "Direct3D 12",
@@ -129,7 +131,7 @@ export default {
   // ---- HelixSR frame generation ----
   "upscale.hxfg.title": "HelixSR 補幀",
   "upscale.hxfg.switch": "使用 HelixSR 補幀",
-  "upscale.hxfg.switchHelp": "用 HelixSR 的補幀取代遊戲的 DLSS 影格生成。",
+  "upscale.hxfg.switchHelp": "用 HelixSR 的補幀取代遊戲的 DLSS 補幀。",
   "upscale.hxfg.unverifiedNote": "這個 HelixSR 版本比已驗證的版本新。它的補幀設定是從發布檔讀出來的，我們從未實際執行過。",
   "upscale.hxfg.settings": "補幀設定",
   "upscale.hxfg.knownIssues": "這個 HelixSR 版本的已知問題",
@@ -145,7 +147,7 @@ export default {
   "upscale.hxfg.help.pause_in_menu": "HelixSR Scaler 的選單開啟時關閉補幀。",
   "upscale.hxfg.block.no_folder": "尚未設定 HelixSR 資料夾。",
   "upscale.hxfg.block.not_installed": "這款遊戲沒有安裝 HelixSR。",
-  "upscale.hxfg.block.no_dlss_frame_gen": "這款遊戲沒有 DLSS 影格生成。",
+  "upscale.hxfg.block.no_dlss_frame_gen": "這款遊戲沒有 DLSS 補幀。",
   "upscale.hxfg.block.not_built": "HelixSR 還沒有建置。",
   "upscale.hxfg.block.files_missing": "缺少檔案，請更新這個安裝。",
 

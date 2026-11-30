@@ -30,6 +30,8 @@ export default {
 
   // ---- the list of upscalers ----
   "upscale.sr.empty": "No upscaling choices are available for this game.",
+  "upscale.hidden": "{count, plural, one {# option this PC cannot use is hidden.} other {# options this PC cannot use are hidden.}}",
+  "upscale.hiddenShow": "Show them",
   "upscale.sr.singlePlayerOnly": "Single-player only",
   "upscale.sr.card.helixScaler": "HelixSR Scaler",
   "upscale.sr.card.helixOptiScaler": "OptiScaler way (HelixSR 1.8.x)",

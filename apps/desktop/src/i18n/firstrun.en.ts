@@ -26,9 +26,9 @@ export default {
   "firstrun.scan.noImport": "Nothing to import",
   "firstrun.scan.noImportHelp": "No state of the old MAKO Assistant or Scaler Assistant was found.",
   "firstrun.scan.importedBefore": "Imported earlier",
-  "firstrun.scan.imported": "Imported {items} items ({games} games)",
+  "firstrun.scan.imported": "Imported {items, plural, one {# item} other {# items}} ({games, plural, one {# game} other {# games}})",
   "firstrun.scan.importFrom": "From {tools}: language, theme, folders and the per-game settings.",
-  "firstrun.scan.skipped": "{count} items were not imported.",
+  "firstrun.scan.skipped": "{count, plural, one {# item was} other {# items were}} not imported.",
 
   "firstrun.missing.title": "What is missing",
   "firstrun.missing.intro": "Ticked by default for your GPU. Anything you leave out can be downloaded later on the components page. This step changes no game.",

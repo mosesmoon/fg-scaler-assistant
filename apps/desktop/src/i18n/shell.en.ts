@@ -28,7 +28,7 @@ const messages = {
   "gpu.amdFamily.other": "AMD",
   "gpu.nvidia": "NVIDIA",
   "gpu.intel": "Intel",
-  "topbar.updateAllTip": "{components} components and {games} games can be updated",
+  "topbar.updateAllTip": "{components, plural, one {# component} other {# components}} and {games, plural, one {# game} other {# games}} can be updated",
   "overlay.makoLoaded": "MAKO FG {detail}",
   "overlay.makoLoadedPlain": "MAKO FG running",
   "overlay.makoScalingOnly": "MAKO running (frame generation is off)",

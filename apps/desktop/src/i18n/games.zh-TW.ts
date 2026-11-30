@@ -32,7 +32,7 @@ export default {
   "games.builtin.fsr2": "FSR 2",
   "games.builtin.fsr3": "FSR 3",
   "games.builtin.fsr31": "FSR 3.1",
-  "games.builtin.dlssFg": "DLSS 補幀",
+  "games.builtin.dlssFg": "DLSS 補幀（DLSS Frame Generation）",
   "games.ac.easy_anti_cheat": "EAC",
   "games.ac.battl_eye": "BattlEye",
   "games.ac.game_guard": "GameGuard",

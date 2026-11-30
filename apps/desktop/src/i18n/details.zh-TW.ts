@@ -8,9 +8,9 @@ export default {
 
   // 區塊標題
   "details.section.facts": "這款遊戲",
-  "details.section.launch": "啟動設定",
+  "details.section.launch": "啟動選項",
   "details.section.folder": "遊戲資料夾",
-  "details.section.writeTarget": "啟動設定的寫入處",
+  "details.section.writeTarget": "啟動選項的寫入處",
   "details.section.optiName": "OptiScaler 檔名",
   "details.section.helix": "HelixSR 設定",
   "details.section.recording": "畫格錄製",
@@ -39,7 +39,7 @@ export default {
   "details.apiName.dx12": "DirectX 12",
   "details.apiName.dx11": "DirectX 11",
   "details.apiName.vulkan": "Vulkan",
-  "details.dlssFg": "遊戲內建 DLSS 補幀",
+  "details.dlssFg": "遊戲內建 DLSS 補幀（DLSS Frame Generation）",
   "details.platform": "平台",
   "details.platformName.windows": "Windows（透過 Proton 執行）",
   "details.platformName.linux": "Linux（原生）",
@@ -58,7 +58,7 @@ export default {
   "details.anticheat.mhyprot": "mhyprot",
   "details.anticheat.net_ease": "NetEase",
 
-  // 啟動設定
+  // 啟動選項
   "details.launchWrittenTo": "寫入到",
   "details.launchKind.steam_launch_options": "Steam 啟動選項",
   "details.launchKind.shortcut_launch_options": "Steam 捷徑的啟動選項",
@@ -67,7 +67,7 @@ export default {
   "details.launchEmpty": "（空白）",
   "details.launchMakoWrapper": "MAKO 包裝",
   "details.launchOverrides": "DLL 覆寫",
-  "details.launchNoTarget": "這款遊戲只是本工具記住的紀錄，沒有可以寫入啟動設定的啟動器入口。",
+  "details.launchNoTarget": "這款遊戲只是本工具記住的紀錄，沒有可以寫入啟動選項的啟動器入口。",
   "details.launchEntriesOnly": "這裡只列出本工具加入的項目，其餘的內容由啟動器保管。",
   "details.sources": "這款遊戲的入口",
   "details.sourceFolder": "資料夾",
@@ -88,15 +88,15 @@ export default {
 
   // 寫入處
   "details.writeTarget.explain":
-    "這款遊戲同時在多個啟動器裡。啟動設定（MAKO 包裝與 DLL 覆寫）只會寫到其中一個：預設是遊戲實際啟動所用的入口。如果猜錯了，可以改選別的；本工具加入的內容會一起搬過去。",
+    "這款遊戲同時在多個啟動器裡。啟動選項（MAKO 包裝與 DLL 覆寫）只會寫到其中一個：預設是遊戲實際啟動所用的入口。如果猜錯了，可以改選別的；本工具加入的內容會一起搬過去。",
   "details.writeTarget.now": "目前寫入到",
   "details.writeTarget.chosenByYou": "（你的選擇）",
   "details.writeTarget.chosenAutomatically": "（自動選擇）",
-  "details.writeTarget.label": "接收啟動設定的入口",
+  "details.writeTarget.label": "接收啟動選項的入口",
   "details.writeTarget.automatic": "自動",
   "details.writeTarget.apply": "改寫到這裡",
-  "details.writeTarget.sameTarget": "這個入口已經是啟動設定的寫入處",
-  "details.writeTarget.done": "之後的啟動設定會寫入 {target}。",
+  "details.writeTarget.sameTarget": "這個入口已經是啟動選項的寫入處",
+  "details.writeTarget.done": "之後的啟動選項會寫入 {target}。",
   "details.writeTarget.movedWrapper": "已搬移 MAKO 包裝。",
   "details.writeTarget.movedOverrides": "已搬移的 DLL 覆寫：{names}。",
   "details.writeTarget.movedNothing": "沒有需要搬移的本工具項目。",

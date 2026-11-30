@@ -354,7 +354,7 @@ export const en = {
   // ---- updates page ----
   "updates.title": "Components & updates",
   "updates.lastChecked": "Last checked {time}",
-  "updates.updateAll": "Update all ({components} components, {games} games)",
+  "updates.updateAll": "Update all ({components, plural, one {# component} other {# components}}, {games, plural, one {# game} other {# games}})",
   "updates.col.component": "Component",
   "updates.col.installed": "Installed",
   "updates.col.latest": "Latest",

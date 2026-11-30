@@ -31,7 +31,7 @@ export default {
   "mako.form.times": "{n}x",
 
   "mako.switch.title": "Apply or discard your changes?",
-  "mako.switch.body": "{count} changes are not applied yet. Apply or discard them before you switch to {target}.",
+  "mako.switch.body": "{count, plural, one {# change is} other {# changes are}} not applied yet. Apply or discard them before you switch to {target}.",
   "mako.switch.apply": "Apply and switch",
   "mako.switch.discard": "Discard and switch",
 

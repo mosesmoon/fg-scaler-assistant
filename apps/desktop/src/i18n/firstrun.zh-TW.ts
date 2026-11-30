@@ -49,7 +49,7 @@ export default {
   "firstrun.item.fsr.desc": "FSR 4.1（Exact、Lossy、Lite、Lite Lossy）與 FSR 3 需要。這個版本在你的顯示卡上最快。",
   "firstrun.fsr.ready": "已下載",
   "firstrun.item.amdLite.desc": "從 AMD 驅動程式安裝檔取出，搭配 OptiScaler nightly 與 OptiPatcher。勾選後會先請你同意 AMD 的軟體授權。",
-  "firstrun.item.anr.desc": "閉源測試版，只能用於有 DLSS 影格生成的 DirectX 12 遊戲。未經我們測試。",
+  "firstrun.item.anr.desc": "閉源測試版，只能用於有 DLSS 補幀（DLSS Frame Generation） 的 DirectX 12 遊戲。未經我們測試。",
   "firstrun.optional.ready": "已下載",
   "firstrun.lossless.name": "Lossless Scaling（LSFG 模型）",
   "firstrun.lossless.found": "在 Steam 遊戲庫裡找到了，MAKO 可以使用。",
