@@ -92,6 +92,14 @@
 .upscale-subtitle--small { font-size: var(--text-body); color: var(--text-muted); }
 .upscale-settings { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; margin: 0; padding: 0; border: 0; }
 .upscale-settings__legend { padding: 0; margin-bottom: var(--space-2); color: var(--text-muted); font-size: var(--text-small); }
+.upscale-settings .upscale-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px var(--space-3);
+}
+.upscale-settings .upscale-row > .upscale-error { grid-column: 1 / -1; }
+.upscale-settings .upscale-row__control { justify-content: flex-end; }
 .upscale-settings__buttons { display: flex; justify-content: flex-end; gap: var(--space-2); }
 .upscale-issues { display: flex; flex-direction: column; gap: 4px; }
 

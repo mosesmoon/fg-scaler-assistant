@@ -83,7 +83,7 @@ function sideOf(input: BuildOptionsInput, option: BackendOption): ReactNode {
   const parts: ReactNode[] = [];
   if (option.single_player_only) parts.push(<Tag key="sp" kind="neutral" label={msg("upscale.sr.singlePlayerOnly")} />);
   if (!option.verified) parts.push(<Tag key="unverified" kind="neutral" label={msg("upscale.unverified")} />);
-  if (option.needs_download.length > 0) {
+  if (option.needs_download.length > 0 && isAllowed(option)) {
     parts.push(<span key="size">{msg("upscale.sizeToDownload", { size: formatSize(totalSize(option.needs_download)) })}</span>);
   } else if (option.current && input.installedVersion) {
     parts.push(<span key="version">{msg("upscale.version", { version: input.installedVersion })}</span>);

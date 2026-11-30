@@ -28,7 +28,9 @@ export function stepText(msg: MessageFunction, step: PlanStep): string {
       return msg("upscale.plan.download", {
         count: step.components.length,
         size: formatSize(step.total_bytes),
-        list: step.components.map((component) => `${component.key} ${component.version} (${formatSize(component.size)})`).join(", "),
+        list: step.components
+          .map((component) => `${component.key} ${component.version}${step.components.length > 1 ? ` (${formatSize(component.size)})` : ""}`)
+          .join(", "),
       });
     case "build_helix_sr":
       return msg("upscale.plan.buildHelix");

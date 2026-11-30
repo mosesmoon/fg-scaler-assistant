@@ -157,7 +157,7 @@ export function InstalledBlock(props: InstalledBlockProps) {
       ) : null}
       {info.hx_upscaler !== null && info.hx_upscalers.length > 0 ? <HelixUpscalerPicker {...props} /> : null}
       {info.backend === "anr_fg" ? <AnrModelSize {...props} /> : null}
-      {info.unverified ? <Banner tone="info" title={msg("upscale.installed.unverifiedNote")} /> : null}
+      {info.unverified && info.frame_generation === null ? <Banner tone="info" title={msg("upscale.installed.unverifiedNote")} /> : null}
     </section>
   );
 }

@@ -153,12 +153,18 @@ export function createFakeUpscale(context: Pick<DevFixtureContext, "transport" |
 
   // ---- options ----------------------------------------------------------------------------------
 
-  const needs = (id: string): Component[] => {
+  const components = (id: string): Component[] => {
     const list: Component[] =
       id === "anr_fg" ? [ANR] : id.startsWith("fsr4:") || id === "fsr3" || id === "opti_helix" ? [OPTISCALER, ...(id.startsWith("fsr4:") ? [FSR4_DLL] : [])] : [];
     if (id === "fsr4:amd_lite") list.push(AMD_LITE);
-    return list.filter((component) => !downloaded.has(component.key));
+    return list;
   };
+  const needs = (id: string): Component[] => components(id).filter((component) => !downloaded.has(component.key));
+  // What the games have installed was downloaded earlier.
+  for (const game of games) {
+    const installed = initialBackend(game);
+    if (installed) for (const component of components(installed)) downloaded.add(component.key);
+  }
 
   const blockOf = (id: string, game: api.GameDto): BackendOption["availability"] => {
     const unavailable = (reason: Extract<BackendOption["availability"], { kind: "unavailable" }>["reason"]): BackendOption["availability"] => ({ kind: "unavailable", reason });
@@ -452,7 +458,7 @@ export function createFakeUpscale(context: Pick<DevFixtureContext, "transport" |
         game: id,
         backend: state.backend,
         proxy_dll: state.backend ? (overrideOf(state.backend) ? `${overrideOf(state.backend)}.dll` : null) : null,
-        version: state.backend ? (isHelix ? "3.4.1" : "fsr4-rx7000-2026-11-05") : null,
+        version: state.backend ? (isHelix ? "3.4.1" : state.backend === "anr_fg" ? "anr-fg-0.3.1" : "optiscaler-0.9.4") : null,
         issues: state.issues,
         update: state.update,
         hx_upscaler: isHelix ? state.hxUpscaler : null,

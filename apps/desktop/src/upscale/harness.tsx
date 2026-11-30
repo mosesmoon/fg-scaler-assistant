@@ -18,7 +18,7 @@ const query = new URLSearchParams(window.location.search);
 const scenario = query.get("scenario") ?? "mockup";
 const language = query.get("lang") === "zh-TW" ? "zh-TW" : "en";
 const theme = (query.get("theme") ?? "dark") as ThemePreference;
-const width = Number(query.get("width") ?? "1280");
+const width = query.get("width") ? Number(query.get("width")) : "100%";
 
 const MAKO_SLOT: api.GameDto["frame_generation"] = {
   kind: "mako",
