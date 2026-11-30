@@ -138,17 +138,20 @@ fgsa_fetch_7z() { # destdir
 # Builds the frontend and the release binary through Tauri without bundling, with every build-machine
 # path remapped so the binary carries none.
 fgsa_build_release() {
-    local flags
+    local flags sep=$'\x1f' base
     fgsa_need npm cargo
-    flags="${RUSTFLAGS:-}"
-    flags="$flags --remap-path-prefix=$FGSA_ROOT=/build/fg-scaler-assistant"
-    flags="$flags --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/build/cargo"
-    flags="$flags --remap-path-prefix=${RUSTUP_HOME:-$HOME/.rustup}=/build/rustup"
-    flags="$flags --remap-path-prefix=$HOME=/build/home"
+    # CARGO_ENCODED_RUSTFLAGS separates flags with \x1f, so paths with spaces survive.
+    base="${CARGO_ENCODED_RUSTFLAGS:-${RUSTFLAGS:-}}"
+    if [[ -z "${CARGO_ENCODED_RUSTFLAGS:-}" ]]; then base="${base// /$sep}"; fi
+    flags="${base:+$base$sep}--remap-path-prefix=$FGSA_ROOT=/build/fg-scaler-assistant"
+    flags="$flags${sep}--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/build/cargo"
+    flags="$flags${sep}--remap-path-prefix=${RUSTUP_HOME:-$HOME/.rustup}=/build/rustup"
+    flags="$flags${sep}--remap-path-prefix=$HOME=/build/home"
     fgsa_say "building the frontend and the release binary (npm run tauri -w fgsa-desktop -- build --no-bundle)"
     (
         cd "$FGSA_ROOT"
-        export RUSTFLAGS="$flags"
+        unset RUSTFLAGS
+        export CARGO_ENCODED_RUSTFLAGS="$flags"
         export CARGO_PROFILE_RELEASE_STRIP=symbols
         npm run tauri -w fgsa-desktop -- build --no-bundle
     ) || fgsa_die "the release build failed"
