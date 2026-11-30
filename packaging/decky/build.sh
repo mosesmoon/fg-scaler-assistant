@@ -15,6 +15,7 @@
 # sorted order, so building twice from the same sources gives the same zip.
 set -euo pipefail
 export LC_ALL=C
+export TZ=UTC # zip stores local times: keep the zip the same wherever it is built
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root="$(cd "$here/../.." && pwd)"

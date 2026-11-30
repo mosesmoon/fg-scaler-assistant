@@ -5,6 +5,7 @@
 // On Decky Steam can never be closed (Game Mode), so the question "close Steam" is never asked: the
 // flow stops with a dialog that points to the desktop app instead.
 
+import { DialogButton, ModalRoot } from "@decky/ui";
 import { useEffect, useState } from "react";
 import { api } from "@fgsa/ui";
 import { readWarningText, getClient } from "../backend/client";
@@ -69,9 +70,11 @@ function waitForLauncher(launcher: api.ResultOf<"launch.launchers">[number]["lau
       resolve(value);
       close?.();
     };
-    void openCustom((close) => <LauncherWait launcher={launcher} onClosed={() => settle(true, close)} onCancel={() => settle(false, close)} />).then(() =>
-      settle(false),
-    );
+    void openCustom((close) => (
+      <ModalRoot closeModal={close}>
+        <LauncherWait launcher={launcher} onClosed={() => settle(true, close)} onCancel={() => settle(false, close)} />
+      </ModalRoot>
+    )).then(() => settle(false));
   });
 }
 
@@ -101,9 +104,7 @@ function LauncherWait({ launcher, onClosed, onCancel }: { launcher: string; onCl
     <div style={{ padding: "16px" }}>
       <div style={{ fontWeight: 600, marginBottom: "8px" }}>{t("dialog.launcherClose.title", { launcher: name })}</div>
       <div style={{ marginBottom: "12px" }}>{t("dialog.launcherClose.waiting")}</div>
-      <button type="button" onClick={onCancel}>
-        {t("action.cancel")}
-      </button>
+      <DialogButton onClick={onCancel}>{t("action.cancel")}</DialogButton>
     </div>
   );
 }

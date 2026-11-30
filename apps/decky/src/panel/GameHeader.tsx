@@ -83,8 +83,18 @@ export function GameList({ games, onPick }: { games: ReadonlyArray<GameDto>; onP
   );
 }
 
+let lastOpened = 0;
+
 /** Opens the list of games in a modal; picking one makes it the chosen game. */
-export function openPicker(games: ReadonlyArray<GameDto>): Promise<void> {
+export async function openPicker(games: ReadonlyArray<GameDto>): Promise<void> {
+  // A on the header fires both onActivate and onClick on some Steam builds: the second one is ignored.
+  const now = Date.now();
+  if (now - lastOpened < 400) return;
+  lastOpened = now;
+  await showPicker(games);
+}
+
+function showPicker(games: ReadonlyArray<GameDto>): Promise<void> {
   return openCustom((close) => (
     <ModalRoot closeModal={close}>
       <GameList
