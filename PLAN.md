@@ -191,8 +191,8 @@ key：`mako-renderer`（含 flatpak bundle、arch pkg）、`optiscaler`、`optis
 | 6b | T60 T45 T55 | ✅ 完成並合併（sonnet×3；合併後 Rust 1267 項、前端 224 項測試通過）|
 | 6c | T56 | ✅ 完成並合併（sonnet；合併後 Rust 1283 項、前端 253 項測試通過）|
 | 7 | T70 T71 T72 T75d T76 T77 T73 | ✅ 完成並合併（sonnet×7；合併後 Rust 1283 項、桌面前端 531 項、Decky 150 項、共用套件 135 項、Decky Python 45 項測試通過）|
-| 8a | T78a T80 T81 T82 | 進行中 |
-| 8b | T78b T84 | 待辦（T78b 等 T78a）|
+| 8a | T78a T80 T81 T82 | ✅ 完成並合併（sonnet×3、haiku×1；合併後 Rust 1306 項、前端 816 項測試通過）|
+| 8b | T78b T84 | 進行中 |
 
 | 9 | T90 | 待辦 |
 
@@ -347,3 +347,11 @@ G1（UI/UX 設計審核）：**已核准（2026-11-30）**。使用者回覆「�
   - T78a（後端）：`games.details`（exe 資料夾、Wine prefix、各入口的啟動設定）、`mako.status` 的下載大小、上游警告文字的讀取、`scaler.log` 的型別化摘要、遊戲模式用的「不可關閉 Steam」模式、缺少的進度事件、進度與記錄鍵的完整清單。
   - T78b（前端）：假資料的真實遊戲名稱改為虛構名稱；系統資料夾選擇對話框（詳細資訊、設定、元件頁都在用文字欄位）；錯誤與進度文字集中到共用字典（各區域目前各自定義了重複的 `error.*`）；`backend.<id>` 標籤；用語統一（例如「DLSS 影格生成」）與英文單複數；所有頁面的繁中成品截圖。
 - 設計與實作的差異（已知、暫不處理）：沒有「選擇執行檔」；沒有自訂著色器與著色器總開關；著色器排序用上下按鈕；下載不能取消；離線時下載按鈕未停用；首次啟動精靈不含 HelixSR；Decky 的 HelixSR 建置只建預設選項。
+
+### 第 8a 波回報摘要
+- T78a：新增 `games.details`、`scaler.warning_text`；`mako.status` 加下載大小；`scaler.log` 加型別化摘要；「不可關閉 Steam」模式（`FGSA_NO_STEAM_CLOSE=1`，`steam_must_close` 帶 `can_close`）；`games.scan` 與修復／更新／改檔名有階段進度；進度與記錄鍵的完整清單（`message-keys.generated.ts`）。RPC 方法共 82 個。`scaler.uninstall` 與 `mako.uninstall` 仍只有開始與結束事件（服務呼叫是單一步驟）。協調者整合修正：新增的回傳欄位在 TS 中改為選填的一般數字（原本產生成必填的 `bigint`，導致現有畫面型別檢查失敗）。
+- T80：圖示（原創標誌）、桌面項目、AppStream metainfo、AppImage 與 `.bin` 的建置腳本。**`.bin` 實際建置並測試通過**（11.7 MB；自我檢查、安裝到暫時目錄、原地升級、移除、重建後位元組相同、竄改一位元組會被拒絕）。**AppImage 未能產出**：這台機器沒有 `mksquashfs`（squashfs-tools），AppDir 已備妥但未封裝也未執行。應用程式識別碼統一為 `io.github.mosesmoon.FGScalerAssistant`。`.desktop` 的 `StartupWMClass` 為推定值。程式沒有 `--version` 參數，安裝檔的自我檢查只檢查執行檔與相依函式庫，不啟動程式。
+- T81：Flatpak 的兩份 manifest（包裝預建執行檔／從原始碼）與建置腳本，GNOME 51 執行環境。**完全未實際建置或執行**。權限等同無沙盒隔離（必須讀寫 Steam、Heroic、Lutris、MAKO 的檔案並在主機執行指令）。
+- T82（haiku）：AUR `fg-scaler-assistant-bin`。校驗碼與維護者為佔位符，發布時以 `packaging/aur/update.sh <版本>` 填入；AUR 是獨立 repo，須由使用者自行推送。`mako-renderer-bin` 的 AUR 套件名稱未查證。
+- 協調者整合修正：圖示補上 freedesktop 標準目錄結構（Flatpak 與 AUR 預期的 `icons/hicolor/<尺寸>/apps/`，T80 產出的是平鋪結構）。
+- CI：修正後 Rust 與打包檢查都通過；剩一個前端測試只在 GitHub runner 上失敗（`HxFrameGeneration.test.tsx` 的範圍錯誤測試，本機重跑皆通過），交給 T78b 找出時序原因。
