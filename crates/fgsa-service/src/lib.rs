@@ -956,7 +956,16 @@ impl Service {
     /// games); what that changed is in [`Service::summary`]'s `mako_sync`. A failure of that
     /// sync does not fail the scan.
     pub fn scan(&mut self) -> Result<&ScanResult, ServiceError> {
-        let result = self.scan_games()?;
+        self.scan_with_progress(&mut |_| {})
+    }
+
+    /// [`Service::scan`], reporting each phase to `progress`: Steam, Heroic, Lutris, one
+    /// `Layouts` report per game inspected, then `Done`.
+    pub fn scan_with_progress(
+        &mut self,
+        progress: &mut dyn FnMut(games::ScanStage),
+    ) -> Result<&ScanResult, ServiceError> {
+        let result = self.scan_games(progress)?;
         self.mako_sync = match self.sync_paths_in(Some(&result)) {
             Ok(changes) => changes,
             Err(error) => {
@@ -964,6 +973,7 @@ impl Service {
                 Vec::new()
             }
         };
+        progress(games::ScanStage::Done);
         Ok(self.scan.insert(result))
     }
 
@@ -1130,8 +1140,12 @@ impl Service {
     }
 
     /// The scan itself: every launcher, the layout cache, the warnings; the state is saved.
-    fn scan_games(&mut self) -> Result<ScanResult, ServiceError> {
-        let mut result = games::scan(&self.env, &mut self.state, &self.compat);
+    fn scan_games(
+        &mut self,
+        progress: &mut dyn FnMut(games::ScanStage),
+    ) -> Result<ScanResult, ServiceError> {
+        let mut result =
+            games::scan_with_progress(&self.env, &mut self.state, &self.compat, progress);
         result
             .warnings
             .extend(scaler_ops::interrupted_installs(&result.games));
@@ -1141,7 +1155,7 @@ impl Service {
 
     /// A scan of every launcher that leaves the MAKO sync changes of the last full scan alone.
     fn rescan_keeping_sync(&mut self) -> Result<(), ServiceError> {
-        self.scan = Some(self.scan_games()?);
+        self.scan = Some(self.scan_games(&mut |_| {})?);
         Ok(())
     }
 

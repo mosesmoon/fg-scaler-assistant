@@ -26,6 +26,7 @@
 
 pub mod errors;
 pub mod events;
+pub mod keys;
 pub mod methods;
 pub mod rpc;
 pub mod tsgen;
@@ -178,10 +179,10 @@ impl Backend {
             Some(task_id) => {
                 self.emit(Event::Progress {
                     task_id: task_id.clone(),
-                    stage: "start".to_owned(),
+                    stage: keys::START_STAGE.to_owned(),
                     done: 0,
                     total: 0,
-                    text_key: format!("progress.{}.start", spec.name),
+                    text_key: keys::start_key(spec.name),
                     item: None,
                 });
                 std::thread::scope(|scope| {
@@ -234,13 +235,13 @@ impl Backend {
             params.insert("game".to_owned(), Value::String(game.to_string()));
         }
         let (level, key) = match error {
-            None => (LogLevel::Info, format!("log.{}.ok", spec.name)),
+            None => (LogLevel::Info, keys::log_ok_key(spec.name)),
             Some(error) => {
                 if error.is(ErrorCode::NeedsConfirmation) {
                     return; // a question, not an event of the log
                 }
                 params.insert("code".to_owned(), Value::String(error.code.clone()));
-                (LogLevel::Error, format!("log.{}.failed", spec.name))
+                (LogLevel::Error, keys::log_failed_key(spec.name))
             }
         };
         self.emit(Event::Log { level, key, params });

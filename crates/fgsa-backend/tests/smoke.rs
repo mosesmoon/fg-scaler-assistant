@@ -206,11 +206,28 @@ fn every_method_is_callable_with_its_documented_params() {
     let out = fx.dir.join("diagnostics");
     let samples = samples(&out.display().to_string());
     let mut ok = 0;
+    let progress_keys = fgsa_backend::keys::progress_keys();
+    let log_keys = fgsa_backend::keys::log_keys();
     for spec in table() {
         let params = samples[spec.name].clone();
         sink.take();
         let result = backend.call(spec.name, params);
         let events = sink.take();
+        for event in &events {
+            match event {
+                Event::Progress { text_key, .. } => {
+                    assert!(
+                        progress_keys.contains(text_key),
+                        "{}: {text_key}",
+                        spec.name
+                    );
+                }
+                Event::Log { key, .. } => {
+                    assert!(log_keys.contains(key), "{}: {key}", spec.name);
+                }
+                _ => {}
+            }
+        }
         match &result {
             Ok(_) => ok += 1,
             Err(error) => {

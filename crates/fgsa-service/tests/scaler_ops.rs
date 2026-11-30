@@ -1856,3 +1856,29 @@ fn without_the_ability_to_close_steam_nothing_asks_for_it() {
     let plan = service.plan(&id(DLSS), exact).unwrap();
     assert_eq!(plan.confirmations.last(), Some(&Confirmation::CloseSteam));
 }
+
+#[test]
+fn the_progress_variants_do_what_the_plain_operations_do() {
+    let fx = Fx::new();
+    let mut service = fx.service(rx7900());
+    fx.components(&service);
+    apply(&mut service, DLSS, backend("fsr3"));
+    fx.set_options(DLSS, "-dx12 %command% -skipintro");
+    let mut calls = 0;
+    let repaired = service
+        .repair_with_progress(&id(DLSS), &[], &mut |_| calls += 1)
+        .unwrap();
+    assert_eq!(repaired.kind, ApplyKind::Update);
+    assert!(service.game_dto(&id(DLSS)).unwrap().issues.is_empty());
+    // Everything was in the store: nothing was downloaded, so nothing was reported.
+    assert_eq!(calls, 0);
+    let renamed = service
+        .set_optiscaler_name_with_progress(&id(DLSS), Some("version.dll"), &[], &mut |_| {})
+        .unwrap();
+    assert!(renamed.is_some());
+    assert!(
+        service
+            .update_with_progress(&id(DLSS), &[], &mut |_| {})
+            .is_ok()
+    );
+}

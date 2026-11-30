@@ -45,20 +45,54 @@ fn scan_then_list_get_and_counts() {
 
     // The scan is a task: progress, the rescan notice, the log entry, then the end.
     let events = sink.take();
-    assert_eq!(
-        types_of(&events),
-        ["progress", "games_rescanned", "log", "task_finished"]
-    );
+    let kinds = types_of(&events);
+    let n = events.len();
+    assert_eq!(kinds[0], "progress");
+    assert_eq!(kinds[n - 3..], ["games_rescanned", "log", "task_finished"]);
+    assert!(kinds[..n - 3].iter().all(|kind| *kind == "progress"));
     assert!(matches!(
         &events[0],
         Event::Progress { task_id, stage, .. } if task_id == "scan-1" && stage == "start"
     ));
+    // Then the phases: Steam, Heroic, Lutris, one report per game, done.
+    let stages: Vec<(&str, &str, u64, u64)> = events
+        .iter()
+        .filter_map(|event| match event {
+            Event::Progress {
+                stage,
+                text_key,
+                done,
+                total,
+                ..
+            } => Some((stage.as_str(), text_key.as_str(), *done, *total)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        stages[..4]
+            .iter()
+            .map(|(stage, key, ..)| (*stage, *key))
+            .collect::<Vec<_>>(),
+        [
+            ("start", "progress.games.scan.start"),
+            ("steam", "progress.games.scan.steam"),
+            ("heroic", "progress.games.scan.heroic"),
+            ("lutris", "progress.games.scan.lutris"),
+        ]
+    );
+    let layouts: Vec<_> = stages.iter().filter(|s| s.0 == "layouts").collect();
+    assert_eq!(layouts.len(), 3);
+    assert_eq!(
+        layouts.iter().map(|s| (s.2, s.3)).collect::<Vec<_>>(),
+        [(0, 3), (1, 3), (2, 3)]
+    );
+    assert_eq!(stages.last().unwrap().1, "progress.games.scan.done");
     assert!(matches!(
-        &events[2],
+        &events[n - 2],
         Event::Log { level: LogLevel::Info, key, .. } if key == "log.games.scan.ok"
     ));
     assert!(matches!(
-        &events[3],
+        &events[n - 1],
         Event::TaskFinished { task_id, ok: true } if task_id == "scan-1"
     ));
 
@@ -445,8 +479,8 @@ fn events_reach_every_subscriber_until_it_is_dropped() {
     backend
         .call("games.scan", json!({ "task_id": "b" }))
         .unwrap();
-    assert_eq!(first.events().len(), 8);
-    assert_eq!(second.events().len(), 4);
+    assert_eq!(first.events().len(), 22);
+    assert_eq!(second.events().len(), 11);
 }
 
 #[test]

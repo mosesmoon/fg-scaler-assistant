@@ -3493,15 +3493,19 @@ impl Service {
         id: &GameId,
         confirmations: &[Confirmation],
     ) -> Result<ApplyResult, ScalerError> {
+        self.repair_with_progress(id, confirmations, &mut |_| {})
+    }
+
+    /// [`Service::repair`], reporting the downloads it makes.
+    pub fn repair_with_progress(
+        &mut self,
+        id: &GameId,
+        confirmations: &[Confirmation],
+        progress: &mut dyn FnMut(&DownloadProgress),
+    ) -> Result<ApplyResult, ScalerError> {
         let (_, layout) = self.work_game(id)?;
         let current = current_install(&layout).ok_or(ScalerError::NotInstalled)?;
-        self.apply_mode(
-            id,
-            current.backend,
-            confirmations,
-            Mode::Repair,
-            &mut |_| {},
-        )
+        self.apply_mode(id, current.backend, confirmations, Mode::Repair, progress)
     }
 
     /// Updates the game's install to the current download (or HelixSR build).
@@ -3510,15 +3514,19 @@ impl Service {
         id: &GameId,
         confirmations: &[Confirmation],
     ) -> Result<ApplyResult, ScalerError> {
+        self.update_with_progress(id, confirmations, &mut |_| {})
+    }
+
+    /// [`Service::update`], reporting the downloads it makes.
+    pub fn update_with_progress(
+        &mut self,
+        id: &GameId,
+        confirmations: &[Confirmation],
+        progress: &mut dyn FnMut(&DownloadProgress),
+    ) -> Result<ApplyResult, ScalerError> {
         let (_, layout) = self.work_game(id)?;
         let current = current_install(&layout).ok_or(ScalerError::NotInstalled)?;
-        self.apply_mode(
-            id,
-            current.backend,
-            confirmations,
-            Mode::Update,
-            &mut |_| {},
-        )
+        self.apply_mode(id, current.backend, confirmations, Mode::Update, progress)
     }
 
     /// What an update of the game would change; `None` when it is current.
@@ -3682,6 +3690,17 @@ impl Service {
         name: Option<&str>,
         confirmations: &[Confirmation],
     ) -> Result<Option<ApplyResult>, ScalerError> {
+        self.set_optiscaler_name_with_progress(id, name, confirmations, &mut |_| {})
+    }
+
+    /// [`Service::set_optiscaler_name`], reporting the downloads of the reinstall.
+    pub fn set_optiscaler_name_with_progress(
+        &mut self,
+        id: &GameId,
+        name: Option<&str>,
+        confirmations: &[Confirmation],
+        progress: &mut dyn FnMut(&DownloadProgress),
+    ) -> Result<Option<ApplyResult>, ScalerError> {
         let canonical = match name {
             Some(text) => {
                 Some(
@@ -3711,13 +3730,7 @@ impl Service {
         let Some(current) = current.filter(|_| uses_name) else {
             return Ok(None);
         };
-        match self.apply_mode(
-            id,
-            current.backend,
-            confirmations,
-            Mode::Repair,
-            &mut |_| {},
-        ) {
+        match self.apply_mode(id, current.backend, confirmations, Mode::Repair, progress) {
             Ok(result) => Ok(Some(result)),
             Err(error) => {
                 if let Some(game) = self.game(id).cloned() {

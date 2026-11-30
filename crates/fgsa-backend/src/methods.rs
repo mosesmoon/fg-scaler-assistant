@@ -30,7 +30,7 @@ use fgsa_mako::update::UpdateProgress;
 use fgsa_scaler::hxsetup::Stage;
 use fgsa_service::Service;
 use fgsa_service::dto::SettingsUpdate;
-use fgsa_service::games::{self as service_games, GameId};
+use fgsa_service::games::{self as service_games, GameId, ScanStage};
 use fgsa_service::mako_extra::FlatpakProgress;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -39,6 +39,7 @@ use ts_rs::{Config, TS};
 
 use crate::errors::RpcError;
 use crate::events::{Event, EventHub, EventSink};
+use crate::keys;
 use crate::types::*;
 
 // ---------------------------------------------------------------------------------------------
@@ -351,8 +352,23 @@ table! {
     // ---- games -----------------------------------------------------------------------------
     "games.scan", long, Rescan, "Scans Steam, Heroic and Lutris and rebuilds the game list (holds the service for the whole scan).",
     |svc, rep, p: TaskOnly| -> fgsa_service::dto::ScanSummaryDto {
-        let _ = (&p, rep);
-        svc.scan()?;
+        let _ = &p;
+        svc.scan_with_progress(&mut |stage| {
+            let (name, done, total) = match stage {
+                ScanStage::Steam => ("steam", 0, 0),
+                ScanStage::Heroic => ("heroic", 0, 0),
+                ScanStage::Lutris => ("lutris", 0, 0),
+                ScanStage::Layouts { done, total } => (
+                    "layouts",
+                    u64::try_from(done).unwrap_or(u64::MAX),
+                    u64::try_from(total).unwrap_or(u64::MAX),
+                ),
+                ScanStage::Done => ("done", 0, 0),
+            };
+            if let Some((_, key)) = keys::SCAN_STAGES.iter().find(|(stage, _)| *stage == name) {
+                rep.progress(name, done, total, key, None);
+            }
+        })?;
         Ok(svc.summary())
     }
 
@@ -495,13 +511,16 @@ table! {
         let _ = &p;
         Ok(svc.mako_install_or_update(&mut |progress| match progress {
             UpdateProgress::Downloading { done, total } => {
-                rep.progress("download", done, total, "progress.mako.download", None);
+                let (stage, key) = keys::MAKO_STAGES[0];
+                rep.progress(stage, done, total, key, None);
             }
             UpdateProgress::Installing => {
-                rep.progress("install", 0, 0, "progress.mako.install", None);
+                let (stage, key) = keys::MAKO_STAGES[1];
+                rep.progress(stage, 0, 0, key, None);
             }
             UpdateProgress::Configuring => {
-                rep.progress("configure", 0, 0, "progress.mako.configure", None);
+                let (stage, key) = keys::MAKO_STAGES[2];
+                rep.progress(stage, 0, 0, key, None);
             }
         })?)
     }
@@ -598,13 +617,16 @@ table! {
     |svc, rep, p: FlatpakSetupParams| -> fgsa_service::mako_extra::FlatpakSetupReport {
         Ok(svc.flatpak_setup(&p.app_id, &mut |progress| match progress {
             FlatpakProgress::Downloading { done, total } => {
-                rep.progress("download", done, total, "progress.flatpak.download", Some(&p.app_id));
+                let (stage, key) = keys::FLATPAK_STAGES[0];
+                rep.progress(stage, done, total, key, Some(&p.app_id));
             }
             FlatpakProgress::InstallingExtension => {
-                rep.progress("install_extension", 0, 0, "progress.flatpak.extension", Some(&p.app_id));
+                let (stage, key) = keys::FLATPAK_STAGES[1];
+                rep.progress(stage, 0, 0, key, Some(&p.app_id));
             }
             FlatpakProgress::ApplyingOverrides => {
-                rep.progress("apply_overrides", 0, 0, "progress.flatpak.overrides", Some(&p.app_id));
+                let (stage, key) = keys::FLATPAK_STAGES[2];
+                rep.progress(stage, 0, 0, key, Some(&p.app_id));
             }
         })?)
     }
@@ -689,7 +711,7 @@ table! {
                 "download",
                 progress.done,
                 progress.total,
-                "progress.download",
+                keys::DOWNLOAD,
                 Some(&progress.key),
             );
         })?)
@@ -703,14 +725,28 @@ table! {
 
     "scaler.repair", long, Game, "Puts a damaged install back.",
     |svc, rep, p: ScalerConfirmedParams| -> fgsa_service::scaler_ops::ApplyResult {
-        let _ = rep;
-        Ok(svc.repair(&p.id, &p.confirmations)?)
+        Ok(svc.repair_with_progress(&p.id, &p.confirmations, &mut |progress| {
+            rep.progress(
+                "download",
+                progress.done,
+                progress.total,
+                keys::DOWNLOAD,
+                Some(&progress.key),
+            );
+        })?)
     }
 
     "scaler.update", long, Game, "Updates a game's install to the manifest's version.",
     |svc, rep, p: ScalerConfirmedParams| -> fgsa_service::scaler_ops::ApplyResult {
-        let _ = rep;
-        Ok(svc.update(&p.id, &p.confirmations)?)
+        Ok(svc.update_with_progress(&p.id, &p.confirmations, &mut |progress| {
+            rep.progress(
+                "download",
+                progress.done,
+                progress.total,
+                keys::DOWNLOAD,
+                Some(&progress.key),
+            );
+        })?)
     }
 
     "scaler.update_all", long, None, "Updates every outdated install (one download confirmation for the batch).",
@@ -732,8 +768,20 @@ table! {
 
     "scaler.set_opti_name", long, Game, "Picks OptiScaler's file name (reinstalls under the new name when installed).",
     |svc, rep, p: SetOptiNameParams| -> Option<fgsa_service::scaler_ops::ApplyResult> {
-        let _ = rep;
-        Ok(svc.set_optiscaler_name(&p.id, p.name.as_deref(), &p.confirmations)?)
+        Ok(svc.set_optiscaler_name_with_progress(
+            &p.id,
+            p.name.as_deref(),
+            &p.confirmations,
+            &mut |progress| {
+                rep.progress(
+                    "download",
+                    progress.done,
+                    progress.total,
+                    keys::DOWNLOAD,
+                    Some(&progress.key),
+                );
+            },
+        )?)
     }
 
     "scaler.hx_set_upscaler", write, Game, "Picks the upscaler of a HelixSR install.",
@@ -816,7 +864,7 @@ table! {
                 "download",
                 progress.done,
                 progress.total,
-                "progress.download",
+                keys::DOWNLOAD,
                 Some(&progress.key),
             );
         })?)
@@ -881,7 +929,7 @@ table! {
                 stage,
                 progress.done.unwrap_or(0),
                 progress.total,
-                &format!("progress.helixsr.{stage}"),
+                &keys::helixsr_key(stage),
                 item,
             );
         })?)
