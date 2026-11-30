@@ -11,7 +11,8 @@ use fgsa_scaler::foreign::{
     launch_fragment_in, strip_fragment, takeover_plan,
 };
 use fgsa_scaler::leftovers::{
-    InstallMarkers, Leftover, LeftoverReason, find_leftovers, remove_leftovers,
+    InstallMarkers, Leftover, LeftoverReason, Trash, XdgTrash, find_leftovers, remove_leftovers,
+    trash_leftovers,
 };
 use fgsa_testkit::helixsr::{helixsr_dll, hlx_dll};
 use fgsa_testkit::{TestDir, fake_dll, mkdir, snapshot, write};
@@ -1614,4 +1615,133 @@ fn own_anr_fg_install_is_not_foreign() {
         r#"{"version": 1, "proxy": "dxgi.dll"}"#,
     );
     assert!(detect_foreign(&game, &game).is_empty());
+}
+
+fn trash_fixture(tmp: &TestDir) -> PathBuf {
+    let game = tmp.join("Game");
+    write(game.join("game.exe"), b"MZ");
+    write(game.join("dxgi.dll"), fake_dll(&["game dxgi"]));
+    write(game.join("dxgi.dll.b"), fake_dll(&["game dxgi"]));
+    write(game.join("OptiScaler.log"), "log");
+    mkdir(game.join("HelixSR/backup"));
+    game
+}
+
+#[test]
+fn trash_leftovers_moves_to_the_freedesktop_trash() {
+    let tmp = TestDir::new();
+    let game = trash_fixture(&tmp);
+    let data = tmp.join("data");
+    let trash = XdgTrash::new(&data).at(1_700_000_000);
+    let found = leftovers(&game);
+    let report = trash_leftovers(&found, &trash).unwrap();
+    assert!(report.too_large.is_empty() && report.skipped.is_empty());
+    assert!(!game.join("dxgi.dll.b").exists());
+    assert!(!game.join("OptiScaler.log").exists());
+    assert!(!game.join("HelixSR").exists());
+    assert!(game.join("dxgi.dll").is_file(), "the game's own file stays");
+    assert_eq!(
+        fs::read_to_string(data.join("Trash/files/OptiScaler.log")).unwrap(),
+        "log"
+    );
+    assert!(data.join("Trash/files/HelixSR/backup").is_dir());
+    let info = fs::read_to_string(data.join("Trash/info/OptiScaler.log.trashinfo")).unwrap();
+    assert_eq!(
+        info,
+        format!(
+            "[Trash Info]\nPath={}\nDeletionDate=2023-11-14T22:13:20\n",
+            game.join("OptiScaler.log").display()
+        )
+    );
+}
+
+#[test]
+fn trashed_names_are_unique_and_paths_are_percent_encoded() {
+    let tmp = TestDir::new();
+    let data = tmp.join("data");
+    let trash = XdgTrash::new(&data).with_utc_offset(3600).at(0);
+    write(tmp.join("a b/x%.log"), "one");
+    write(tmp.join("c/x%.log"), "two");
+    trash.trash(&tmp.join("a b/x%.log")).unwrap();
+    trash.trash(&tmp.join("c/x%.log")).unwrap();
+    assert_eq!(
+        fs::read_to_string(data.join("Trash/files/x%.log")).unwrap(),
+        "one"
+    );
+    assert_eq!(
+        fs::read_to_string(data.join("Trash/files/x%.log.1")).unwrap(),
+        "two"
+    );
+    let info = fs::read_to_string(data.join("Trash/info/x%.log.trashinfo")).unwrap();
+    assert!(info.contains(&format!(
+        "Path={}/a%20b/x%25.log\nDeletionDate=1970-01-01T01:00:00\n",
+        tmp.path().display()
+    )));
+    assert!(data.join("Trash/info/x%.log.1.trashinfo").is_file());
+}
+
+#[test]
+fn trashing_across_filesystems_copies_up_to_the_limit_and_never_deletes_larger_items() {
+    let tmp = TestDir::new();
+    let game = trash_fixture(&tmp);
+    write(game.join("OptiScaler.log"), vec![b'x'; 100]);
+    let data = tmp.join("data");
+    let found = leftovers(&game);
+
+    // Over the limit: reported, the files stay (the empty folder is small enough to move).
+    let small = XdgTrash::new(&data).copy_only().with_copy_limit(10);
+    let report = trash_leftovers(&found, &small).unwrap();
+    assert_eq!(report.removed, [game.join("HelixSR")], "{report:?}");
+    assert!(report.too_large.contains(&game.join("OptiScaler.log")));
+    assert!(game.join("OptiScaler.log").is_file());
+    assert!(game.join("dxgi.dll.b").is_file());
+    let left = fs::read_dir(data.join("Trash/info")).map_or(0, Iterator::count);
+    assert_eq!(left, 1, "a trashinfo only for what was moved");
+
+    // Within the limit: copied, then the original is deleted.
+    let trash = XdgTrash::new(&data).copy_only();
+    let found = leftovers(&game);
+    let report = trash_leftovers(&found, &trash).unwrap();
+    assert!(report.too_large.is_empty());
+    assert!(!game.join("OptiScaler.log").exists());
+    assert_eq!(
+        fs::read(data.join("Trash/files/OptiScaler.log")).unwrap(),
+        vec![b'x'; 100]
+    );
+    assert!(data.join("Trash/files/HelixSR/backup").is_dir());
+}
+
+#[test]
+fn trash_leftovers_has_the_checks_of_remove_leftovers() {
+    let tmp = TestDir::new();
+    let game = tmp.join("Game");
+    let outside = tmp.join("Other");
+    write(game.join("game.exe"), b"MZ");
+    write(game.join("OptiScaler.log"), "log");
+    write(outside.join("precious.log"), "keep");
+    let base = Leftover {
+        path: game.join("OptiScaler.log"),
+        root: game.clone(),
+        origin: ForeignTool::Unknown,
+        safe_to_delete: true,
+        reason: LeftoverReason::Log,
+    };
+    let evil = Leftover {
+        path: outside.join("precious.log"),
+        ..base.clone()
+    };
+    let trash = XdgTrash::new(tmp.join("data"));
+    assert!(trash_leftovers(&[base.clone(), evil], &trash).is_err());
+    assert!(
+        game.join("OptiScaler.log").is_file(),
+        "nothing at all moved"
+    );
+    // Not safe entries are left alone.
+    let unsafe_item = Leftover {
+        safe_to_delete: false,
+        ..base
+    };
+    let report = trash_leftovers(&[unsafe_item], &trash).unwrap();
+    assert!(report.removed.is_empty());
+    assert!(game.join("OptiScaler.log").is_file());
 }
