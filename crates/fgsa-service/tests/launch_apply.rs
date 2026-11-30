@@ -1259,3 +1259,106 @@ fn the_live_route_sets_empty_options_instead_of_removing_the_key() {
     assert_eq!(report.route, Some(ApplyRoute::Live));
     assert_eq!(report.options.as_deref(), Some(""));
 }
+
+fn launch_records(service: &Service, id: &GameId) -> (bool, bool) {
+    let game = service.game(id).unwrap();
+    let source = game.write_target().unwrap().id.clone();
+    service
+        .state()
+        .record_for(game)
+        .and_then(|r| r.launch_for(&source))
+        .map(|l| (l.mako_wrapper.is_some(), l.dll_override.is_some()))
+        .unwrap_or((false, false))
+}
+
+#[test]
+fn a_raw_write_rebases_the_records_of_fragments_that_are_still_there() {
+    let fx = Fx::new();
+    fx.steam();
+    fx.install_launcher();
+    let (mut service, _) = fx.service();
+    for app in ["steam:200", "shortcut:3000000002"] {
+        let id = gid(app);
+        service.apply_launch(&id, add_mako(&fx)).unwrap();
+        service.apply_launch(&id, add_dll("winmm.dll")).unwrap();
+        let current = service.launch_view(&id).unwrap().raw.unwrap();
+        let report = service
+            .set_launch_options_raw(&id, &format!("{current} -windowed"))
+            .unwrap();
+        assert_eq!(report.outcome, ApplyOutcome::Added, "{app}");
+        assert_eq!(report.route, Some(ApplyRoute::File), "{app}");
+        assert_eq!(launch_records(&service, &id), (true, true), "{app}");
+        service
+            .apply_launch(&id, LaunchChange::RemoveMakoWrapper)
+            .unwrap();
+        service.apply_launch(&id, remove_dll("winmm.dll")).unwrap();
+        let after = service.launch_view(&id).unwrap();
+        assert!(
+            !after.has_mako_wrapper && !after.has_dll_override("winmm"),
+            "{app}"
+        );
+        assert!(after.raw.unwrap().ends_with("-windowed"), "{app}");
+        assert!(service.state().games.is_empty(), "{app}");
+    }
+}
+
+#[test]
+fn a_raw_write_drops_the_records_of_fragments_that_are_gone() {
+    let fx = Fx::new();
+    fx.steam();
+    fx.install_launcher();
+    let (mut service, _) = fx.service();
+    let id = gid("steam:200");
+    service.apply_launch(&id, add_mako(&fx)).unwrap();
+    service.apply_launch(&id, add_dll("winmm.dll")).unwrap();
+    // Without the wrapper: its record goes, the DLL record stays and still restores.
+    let current = service.launch_view(&id).unwrap().raw.unwrap();
+    let dll_only = fgsa_mako::launch::remove_mako(&current);
+    service.set_launch_options_raw(&id, &dll_only).unwrap();
+    assert_eq!(launch_records(&service, &id), (false, true));
+    let report = service.apply_launch(&id, remove_dll("winmm.dll")).unwrap();
+    assert_eq!(report.options.as_deref(), Some("FOO=1 %command%"));
+    // Without anything of ours: both records go.
+    service.apply_launch(&id, add_mako(&fx)).unwrap();
+    service.apply_launch(&id, add_dll("winmm.dll")).unwrap();
+    service.set_launch_options_raw(&id, "-plain").unwrap();
+    assert_eq!(launch_records(&service, &id), (false, false));
+    assert!(service.state().games.is_empty());
+    assert_eq!(read(&fx.localconfig()).matches("-plain").count(), 1);
+}
+
+#[test]
+fn a_raw_write_goes_live_while_steam_runs_and_is_refused_without_a_client() {
+    let fx = Fx::new();
+    fx.steam();
+    let (mut service, fake) = fx.service();
+    fx.steam_process();
+    let id = gid("steam:300");
+    let before = read(&fx.localconfig());
+    let err = service.set_launch_options_raw(&id, "-x").unwrap_err();
+    assert!(matches!(err, LaunchError::SteamMustClose));
+    assert_eq!(read(&fx.localconfig()), before);
+    fake.with_cef(&[(300, "")]);
+    let report = service.set_launch_options_raw(&id, "-x").unwrap();
+    assert_eq!(report.route, Some(ApplyRoute::Live));
+    assert_eq!(report.options.as_deref(), Some("-x"));
+    let again = service.set_launch_options_raw(&id, "-x").unwrap();
+    assert_eq!(again.outcome, ApplyOutcome::AlreadyPresent);
+}
+
+#[test]
+fn launcher_targets_have_no_options_string() {
+    let fx = Fx::new();
+    fx.heroic(vec![fx.heroic_game("hg1")]);
+    fx.lutris(vec![fx.lutris_game(1, "Lu")]);
+    let (mut service, _) = fx.service();
+    for id in service
+        .games()
+        .iter()
+        .map(|g| g.id.clone())
+        .collect::<Vec<_>>()
+    {
+        let err = service.set_launch_options_raw(&id, "-x").unwrap_err();
+        assert!(matches!(err, LaunchError::NoOptionsString), "{id}");
+    }
+}

@@ -6,6 +6,8 @@
 //!
 //! * [`apply`] changes the launch settings of the game's write target ([`LaunchChange`]) and
 //!   returns an [`ApplyReport`]; [`current`] reads them ([`LaunchView`]).
+//! * [`set_raw`] writes an exact options string for a Steam app or shortcut (the MAKO recording
+//!   switch and the takeover of another tool's wrapper use it) and re-bases the records.
 //! * [`check_writable`] says in advance whether [`apply`] could write (no Steam without a reachable
 //!   client, no running launcher), so callers can refuse before they change anything else.
 //! * [`shutdown_steam`], [`start_steam`] and [`close_steam_and_retry`] are the building blocks of
@@ -392,6 +394,9 @@ pub enum LaunchError {
         /// DLL base name.
         dll: String,
     },
+    /// The write target is a Heroic or Lutris game: it has no launch-options string.
+    #[error("the write target has no launch-options string")]
+    NoOptionsString,
     /// MAKO's launcher script could not be found (needed to move the wrapper).
     #[error("mako-launch was not found")]
     MakoLauncherMissing,
@@ -1401,6 +1406,113 @@ pub fn apply_to_source(
     Ok(report)
 }
 
+/// The record changes after an exact options string was written: the records of fragments that
+/// are still in `options` are re-based on it (kept in the order the fragments are normally added,
+/// the wrapper first), the records of fragments that are gone are dropped.
+fn rebase_for_raw(
+    records: &Records,
+    options: &str,
+) -> Result<Vec<(Slot, RecordChange)>, LaunchError> {
+    let wrapper: Option<SteamWrapperRecord> =
+        decode(records.wrapper.as_ref(), &RecordKind::SteamWrapper);
+    let dll: Option<OverrideRecord> = decode(records.dll.as_ref(), &RecordKind::SteamOverride);
+    let mut changes = Vec::new();
+    let pattern = |record: &OverrideRecord| OverrideRecord {
+        before: String::new(),
+        after: "\u{0}".to_owned(),
+        ..record.clone()
+    };
+    let dll_present = dll.as_ref().is_some_and(|record| {
+        dlloverride::current_overrides(options)
+            .get(&record.dll)
+            .is_some_and(|mode| mode == "n,b")
+    });
+    let wrapper_present = wrapper.is_some() && mako_launch::has_mako(options);
+    let without_dll = match (&dll, dll_present) {
+        (Some(record), true) => {
+            tidy_empty_assignment(&dlloverride::remove(options, &pattern(record)))
+        }
+        _ => options.to_owned(),
+    };
+    if let Some(record) = wrapper.filter(|_| wrapper_present) {
+        let rebased = SteamWrapperRecord {
+            before: mako_launch::remove_mako(&without_dll),
+            after: without_dll.clone(),
+            ..record
+        };
+        changes.push((Slot::Wrapper, RecordChange::Set(rebased.stored()?)));
+    } else if records.wrapper.is_some() {
+        changes.push((Slot::Wrapper, RecordChange::Clear));
+    }
+    if let Some(record) = dll.filter(|_| dll_present) {
+        let rebased = OverrideRecord {
+            before: without_dll,
+            after: options.to_owned(),
+            ..record
+        };
+        changes.push((
+            Slot::Dll,
+            RecordChange::Set(StoredRecord::steam_override(&rebased)?),
+        ));
+    } else if records.dll.is_some() {
+        changes.push((Slot::Dll, RecordChange::Clear));
+    }
+    Ok(changes)
+}
+
+/// Writes `options` exactly as the launch options of a Steam app or Steam shortcut, by the
+/// routes and with the refusals of [`apply`] (live through the client while Steam runs and the
+/// client can be reached, the file while Steam is closed, [`LaunchError::SteamMustClose`]
+/// otherwise). Heroic and Lutris games have no options string: [`LaunchError::NoOptionsString`].
+///
+/// The stored records of this tool's two fragments for the target are re-based on the new text
+/// when the fragment is still in it and dropped when it is not, so a later removal still works.
+/// The report's outcome is [`ApplyOutcome::Added`] when the text changed and
+/// [`ApplyOutcome::AlreadyPresent`] when the options already were exactly this.
+pub fn set_raw(
+    ctx: &LaunchContext<'_>,
+    state: &mut AppState,
+    game: &Game,
+    options: &str,
+) -> Result<ApplyReport, LaunchError> {
+    let source = game.write_target().ok_or(LaunchError::NoWriteTarget)?;
+    if !matches!(
+        source.launch,
+        LaunchKind::SteamLaunchOptions | LaunchKind::ShortcutLaunchOptions
+    ) {
+        return Err(LaunchError::NoOptionsString);
+    }
+    let records = records_of(state, game, source);
+    let target = SteamTarget::of(source)?;
+    let running = steam_running(ctx.env);
+    let current = read_steam_options(ctx, &target, running)?;
+    let changes = rebase_for_raw(&records, options)?;
+    let route = if options != current {
+        let mode = steam_mode(ctx, &target, running)?;
+        Some(write_steam_options_keyed(
+            ctx,
+            &target,
+            mode,
+            options,
+            records.key_added,
+        )?)
+    } else {
+        None
+    };
+    store_records(state, game, source, changes, None);
+    Ok(ApplyReport {
+        target: source.id.clone(),
+        launch: source.launch,
+        outcome: if route.is_some() {
+            ApplyOutcome::Added
+        } else {
+            ApplyOutcome::AlreadyPresent
+        },
+        route,
+        options: Some(options.to_owned()),
+    })
+}
+
 /// Checks that [`apply`] could write to the game's write target right now, without changing
 /// anything: [`LaunchError::SteamMustClose`] for a running Steam without a reachable client and [`LaunchError::LauncherMustClose`] for a running launcher.
 /// Callers use it to refuse before they change anything else.
@@ -1657,6 +1769,19 @@ impl Service {
     ) -> Result<ApplyReport, LaunchError> {
         let game = self.launch_game_of(id)?;
         let report = self.with_launch(|ctx, state| apply(ctx, state, &game, change))?;
+        self.save()?;
+        Ok(report)
+    }
+
+    /// [`set_raw`] on a game of the last scan; saves the state. Writes an exact options string
+    /// for a Steam app or shortcut target.
+    pub fn set_launch_options_raw(
+        &mut self,
+        id: &GameId,
+        options: &str,
+    ) -> Result<ApplyReport, LaunchError> {
+        let game = self.launch_game_of(id)?;
+        let report = self.with_launch(|ctx, state| set_raw(ctx, state, &game, options))?;
         self.save()?;
         Ok(report)
     }
