@@ -4,7 +4,7 @@
 
 import { ButtonItem, DropdownItem, PanelSection, PanelSectionRow, ToggleField } from "@decky/ui";
 import { LiveStatus, StatusPill } from "@fgsa/ui";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { chooseUpscaler, disableMako, enableMako, fixGame, removeUpscaler } from "../flows/actions";
 import { openAlert } from "../ui/dialogs";
 import { GAME_EVENTS, useRpc } from "../hooks/useRpc";
@@ -135,6 +135,8 @@ function GameView({ game, games, goToMako, onChanged }: { game: GameDto; games: 
   const msg = useMsg();
   const { busy, run } = useAction();
   const task = useTask("game");
+  // Turning MAKO on is one write, not a task: its card text is named here, while the call runs.
+  const [step, setStep] = useState<string | null>(null);
   const working = busy || task?.status === "running" || game.status.kind === "working";
   const isMako = game.frame_generation.kind === "mako";
   const running = game.running;
@@ -200,6 +202,7 @@ function GameView({ game, games, goToMako, onChanged }: { game: GameDto; games: 
           </PanelSectionRow>
         ) : null}
         <TaskProgressRow kind="game" />
+        {step ? <Note>{msg(step)}</Note> : null}
         <Attention game={game} disabled={working || running} reason={runningReason} onFix={(method) => void run(async () => { await fixGame(game, method); after(); })} />
         {status.kind === "working" ? (
           <PanelSectionRow>
@@ -217,7 +220,12 @@ function GameView({ game, games, goToMako, onChanged }: { game: GameDto; games: 
             disabled={working}
             onChange={(on) =>
               void run(async () => {
-                await (on ? enableMako(game) : disableMako(game));
+                if (on) setStep("progress.mako.enable.start");
+                try {
+                  await (on ? enableMako(game) : disableMako(game));
+                } finally {
+                  setStep(null);
+                }
                 after();
               })
             }

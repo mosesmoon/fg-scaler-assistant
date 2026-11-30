@@ -27,6 +27,8 @@ export const enTasks = {
   "progress.helixsr.build": "Building HelixSR…",
   "progress.helixsr.done": "HelixSR is built",
   "progress.launch.close_steam_and_retry.start": "Closing Steam and writing the launch options…",
+  "progress.mako.enable.start": "Turning on MAKO…",
+  "progress.mako.import.start": "Taking over the MAKO setup…",
   "progress.mako.install.start": "Installing MAKO Renderer…",
   "progress.mako.download": "Downloading MAKO Renderer…",
   "progress.mako.install": "Installing MAKO Renderer…",
@@ -38,6 +40,7 @@ export const enTasks = {
   "progress.scaler.uninstall.start": "Removing…",
   "progress.scaler.update.start": "Updating…",
   "progress.scaler.update_all.start": "Updating everything…",
+  "progress.tools.takeover.start": "Taking over the install…",
   "progress.steam.shutdown.start": "Closing Steam…",
 
   // ---- log (the activity drawer; the game and the error code are shown next to the text) ----

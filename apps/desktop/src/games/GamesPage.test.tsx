@@ -347,6 +347,24 @@ describe("actions", () => {
     expect(await screen.findByText(/Took over Decky Framegen's install in Foreign Gate/)).toBeInTheDocument();
   });
 
+  describe.each([
+    ["enabling MAKO", "mako.enable", "Re-enable: Profile One", "Turning on MAKO…"],
+    ["importing MAKO settings", "mako.import", "Import settings: Wrapped One", "Taking over the MAKO setup…"],
+    ["taking over an install", "tools.takeover", "Take over: Foreign Gate", "Taking over the install…"],
+  ] as const)("while %s runs", (_name, method, button, text) => {
+    it("the card says what it does, not just 'Working'", async () => {
+      const games = [
+        fixtureGame("steam:5", "Foreign Gate", { status: { kind: "foreign_install", tool: "decky_framegen" } }),
+        fixtureGame("steam:7", "Wrapped One", { status: { kind: "configured" }, frame_generation: { kind: "wrapper_without_profile" } }),
+        fixtureGame("steam:8", "Profile One", { status: { kind: "configured" }, frame_generation: { kind: "profile_only", profile: "p" } }),
+      ];
+      const { user } = await open(games, { setup: (t) => void (t.handlers[method] = (() => new Promise<never>(() => {})) as never) });
+      await user.click(await screen.findByRole("button", { name: button }));
+      if (method === "tools.takeover") await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Take over" }));
+      expect(await screen.findByText(text)).toBeInTheDocument();
+    });
+  });
+
   it("does not take over when the user says not now", async () => {
     const takeover = vi.fn();
     const { user } = await open(library(), { setup: (t) => void (t.handlers["tools.takeover"] = takeover as never) });
