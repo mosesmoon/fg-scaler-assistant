@@ -132,9 +132,9 @@ const fixture: DevFixture = ({ transport, games }) => {
     },
 
     "diagnostics.run": async (params) => {
-      emit(params.task_id, "start", 0, 100, "progress.diagnostics.start");
+      emit(params.task_id, "start", 0, 100, "progress.diagnostics.run.start");
       await sleep(300);
-      emit(params.task_id, "run", 60, 100, "progress.diagnostics.run");
+      emit(params.task_id, "run", 60, 100, "progress.diagnostics.run.start");
       await sleep(300);
       return {
         source: "helper",

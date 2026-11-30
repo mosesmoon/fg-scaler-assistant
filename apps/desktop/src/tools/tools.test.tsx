@@ -73,7 +73,7 @@ describe("Flatpak apps", () => {
     const row = await screen.findByTestId("flatpak-app-net.example.Gamehub");
     await user.click(within(row).getByRole("button", { name: "Set up" }));
     expect(await within(row).findByRole("progressbar")).toHaveAttribute("aria-valuenow", "30");
-    expect(within(row).getByRole("status")).toHaveTextContent("Downloading the MAKO Flatpak files…");
+    expect(within(row).getByRole("status")).toHaveTextContent("Downloading MAKO's Flatpak files…");
     gate.resolve();
     expect(await within(row).findByText("Set up for branch 24.08")).toBeInTheDocument();
     expect(transport.calls.find((call) => call.method === "flatpak.setup")?.params).toMatchObject({ app_id: "net.example.Gamehub" });
@@ -364,7 +364,7 @@ describe("leftover files", () => {
     };
     const box = within(await screen.findByTestId("section-leftovers"));
     await user.click(box.getByRole("button", { name: "Scan games" }));
-    expect(await box.findByText("An internal error occurred")).toBeInTheDocument();
+    expect(await box.findByText("An internal error occurred.")).toBeInTheDocument();
   });
 });
 

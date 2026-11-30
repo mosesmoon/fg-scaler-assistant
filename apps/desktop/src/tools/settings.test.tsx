@@ -62,7 +62,7 @@ describe("language and theme", () => {
     renderPage(<SettingsPage />, { transport });
     const theme = await card("appearance").findByRole("radiogroup", { name: "Theme" });
     await user.click(within(theme).getByRole("radio", { name: "Light" }));
-    expect(await card("appearance").findByText("The saved state could not be read or written")).toBeInTheDocument();
+    expect(await card("appearance").findByText("The saved state could not be read or written.")).toBeInTheDocument();
   });
 });
 
@@ -220,7 +220,7 @@ describe("HelixSR folder", () => {
     renderPage(<SettingsPage />, { transport });
     const helix = card("helixsr");
     await user.type(await helix.findByRole("textbox", { name: "HelixSR folder path" }), "/nope{Enter}");
-    expect(await helix.findByText("The request was not valid")).toBeInTheDocument();
+    expect(await helix.findByText("The request was not valid.")).toBeInTheDocument();
     await user.click(helix.getByRole("button", { name: "Download and build HelixSR" }));
     expect(window.location.hash).toBe("#/updates");
   });

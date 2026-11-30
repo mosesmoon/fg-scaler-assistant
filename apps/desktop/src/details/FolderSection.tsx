@@ -58,11 +58,7 @@ export function FolderSection({ game, onChanged }: PanelProps) {
       setDone(kind);
       onChanged();
     } catch (failure) {
-      setError(
-        api.isErrorCode(failure, "folder_missing")
-          ? msg("details.error.folder_missing", { path: failure.params.path })
-          : errorText(failure),
-      );
+      setError(errorText(failure));
     } finally {
       setBusy(null);
     }

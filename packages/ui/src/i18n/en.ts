@@ -1,4 +1,7 @@
 import { enBackend } from "./backend.en";
+import { enErrors } from "./errors.en";
+import { enLabels } from "./labels.en";
+import { enTasks } from "./tasks.en";
 
 /**
  * English dictionary. The keys of this object are the typed keys of `t()`. Wording follows
@@ -8,7 +11,9 @@ import { enBackend } from "./backend.en";
  * Organised by area: app, nav, topbar, launcher, status, work, slot, concept, action, tag, filter, banner,
  * empty, card, live, plan, pending, power, mako, shaders, upscale, reason, dialog, wizard, updates, tools,
  * settings, details, activity, overlay, issue, unavailable, upscaleBlock, foreign, updateReason, warning,
- * theme, common, then the backend-supplied `setting.*` and `shader.*` keys (backend.en.ts).
+ * theme, common, then the backend-supplied keys: `setting.*` and `shader.*` (backend.en.ts), `error.*`
+ * (errors.en.ts), `progress.*` and `log.*` (tasks.en.ts), `backend.*`, `component.*`, `helixsr.*`, `hx_fg.*`
+ * (labels.en.ts).
  */
 export const en = {
   // ---- app ----
@@ -507,4 +512,7 @@ export const en = {
   "common.log": "Log",
 
   ...enBackend,
+  ...enErrors,
+  ...enTasks,
+  ...enLabels,
 } as const;

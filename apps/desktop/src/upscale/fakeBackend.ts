@@ -364,7 +364,7 @@ export function createFakeUpscale(context: Pick<DevFixtureContext, "transport" |
         }
       }
       await sleep(STEP_MS);
-      progress(task_id, "install", 0, 0, "progress.scaler.apply.install");
+      progress(task_id, "install", 0, 0, "progress.scaler.apply.start");
       await sleep(STEP_MS);
       return finishApply(game, backend);
     },

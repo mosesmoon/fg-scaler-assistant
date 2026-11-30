@@ -156,7 +156,7 @@ const fixture: DevFixture = ({ transport, games }) => {
     "scaler.set_opti_name": async ({ id, name, task_id }) => {
       const game = find(id);
       const emit = (done: number) =>
-        transport.emit({ type: "progress", task_id, stage: "install", done, total: 100, text_key: "progress.scaler.apply.install" });
+        transport.emit({ type: "progress", task_id, stage: "install", done, total: 100, text_key: "progress.scaler.set_opti_name.start" });
       emit(0);
       await new Promise((resolve) => setTimeout(resolve, 0));
       emit(60);

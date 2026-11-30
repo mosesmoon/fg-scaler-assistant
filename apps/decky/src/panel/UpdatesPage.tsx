@@ -204,17 +204,17 @@ export function UpdatesPage({ games }: { games: ReadonlyArray<GameDto> }) {
 
       <PanelSection title={msg("decky.updates.components")}>
         {components.error && !components.data ? <ErrorNote error={components.error} onRetry={() => void components.refetch()} /> : null}
-        {makoInfo ? <ListRow name={msg("decky.component.mako-renderer")} version={makoInfo.version} status={makoInfo.pill} /> : null}
+        {makoInfo ? <ListRow name={msg("component.mako-renderer")} version={makoInfo.version} status={makoInfo.pill} /> : null}
         {summarizeComponents(list).map((row) => (
           <ListRow
             key={row.component}
-            name={msg(`decky.component.${row.component}`)}
+            name={msg(`component.${row.component}`)}
             version={versionText(row)}
             tag={row.experimental ? <Tag kind="experimental" /> : undefined}
             status={<StatusPill status={statusKindOf(row.state)} />}
           />
         ))}
-        {helix.data ? <ListRow name={msg("decky.component.helixsr")} version={helixRow(msg, helix.data).version} status={helixRow(msg, helix.data).pill} /> : null}
+        {helix.data ? <ListRow name={msg("component.helixsr")} version={helixRow(msg, helix.data).version} status={helixRow(msg, helix.data).pill} /> : null}
         {canInstallMako ? (
           <PanelSectionRow>
             <ButtonItem

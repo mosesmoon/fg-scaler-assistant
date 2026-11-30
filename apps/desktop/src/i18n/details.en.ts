@@ -77,7 +77,6 @@ export default {
   "details.folder.checking": "Checking the folder and scanning again",
   "details.folder.saved": "The folder was saved and the games were scanned again.",
   "details.folder.forgotten": "The chosen folder was forgotten and the games were scanned again.",
-  "details.error.folder_missing": "There is no folder at {path}.",
 
   // write target
   "details.writeTarget.explain":
@@ -268,24 +267,4 @@ export default {
   "details.flow.unknownQuestion": "This change needs a confirmation this screen does not know.",
 
   // errors the shared files do not have texts for yet
-  "details.error.game_unavailable": "The game is not available right now.",
-  "details.error.no_write_target": "This game has no launcher entry to write launch settings to.",
-  "details.error.invalid_write_target": "That entry cannot receive launch settings for this game.",
-  "details.error.steam_not_found": "Steam was not found on this PC.",
-  "details.error.steam_did_not_close": "Steam did not close in time.",
-  "details.error.dll_conflict": "A file named {dll} is already in the game and is not from this tool.",
-  "details.error.launch_write_failed": "The launch settings could not be written to {target}.",
-  "details.error.needs_download": "Some files have to be downloaded first.",
-  "details.error.unavailable": "This is not available for this game.",
-  "details.error.not_an_upscaler": "This is not an upscaler.",
-  "details.error.not_installed": "Nothing of this tool is installed in this game.",
-  "details.error.nothing_to_take_over": "There is no other tool's install to take over.",
-  "details.error.engine_failed": "A step of the installer failed. Nothing was changed, or the change was undone.",
-  "details.error.rolled_back": "The change failed and was undone.",
-  "details.error.unsupported": "This is not available for this launcher.",
-  "details.error.setting_rejected": "The value was not accepted.",
-  "details.error.not_managed": "MAKO is not managed by this tool for this game.",
-  "details.error.no_game_profile": "This game has no MAKO profile.",
-  "details.error.mako_config_missing": "MAKO's configuration file was not found.",
-  "details.error.mako_config_invalid": "MAKO's configuration file could not be read.",
 } satisfies Record<string, string>;

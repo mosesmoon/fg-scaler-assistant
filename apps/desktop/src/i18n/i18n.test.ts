@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { en as uiEn } from "@fgsa/ui";
 import { areas, messagesEn, messagesZhTW } from "./index";
 
 /** Index of the brace that closes the one opened at `open`, or -1. */
@@ -83,6 +84,11 @@ describe("the area files of the app's strings", () => {
       }
     }
     expect(clashes).toEqual([]);
+  });
+
+  it("defines no key that @fgsa/ui has (the backend's keys and the shared labels live there)", () => {
+    const shared = uiEn as Record<string, string>;
+    expect(Object.keys(messagesEn).filter((key) => key in shared)).toEqual([]);
   });
 
   it("merges every area into one dictionary per language", () => {

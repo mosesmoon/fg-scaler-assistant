@@ -13,3 +13,4 @@ export {
   type TranslatorOptions,
 } from "./translator";
 export { format, selectPlural, type Params } from "./translate";
+export { backendLabel, componentLabel, progressText, type Lookup, type ProgressLike } from "./server";

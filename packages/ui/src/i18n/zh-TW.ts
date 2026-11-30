@@ -1,4 +1,7 @@
 import { zhTWBackend } from "./backend.zh-TW";
+import { zhTWErrors } from "./errors.zh-TW";
+import { zhTWLabels } from "./labels.zh-TW";
+import { zhTWTasks } from "./tasks.zh-TW";
 import type { en } from "./en";
 
 /**
@@ -503,4 +506,7 @@ export const zhTW: Readonly<Record<keyof typeof en, string>> = {
   "common.log": "記錄",
 
   ...zhTWBackend,
+  ...zhTWErrors,
+  ...zhTWTasks,
+  ...zhTWLabels,
 };

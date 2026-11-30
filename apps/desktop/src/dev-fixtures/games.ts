@@ -133,7 +133,9 @@ const fixture: DevFixture = ({ transport, games }) => {
   async function work(id: string, taskId: string, operation: Extract<Game["status"], { kind: "working" }>["operation"], finish: Partial<Game>) {
     for (const percent of [5, 35, 70, 95]) {
       replace(id, { status: { kind: "working", operation, progress: percent } });
-      progress(taskId, percent < 50 ? "download" : "install", percent, `progress.scaler.${operation}`);
+      const start = operation === "repairing" ? "progress.scaler.repair.start" : operation === "updating" ? "progress.scaler.update.start" : operation === "removing" ? "progress.scaler.uninstall.start" : "progress.scaler.apply.start";
+      if (percent < 50) transport.emit({ type: "progress", task_id: taskId, stage: "download", done: percent, total: 100, text_key: "progress.download", item: "optiscaler" });
+      else progress(taskId, "install", percent, start);
       await wait(250);
     }
     replace(id, finish);
@@ -204,9 +206,9 @@ const fixture: DevFixture = ({ transport, games }) => {
       return { game: game.id, tool, moved: [["dxgi.dll", "fgsa-takeover-backup/dxgi.dll"]], ini_restored: [], launch_removed: [], manual_steps: [], left_in_place: [], suggested: "fsr4:lite_lossy" };
     },
     "launch.close_steam_and_retry": async (params) => {
-      progress(params.task_id, "close", 30, "progress.launch.close_steam");
+      progress(params.task_id, "start", 30, "progress.launch.close_steam_and_retry.start");
       await wait(300);
-      progress(params.task_id, "write", 80, "progress.launch.write");
+      progress(params.task_id, "write", 80, "progress.launch.close_steam_and_retry.start");
       await wait(200);
       return { target: params.id, launch: "steam_launch_options", outcome: "added", route: null, options: null };
     },

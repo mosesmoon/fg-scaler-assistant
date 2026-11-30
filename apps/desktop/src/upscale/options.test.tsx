@@ -149,7 +149,8 @@ describe("the reasons of unavailable options", () => {
   });
 
   it("has wording for every error code this panel's calls can answer", () => {
-    expect(Object.keys(ERROR_KEYS).length).toBeGreaterThan(25);
+    // the three codes this panel words itself; every other code has its shared text (`@fgsa/ui`)
+    expect(Object.keys(ERROR_KEYS).sort()).toEqual(["frame_generation_unavailable", "rolled_back", "unavailable"]);
     for (const language of ["en", "zh-TW"] as const) {
       const msg = messages(language);
       for (const [code, key] of Object.entries(ERROR_KEYS)) {

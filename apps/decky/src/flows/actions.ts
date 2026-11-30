@@ -240,8 +240,8 @@ export async function updateAll(components: ReadonlyArray<ComponentDto>, games: 
   const outdatedGames = games.filter((game) => game.status.kind === "update_available");
   const size = outdated.reduce((sum, entry) => sum + entry.size, 0);
   const lines = [
-    ...outdated.map((entry) => `• ${t(`decky.component.${entry.component}`) === `decky.component.${entry.component}` ? entry.component : t(`decky.component.${entry.component}`)} ${entry.manifest_version ?? ""}`.trimEnd()),
-    ...(makoUpdate ? [`• ${t("decky.component.mako-renderer")}`] : []),
+    ...outdated.map((entry) => `• ${t(`component.${entry.component}`) === `component.${entry.component}` ? entry.component : t(`component.${entry.component}`)} ${entry.manifest_version ?? ""}`.trimEnd()),
+    ...(makoUpdate ? [`• ${t("component.mako-renderer")}`] : []),
     ...(outdatedGames.length ? [t("decky.updateAll.games", { count: outdatedGames.length })] : []),
   ];
   const choice = await openDialog({

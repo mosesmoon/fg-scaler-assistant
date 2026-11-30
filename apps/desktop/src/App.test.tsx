@@ -161,15 +161,15 @@ describe("the app shell", () => {
     expect(drawer).toHaveTextContent("No activity yet");
     act(() => transport.emit({ type: "log", level: "info", key: "log.scaler.apply.ok", params: { game: "steam:910001" } }));
     // collapsed, the drawer shows the last entry
-    await waitFor(() => expect(drawer).toHaveTextContent("scaler.apply done"));
+    await waitFor(() => expect(drawer).toHaveTextContent("Upscaling changed"));
     expect(drawer).toHaveTextContent("Thornveil Crown");
     act(() => transport.emit({ type: "log", level: "error", key: "log.mako.enable.failed", params: { game: "steam:910002", code: "game_running" } }));
     await user.click(within(drawer).getByRole("button", { name: "Show activity" }));
     const list = within(drawer).getByRole("list", { name: "Activity" });
     const entries = within(list).getAllByRole("listitem");
     expect(entries).toHaveLength(2);
-    expect(entries[0]).toHaveTextContent("scaler.apply done");
-    expect(entries[1]).toHaveTextContent("mako.enable failed (game_running)");
+    expect(entries[0]).toHaveTextContent("Upscaling changed");
+    expect(entries[1]).toHaveTextContent("Turning MAKO on failed");
     expect(entries[1]).toHaveTextContent("Chromeline 2099");
     expect(entries[1]).toHaveTextContent("game_running");
   });
@@ -188,10 +188,10 @@ describe("the app shell", () => {
       throw api.makeRpcError("steam_not_found", {});
     };
     render(<App transport={transport} status={testStatus} />);
-    await screen.findByText("Something went wrong (steam_not_found)");
+    await screen.findByText("Steam was not found.");
     transport.handlers["games.scan"] = testTransport().handlers["games.scan"]!;
     await user.click(screen.getByRole("button", { name: "Retry" }));
-    await waitFor(() => expect(screen.queryByText("Something went wrong (steam_not_found)")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText("Steam was not found.")).not.toBeInTheDocument());
   });
 });
 

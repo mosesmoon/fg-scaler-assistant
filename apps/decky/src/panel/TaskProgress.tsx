@@ -2,7 +2,7 @@
 // panel was closed and opened again).
 
 import { PanelSectionRow } from "@decky/ui";
-import { ProgressBar, StatusChip } from "@fgsa/ui";
+import { ProgressBar, StatusChip, progressText as sharedProgressText } from "@fgsa/ui";
 import { useErrorMessage, useMsg, type Msg } from "../i18n";
 import { percentOf, useTask, type TaskKind, type TaskState } from "../store/tasks";
 import { Note, barStyle } from "./common";
@@ -14,11 +14,7 @@ export function progressText(msg: Msg, task: TaskState): string {
   const item = progress.item ?? "";
   // HelixSR's build reports its own status line (English text): shown as it is.
   if (progress.textKey.startsWith("progress.helixsr.") && item) return item;
-  if (progress.textKey === "progress.download") {
-    const name = msg.has(`decky.component.${item}`) ? msg(`decky.component.${item}`) : item;
-    return msg("progress.download", { item: name });
-  }
-  return msg.has(progress.textKey) ? msg(progress.textKey, { item }) : msg("progress.generic");
+  return sharedProgressText(msg, msg.has, { text_key: progress.textKey, item });
 }
 
 /** A running task as a line of text and a bar (an indeterminate bar when the total is not known). */

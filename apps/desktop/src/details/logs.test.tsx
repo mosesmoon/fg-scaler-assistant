@@ -109,7 +109,7 @@ describe("the logs panel", () => {
       throw api.makeRpcError("game_unavailable", { game: "x" });
     });
     renderPanel(LogsPanel, gameOf(plainGame.id), { transport });
-    expect(await screen.findByText("The game is not available right now.")).toBeInTheDocument();
+    expect(await screen.findByText("The game is unavailable (its library is offline or it is not installed).")).toBeInTheDocument();
   });
 
   it("shows a loading state first", async () => {

@@ -155,7 +155,7 @@ describe("the MAKO page", () => {
       },
     });
     await user.selectOptions(await screen.findByLabelText("Flow scale"), "50%");
-    expect(await screen.findByText("MAKO did not accept this value (flow_scale)")).toBeInTheDocument();
+    expect(await screen.findByText("MAKO did not accept the value for flow_scale (out of range). Nothing was changed.")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByLabelText("Flow scale")).toHaveDisplayValue("75%"));
   });
 

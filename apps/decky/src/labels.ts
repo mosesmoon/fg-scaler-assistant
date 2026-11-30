@@ -20,9 +20,9 @@ export interface SlotView {
   reason?: string;
 }
 
-/** `fsr4:lite_lossy` -> `decky.backend.fsr4_lite_lossy` */
+/** `fsr4:lite_lossy` -> `backend.fsr4:lite_lossy` (the shared names in `@fgsa/ui`). */
 export function backendKey(id: BackendId): string {
-  return `decky.backend.${id.replace(/:/g, "_")}`;
+  return `backend.${id}`;
 }
 
 /** The name of a backend ("FSR 4.1 Lite Lossy"). */

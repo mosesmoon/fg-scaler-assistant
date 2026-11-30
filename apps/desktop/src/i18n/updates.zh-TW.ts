@@ -62,7 +62,6 @@ export default {
   "updates.action.removeName": "移除 {name} 的下載",
   "updates.action.removeDownload": "移除下載",
   "updates.action.review": "檢視檔案",
-  "updates.progress.download": "正在下載 {name}",
   "updates.progress.bytes": "{done} / {total} · 下載完成後核對",
   "updates.progress.waiting": "正在開始下載…",
   "updates.download.failed": "下載失敗，沒有安裝任何東西。",

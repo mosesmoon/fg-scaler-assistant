@@ -158,7 +158,7 @@ describe("plan, confirm and apply", () => {
     await user.click(await screen.findByRole("button", { name: "Repair" }));
     const bar = await screen.findByRole("region", { name: "Planned change" });
     await waitFor(() => expect(within(bar).getByRole("progressbar")).toHaveAttribute("aria-valuenow", "50"));
-    expect(within(bar).getAllByText("Downloading fsr4-rx7000…").length).toBeGreaterThan(0);
+    expect(within(bar).getAllByText("Downloading FSR 4.1 DLL (RX 7000)…").length).toBeGreaterThan(0);
     expect(within(bar).queryByRole("button")).toBeNull();
     gate.resolve();
     expect(await screen.findByTestId("upscale-done")).toHaveTextContent("FSR 3 was repaired.");
@@ -546,7 +546,7 @@ describe("loading, empty and error states", () => {
       return original(params);
     };
     renderPanel(state);
-    expect(await screen.findByText("The saved state could not be read or written")).toBeInTheDocument();
+    expect(await screen.findByText("The saved state could not be read or written.")).toBeInTheDocument();
     fail = false;
     await user.click(screen.getByRole("button", { name: "Retry" }));
     expect(await screen.findByRole("radio", { name: /^None/ })).toBeInTheDocument();

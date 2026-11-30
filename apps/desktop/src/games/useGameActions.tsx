@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { api, Banner, Button, ConfirmDialog, ProgressBar, useT } from "@fgsa/ui";
+import { api, Banner, Button, ConfirmDialog, ProgressBar, progressText, useI18n, useT } from "@fgsa/ui";
 import { useClient } from "../client";
 import { useErrorMessage } from "../errors";
 import { useConfirmations, useTask } from "../hooks";
@@ -67,6 +67,7 @@ interface Options {
 export function useGameActions({ gameOf, onChanged }: Options): GameActions {
   const t = useT();
   const msg = useMessages();
+  const i18n = useI18n();
   const message = useErrorMessage();
   const client = useClient();
   const repairTask = useTask("scaler.repair");
@@ -212,14 +213,14 @@ export function useGameActions({ gameOf, onChanged }: Options): GameActions {
   let activeView: GameActions["active"] = null;
   if (active) {
     const task = active.kind === "repair" ? repairTask : active.kind === "update" ? updateTask : null;
-    const key = task?.progress?.text_key;
-    const text = key ? msg(key) : undefined;
+    // The step the backend reports ("Downloading OptiScaler…", "Repairing…").
+    const text = task?.progress?.text_key && i18n.has(task.progress.text_key) ? progressText(i18n.td, i18n.has, task.progress) : undefined;
     activeView = {
       id: active.id,
       busy: {
         operation: active.kind === "repair" ? "repairing" : active.kind === "update" ? "updating" : active.kind === "mako" ? "applying" : "taking_over",
         progress: task?.percent ?? null,
-        ...(text && text !== key ? { text } : {}),
+        ...(text ? { text } : {}),
       },
     };
   }

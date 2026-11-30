@@ -26,7 +26,7 @@ const t = (key: string, params?: Record<string, string | number | boolean>) => t
 
 /** The name of a downloaded component for the list ("OptiScaler 0.9.4"). */
 export function componentName(need: ComponentNeed): string {
-  const key = `decky.component.${need.component}`;
+  const key = `component.${need.component}`;
   const name = translate(key) === key ? need.component : translate(key);
   return `${name} ${need.version}`;
 }

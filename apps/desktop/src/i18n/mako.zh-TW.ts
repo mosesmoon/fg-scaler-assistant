@@ -54,5 +54,4 @@ export default {
   "mako.error.config.reserved_key": "其中一個值由 MAKO 保留，無法在這裡修改。",
   "mako.error.config.io": "無法寫入 MAKO 設定檔案。",
   "mako.error.config.metadata": "無法檢查 MAKO 設定檔案。",
-  "mako.error.shader": "無法儲存著色器變更（{reason}）。",
 } satisfies Record<string, string>;

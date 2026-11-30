@@ -324,7 +324,7 @@ describe("backend errors", () => {
     await loaded();
     await user.click(screen.getByRole("switch", { name: "Smooth cadence" }));
     await user.click(screen.getByRole("button", { name: "Apply" }));
-    expect(await screen.findByText("game gone was not found")).toBeInTheDocument();
+    expect(await screen.findByText("game gone was not found.")).toBeInTheDocument();
   });
 });
 
@@ -428,7 +428,7 @@ describe("states", () => {
   it("shows other load errors with a retry", async () => {
     setup({ game: idle, handlers: { "mako.settings": () => Promise.reject(api.makeRpcError("internal", {})) } });
     const state = await screen.findByTestId("mako-error");
-    expect(state).toHaveTextContent("An internal error occurred");
+    expect(state).toHaveTextContent("An internal error occurred.");
     expect(within(state).getByRole("button", { name: "Retry" })).toBeInTheDocument();
   });
 

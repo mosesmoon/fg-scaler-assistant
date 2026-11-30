@@ -55,5 +55,4 @@ export default {
   "mako.error.config.reserved_key": "One of the values is reserved by MAKO and cannot be changed here.",
   "mako.error.config.io": "The MAKO configuration file could not be written.",
   "mako.error.config.metadata": "The MAKO configuration file could not be checked.",
-  "mako.error.shader": "The shader changes could not be saved ({reason}).",
 } satisfies Record<string, string>;

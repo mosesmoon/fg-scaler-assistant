@@ -62,7 +62,6 @@ export default {
   "updates.action.removeName": "Remove the download of {name}",
   "updates.action.removeDownload": "Remove download",
   "updates.action.review": "Review file",
-  "updates.progress.download": "Downloading {name}",
   "updates.progress.bytes": "{done} / {total} · verified after the download",
   "updates.progress.waiting": "Starting the download…",
   "updates.download.failed": "The download failed. Nothing was installed.",

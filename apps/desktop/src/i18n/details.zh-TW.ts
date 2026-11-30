@@ -77,7 +77,6 @@ export default {
   "details.folder.checking": "正在檢查資料夾並重新掃描",
   "details.folder.saved": "已儲存資料夾，並重新掃描遊戲。",
   "details.folder.forgotten": "已取消選擇的資料夾，並重新掃描遊戲。",
-  "details.error.folder_missing": "{path} 沒有這個資料夾。",
 
   // 寫入處
   "details.writeTarget.explain":
@@ -265,24 +264,4 @@ export default {
   "details.flow.unknownQuestion": "這項變更需要一個此畫面不認得的確認。",
 
   // 共用檔案還沒有文字的錯誤
-  "details.error.game_unavailable": "這款遊戲目前無法使用。",
-  "details.error.no_write_target": "這款遊戲沒有可以寫入啟動設定的啟動器入口。",
-  "details.error.invalid_write_target": "這個入口無法接收這款遊戲的啟動設定。",
-  "details.error.steam_not_found": "這台電腦上找不到 Steam。",
-  "details.error.steam_did_not_close": "Steam 沒有在時間內關閉。",
-  "details.error.dll_conflict": "遊戲裡已經有名為 {dll} 的檔案，而且不是本工具放的。",
-  "details.error.launch_write_failed": "無法把啟動設定寫入 {target}。",
-  "details.error.needs_download": "需要先下載一些檔案。",
-  "details.error.unavailable": "這款遊戲無法使用這個項目。",
-  "details.error.not_an_upscaler": "這不是升頻項目。",
-  "details.error.not_installed": "這款遊戲裡沒有安裝本工具的任何東西。",
-  "details.error.nothing_to_take_over": "沒有可以接手的其他工具安裝。",
-  "details.error.engine_failed": "安裝程式的某個步驟失敗了。沒有變更任何東西，或已還原變更。",
-  "details.error.rolled_back": "變更失敗，已還原。",
-  "details.error.unsupported": "這個啟動器不支援這個項目。",
-  "details.error.setting_rejected": "這個值不被接受。",
-  "details.error.not_managed": "這款遊戲的 MAKO 不是由本工具管理。",
-  "details.error.no_game_profile": "這款遊戲沒有 MAKO 設定檔。",
-  "details.error.mako_config_missing": "找不到 MAKO 的設定檔。",
-  "details.error.mako_config_invalid": "無法讀取 MAKO 的設定檔。",
 } satisfies Record<string, string>;

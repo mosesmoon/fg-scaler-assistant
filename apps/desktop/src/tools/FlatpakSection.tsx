@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Banner, Button, ProgressBar, StatusChip, api, type ChipTone } from "@fgsa/ui";
+import { Banner, Button, ProgressBar, StatusChip, api, progressText, useI18n, type ChipTone } from "@fgsa/ui";
 import { useClient, useRpc, useTask } from "../hooks";
 import { useMessages, type MessageFunction } from "../messages";
 import { useShell } from "../shell/ShellContext";
@@ -42,6 +42,7 @@ export function overrideChip(state: App["overrides"], msg: MessageFunction): { t
 
 function AppRow({ app, onChanged }: { app: App; onChanged: () => void }) {
   const msg = useMessages();
+  const i18n = useI18n();
   const errorText = useToolError();
   const client = useClient();
   const setup = useTask("flatpak.setup");
@@ -69,15 +70,8 @@ function AppRow({ app, onChanged }: { app: App; onChanged: () => void }) {
     if (done) onChanged();
   };
 
-  const stage = setup.progress?.stage;
-  const stageText =
-    stage === "download"
-      ? msg("tools.flatpak.stage.download")
-      : stage === "install_extension"
-        ? msg("tools.flatpak.stage.extension")
-        : stage === "apply_overrides"
-          ? msg("tools.flatpak.stage.overrides")
-          : msg("tools.flatpak.stage.start");
+  // The step the backend reports (`progress.flatpak.*`, texts in `@fgsa/ui`).
+  const stageText = setup.progress ? progressText(i18n.td, i18n.has, setup.progress) : msg("progress.flatpak.setup.start");
 
   return (
     <li className="fgsa-tools-row" data-testid={`flatpak-app-${app.app_id}`}>

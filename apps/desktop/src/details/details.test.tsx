@@ -130,7 +130,7 @@ describe("write target", () => {
     const { onChanged } = renderPanel(DetailsPanel, gameOf(mergedGame.id), { transport });
     const u = await chooseHeroic();
     await u.click(screen.getByRole("button", { name: "Write here instead" }));
-    expect(await screen.findByText("That entry cannot receive launch settings for this game.")).toBeInTheDocument();
+    expect(await screen.findByText("That launcher entry cannot receive this game's launch options.")).toBeInTheDocument();
     expect(onChanged).not.toHaveBeenCalled();
   });
 

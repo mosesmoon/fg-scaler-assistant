@@ -20,6 +20,8 @@ export interface OpState {
   stage: string | null;
   /** What the stage is about (a component key). */
   item: string | null;
+  /** The `text_key` of the latest progress event. */
+  textKey: string | null;
   /** The failure, as text (`status` is `error`). */
   error: string | null;
 }
@@ -99,11 +101,11 @@ export function useOperation(): UseOperation {
       kind: OpKind,
       attempt: (confirmations: Confirmation[], onProgress: (event: api.ProgressEvent) => void) => Promise<T>,
     ): Promise<RunOutcome<T>> => {
-      setOp({ kind, status: "running", percent: null, stage: null, item: null, error: null });
+      setOp({ kind, status: "running", percent: null, stage: null, item: null, textKey: null, error: null });
       const onProgress = (event: api.ProgressEvent) => {
         setOp((current) =>
           current && current.status === "running"
-            ? { ...current, percent: event.total > 0 ? Math.min(100, (event.done / event.total) * 100) : null, stage: event.stage, item: event.item ?? null }
+            ? { ...current, percent: event.total > 0 ? Math.min(100, (event.done / event.total) * 100) : null, stage: event.stage, item: event.item ?? null, textKey: event.text_key }
             : current,
         );
       };
@@ -150,7 +152,7 @@ export function useOperation(): UseOperation {
         }
         throw new Error("unreachable");
       } catch (failure) {
-        setOp({ kind, status: "error", percent: null, stage: null, item: null, error: textRef.current(failure) });
+        setOp({ kind, status: "error", percent: null, stage: null, item: null, textKey: null, error: textRef.current(failure) });
         return { status: "failed", error: failure };
       }
     },

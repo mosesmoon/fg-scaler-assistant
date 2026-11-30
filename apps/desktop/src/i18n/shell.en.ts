@@ -1,5 +1,5 @@
 // The shell's own strings (start-up and fatal screens, the top bar, the overlay sentences and the
-// fallbacks for the backend's `error.*`, `log.*` and `progress.*` keys). Area: `shell`.
+// texts of the backend's `error.*`, `log.*` and `progress.*` keys are in `@fgsa/ui`). Area: `shell`.
 // Keys that `@fgsa/ui` defines win over these; see `README.md`.
 
 const messages = {
@@ -33,7 +33,7 @@ const messages = {
   "overlay.makoLoadedPlain": "MAKO FG running",
   "overlay.makoScalingOnly": "MAKO running (frame generation is off)",
   "overlay.makoWaiting": "MAKO loaded, waiting for the game",
-  "overlay.makoNotLoaded": "MAKO did not load",
+  "overlay.makoDidNotLoad": "MAKO did not load",
   "overlay.mode.fixed": "×{multiplier}",
   "overlay.mode.adaptive": "adaptive {target} FPS (up to ×{max})",
   "overlay.mode.adaptiveRefresh": "adaptive to the display (up to ×{max})",
@@ -47,22 +47,6 @@ const messages = {
   "overlay.hintMakoNotLoaded": "Check the game's launch options in the app.",
   "overlay.hintUpscalerNotLoaded": "Check the game's files in the app.",
   "overlay.warningTitle": "Nothing has loaded after 90 seconds",
-  "error.fallback": "Something went wrong ({code})",
-  "error.internal": "An internal error occurred",
-  "error.busy": "Another change is still running ({running})",
-  "error.invalid_params": "The request was not valid",
-  "error.method_not_found": "The backend does not know {method}",
-  "error.not_found": "{kind} {id} was not found",
-  "error.game_running": "The game is running. Close it first.",
-  "error.steam_must_close": "Steam has to be closed first",
-  "error.launcher_must_close": "{launcher} has to be closed first",
-  "error.state_error": "The saved state could not be read or written",
-  "error.host_error": "A system command failed ({reason})",
-  "error.download_failed": "A download failed",
-  "error.needs_confirmation": "This needs your confirmation first",
-  "log.generic.ok": "{method} done",
-  "log.generic.failed": "{method} failed ({code})",
-  "progress.generic": "Working…",
 } as const satisfies Record<string, string>;
 
 export default messages;
