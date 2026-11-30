@@ -29,6 +29,12 @@ export default {
   "details.folderOrigin.shortcut_start_dir": "捷徑的起始資料夾",
   "details.folderOrigin.manual": "你手動選擇",
   "details.folderOrigin.unknown": "未知",
+  "details.exeDir": "執行檔資料夾",
+  "details.exeUnknown": "找不到",
+  "details.exe": "執行檔",
+  "details.winePrefix": "Wine prefix",
+  "details.winePrefixUnknown": "還沒有（遊戲第一次啟動時才會建立）",
+  "details.makoMatches": "MAKO 比對程式",
   "details.apiUnknown": "未知",
   "details.apiName.dx12": "DirectX 12",
   "details.apiName.dx11": "DirectX 11",
@@ -63,6 +69,8 @@ export default {
   "details.launchOverrides": "DLL 覆寫",
   "details.launchNoTarget": "這款遊戲只是本工具記住的紀錄，沒有可以寫入啟動設定的啟動器入口。",
   "details.launchEntriesOnly": "這裡只列出本工具加入的項目，其餘的內容由啟動器保管。",
+  "details.sources": "這款遊戲的入口",
+  "details.sourceFolder": "資料夾",
 
   // 遊戲資料夾
   "details.folder.unknownBody": "找不到這款遊戲的資料夾。請選擇資料夾，升頻與補幀才找得到遊戲的檔案。",

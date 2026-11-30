@@ -48,6 +48,36 @@ describe("which blocks appear", () => {
     expect(within(facts).getByRole("button", { name: "Open game folder" })).toBeInTheDocument();
   });
 
+  it("shows the executable folder, the Wine prefix and what MAKO matches (games.details)", async () => {
+    const transport = transportFor();
+    handle(transport, "games.details", ({ id }) => ({
+      id,
+      exe_dir: "/g/lantern/Binaries/Win64",
+      exe: "LanternDrift-Win64-Shipping.exe",
+      wine_prefix: "/home/player/.local/share/Steam/steamapps/compatdata/9100001/pfx",
+      sources: [],
+      mako: { profile: "lantern-drift", executables: ["LanternDrift-Win64-Shipping.exe"] },
+    }));
+    renderPanel(DetailsPanel, gameOf(plainGame.id), { transport });
+    const facts = await screen.findByTestId("details-facts");
+    expect(await within(facts).findByText("/g/lantern/Binaries/Win64")).toBeInTheDocument();
+    expect(within(facts).getByText("/home/player/.local/share/Steam/steamapps/compatdata/9100001/pfx")).toBeInTheDocument();
+    expect(within(facts).getByText("MAKO matches")).toBeInTheDocument();
+    expect(within(facts).getAllByText("LanternDrift-Win64-Shipping.exe")).toHaveLength(2);
+  });
+
+  it("lists each entry of a merged game with its folder and its own launch settings", async () => {
+    renderPanel(DetailsPanel, gameOf(mergedGame.id));
+    const sources = await screen.findByTestId("details-sources");
+    const entries = within(sources).getAllByRole("listitem");
+    expect(entries).toHaveLength(2);
+    expect(entries[0]).toHaveTextContent("heroic:epic:moss-harbor");
+    expect(entries[0]).toHaveTextContent("DLL overrides");
+    expect(entries[1]).toHaveTextContent("steam:shortcut:3000001");
+    expect(entries[1]).toHaveTextContent("Current launch options");
+    expect(entries[1]).toHaveTextContent(/writes here/);
+  });
+
   it("shows the write target selector only for a game with more than one source", async () => {
     renderPanel(DetailsPanel, gameOf(mergedGame.id));
     expect(await screen.findByTestId("details-write-target")).toBeInTheDocument();

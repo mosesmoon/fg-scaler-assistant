@@ -8,7 +8,7 @@ import { useMessages } from "../messages";
 import { openPath } from "../platform";
 import type { PanelProps } from "../panels/types";
 import { gameTriggers, Note, useDetailsError } from "./common";
-import { baseName, logLines, summarizeHelixLog, textKiB } from "./format";
+import { baseName, logLines, textKiB } from "./format";
 import "./details.css";
 
 type Which = "opti_scaler" | "helix_sr";
@@ -124,8 +124,9 @@ export function LogView({ game }: PanelProps) {
 function LogBody(props: { which: Which; text: NonNullable<api.ResultOf<"scaler.log">>; running: boolean }) {
   const msg = useMessages();
   const { text, which } = props;
-  const lines = useMemo(() => logLines(text.text), [text.text]);
-  const summary = useMemo(() => (which === "helix_sr" ? summarizeHelixLog(text.text) : null), [which, text.text]);
+  // `helixsr.log` comes with the backend's typed summary; its problem lines are the ones marked.
+  const summary = which === "helix_sr" ? (text.summary ?? null) : null;
+  const lines = useMemo(() => logLines(text.text, summary ? summary.problems.map((problem) => problem.line) : undefined), [text.text, summary]);
   const scroller = useRef<HTMLPreElement>(null);
   const stick = useRef(true);
 
@@ -149,7 +150,7 @@ function LogBody(props: { which: Which; text: NonNullable<api.ResultOf<"scaler.l
         <div className="fgsa-logs__summary" data-testid="logs-summary">
           <div className="fgsa-logs__chips">
             {summary.version ? <Tag kind="neutral" label={msg("logs.summary.version", { version: summary.version })} /> : null}
-            {summary.wave ? <Tag kind="neutral" label={msg("logs.summary.wave", { lanes: summary.wave })} /> : null}
+            {summary.wave_size ? <Tag kind="neutral" label={msg("logs.summary.wave", { lanes: summary.wave_size })} /> : null}
             <Tag
               kind="neutral"
               label={summary.problems.length === 0 ? msg("logs.summary.noProblems") : msg("logs.summary.problems", { count: summary.problems.length })}

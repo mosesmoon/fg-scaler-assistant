@@ -7,7 +7,6 @@ import { useRpc } from "../hooks";
 import { useMessages } from "../messages";
 import type { PanelProps } from "../panels/types";
 import { gameTriggers, Help, Note, useDetailsError, useHas } from "./common";
-import { summarizeHelixLog } from "./format";
 
 const DEFAULT = "default";
 const RDNA3_UP = new Set(["rdna3", "rdna35", "rdna4"]);
@@ -39,7 +38,7 @@ export function HelixSettingsSection({ game, onChanged }: PanelProps) {
   );
   const unverified = info.data?.unverified === true;
 
-  const wave32 = useMemo(() => (log.data ? summarizeHelixLog(log.data.text).wave === 32 : false), [log.data]);
+  const wave32 = log.data?.summary?.wave_size === 32;
   const family = gpu.data?.main?.family ?? null;
   const waveField = fields.find((field) => field.key === "WaveSize");
   const suggestWave = wave32 && family !== null && RDNA3_UP.has(family) && waveField !== undefined && current(waveField) !== "64";

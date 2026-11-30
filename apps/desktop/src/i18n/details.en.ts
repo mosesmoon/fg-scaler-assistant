@@ -29,6 +29,12 @@ export default {
   "details.folderOrigin.shortcut_start_dir": "the shortcut's start folder",
   "details.folderOrigin.manual": "you (chosen by hand)",
   "details.folderOrigin.unknown": "not known",
+  "details.exeDir": "Executable folder",
+  "details.exeUnknown": "Not found",
+  "details.exe": "Executable",
+  "details.winePrefix": "Wine prefix",
+  "details.winePrefixUnknown": "Not found yet (it is made when the game first starts)",
+  "details.makoMatches": "MAKO matches",
   "details.apiUnknown": "Not known",
   "details.apiName.dx12": "DirectX 12",
   "details.apiName.dx11": "DirectX 11",
@@ -63,6 +69,8 @@ export default {
   "details.launchOverrides": "DLL overrides",
   "details.launchNoTarget": "This game is only remembered by this tool; it has no launcher entry to write launch settings to.",
   "details.launchEntriesOnly": "Only the entries this tool added are listed; the launcher keeps the rest.",
+  "details.sources": "Entries of this game",
+  "details.sourceFolder": "Folder",
 
   // game folder
   "details.folder.unknownBody": "The game's folder could not be found. Choose it so upscaling and frame generation can find the game's files.",

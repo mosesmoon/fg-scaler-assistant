@@ -50,6 +50,21 @@ describe("the logs panel", () => {
     expect(await screen.findByText(/HelixSR 3.4.1 starting/)).toBeInTheDocument();
   });
 
+  it("shows what the backend's typed summary says, not what the text seems to say", async () => {
+    const transport = transportFor();
+    handle(transport, "scaler.log", ({ which }) =>
+      which === "helix_sr"
+        ? { path: "/g/helixsr.log", text: "HelixSR 9.9.9 starting\nwave size: network kernels wave32\nerror in the text\n", truncated: false, summary: { version: "3.4.2", wave_size: 64, wave_line: "", problems: [] } }
+        : null,
+    );
+    renderPanel(LogsPanel, gameOf(helixGame.id), { transport });
+    const summary = await screen.findByTestId("logs-summary");
+    expect(summary).toHaveTextContent("HelixSR 3.4.2");
+    expect(summary).toHaveTextContent("Wave size 64");
+    expect(summary).toHaveTextContent("No problem lines");
+    expect(screen.getByLabelText("Text of helixsr.log").querySelectorAll(".is-problem")).toHaveLength(0);
+  });
+
   it("is reachable by keyboard: arrow keys change the log, the buttons are in the tab order", async () => {
     renderPanel(LogsPanel, gameOf(helixGame.id));
     const u = userEvent.setup();
