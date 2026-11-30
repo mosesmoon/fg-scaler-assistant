@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use fgsa_backend::{Backend, RpcError};
 
 use crate::overlay_window::OverlayHost;
-use crate::platform::OverlaySupport;
+use crate::platform::{GpuInfo, OverlaySupport};
 use crate::poll::PollSupervisor;
 
 /// The backend (or why there is none), the overlay and what the asset protocol may read.
@@ -19,6 +19,8 @@ pub struct AppState {
     pub fatal: Option<RpcError>,
     /// What the platform allows for the overlay.
     pub support: OverlaySupport,
+    /// The main GPU, for the top bar.
+    pub gpu: Option<GpuInfo>,
     /// The overlay window.
     pub overlay: Arc<OverlayHost>,
     /// The overlay setting as of the last `settings.get` / `settings.set`.

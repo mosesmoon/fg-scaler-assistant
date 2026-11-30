@@ -15,7 +15,7 @@ use serde_json::Value;
 use tauri::{AppHandle, Manager, State, WebviewWindow};
 
 use crate::overlay::{self, OverlayPayload};
-use crate::platform::OverlaySupport;
+use crate::platform::{GpuInfo, OverlaySupport};
 use crate::scope;
 use crate::state::AppState;
 
@@ -75,9 +75,11 @@ pub struct AppStatus {
     pub overlay: OverlaySupport,
     /// Shorthand for `overlay.state == "supported"`.
     pub overlay_supported: bool,
+    /// The main GPU (the backend has no method for it); `null` when none was found.
+    pub gpu: Option<GpuInfo>,
 }
 
-/// The version, a fatal start-up error and the overlay support.
+/// The version, a fatal start-up error, the overlay support and the GPU.
 #[tauri::command]
 pub fn app_status(state: State<'_, AppState>) -> AppStatus {
     AppStatus {
@@ -85,6 +87,7 @@ pub fn app_status(state: State<'_, AppState>) -> AppStatus {
         fatal: state.fatal.clone(),
         overlay: state.support,
         overlay_supported: state.support.is_supported(),
+        gpu: state.gpu.clone(),
     }
 }
 

@@ -17,8 +17,10 @@
 //! Everything here is a pure function over an environment lookup so it can be tested.
 
 use std::os::unix::process::CommandExt;
+use std::path::Path;
 use std::process::Command;
 
+use fgsa_core::gpu::{self, Gpu, GpuFamily, Vendor};
 use serde::Serialize;
 
 /// Set on the re-executed process so it never restarts a second time.
@@ -144,6 +146,47 @@ pub fn reexec_if_needed() {
     eprintln!("cannot restart under XWayland: {error}");
 }
 
+/// The main GPU for the top bar's label (the page builds the words from these fields).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct GpuInfo {
+    /// `amd`, `nvidia` or `intel`.
+    pub vendor: &'static str,
+    /// AMD generation: `vega`, `rdna1`, `rdna2`, `rdna3`, `rdna35`, `rdna4`, `other`.
+    pub family: Option<&'static str>,
+    /// The product name the driver reports; may be empty.
+    pub name: String,
+    /// Built into the processor.
+    pub apu: bool,
+}
+
+/// The label data of a detected GPU.
+pub fn gpu_info(gpu: &Gpu) -> GpuInfo {
+    GpuInfo {
+        vendor: match gpu.vendor {
+            Vendor::Amd => "amd",
+            Vendor::Nvidia => "nvidia",
+            Vendor::Intel => "intel",
+        },
+        family: gpu.family().map(|family| match family {
+            GpuFamily::Vega => "vega",
+            GpuFamily::Rdna1 => "rdna1",
+            GpuFamily::Rdna2 => "rdna2",
+            GpuFamily::Rdna3 => "rdna3",
+            GpuFamily::Rdna35 => "rdna35",
+            GpuFamily::Rdna4 => "rdna4",
+            GpuFamily::Other => "other",
+        }),
+        name: gpu.name.clone(),
+        apu: gpu.apu,
+    }
+}
+
+/// The GPU games most likely use, read from sysfs below `sys_root`.
+pub fn detect_gpu(sys_root: &Path) -> Option<GpuInfo> {
+    let gpus = gpu::detect(sys_root);
+    gpu::main_gpu(&gpus).map(gpu_info)
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::HashMap;
@@ -156,6 +199,23 @@ mod tests {
             .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
             .collect();
         move |key| map.get(key).cloned()
+    }
+
+    #[test]
+    fn a_gpu_becomes_label_data() {
+        let mut gpu = Gpu::new(Vendor::Amd, 0x744c, Some(gpu::Gfx::new(11, 0, 0)));
+        gpu.name = "Radeon RX 7900 XTX".to_owned();
+        let info = gpu_info(&gpu);
+        assert_eq!(info.vendor, "amd");
+        assert_eq!(info.family, Some("rdna3"));
+        assert_eq!(info.name, "Radeon RX 7900 XTX");
+        let nvidia = gpu_info(&Gpu::new(Vendor::Nvidia, 0x2684, None));
+        assert_eq!((nvidia.vendor, nvidia.family), ("nvidia", None));
+    }
+
+    #[test]
+    fn no_sysfs_means_no_gpu() {
+        assert_eq!(detect_gpu(Path::new("/nonexistent-fgsa-sys-root")), None);
     }
 
     #[test]

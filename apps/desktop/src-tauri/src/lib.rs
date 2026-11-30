@@ -103,7 +103,9 @@ pub fn run() {
         .setup(move |app| {
             let (to_coordinator, messages) = mpsc::channel();
             let sink = Arc::new(EventBridge::new(app.handle().clone(), to_coordinator));
-            let (backend, fatal) = match Backend::open(ServiceEnv::from_system(), sink) {
+            let env = ServiceEnv::from_system();
+            let gpu = platform::detect_gpu(&env.sys_root);
+            let (backend, fatal) = match Backend::open(env, sink) {
                 Ok(backend) => (Some(Arc::new(backend)), None),
                 Err(error) => {
                     log::error!("cannot open the backend: {error}");
@@ -139,6 +141,7 @@ pub fn run() {
                 backend,
                 fatal,
                 support,
+                gpu,
                 overlay,
                 overlay_enabled,
                 scope: Mutex::new(BTreeSet::new()),
