@@ -1469,6 +1469,38 @@ fn logs_and_helixsr_settings() {
     assert!(log.truncated);
     assert!(log.text.ends_with("last line\n"));
     assert_eq!(log.text.len() as u64, fgsa_service::scaler_ops::LOG_CAP);
+    // A log without the known lines has an empty summary, not none.
+    let summary = log.summary.unwrap();
+    assert_eq!((summary.version, summary.wave_size), (None, None));
+    write(
+        win64.join("helixsr.log"),
+        "HelixSR 3.4.1 loaded\nwave size: network kernels wave32\nbuild failed here\nthe network is not running\n",
+    );
+    let log = service
+        .log_text(&id(FSR), fgsa_service::scaler_ops::LogKind::HelixSr)
+        .unwrap()
+        .unwrap();
+    let summary = log.summary.unwrap();
+    assert_eq!(summary.version.as_deref(), Some("3.4.1"));
+    assert_eq!(summary.wave_size, Some(32));
+    assert_eq!(summary.wave_line, "wave size: network kernels wave32");
+    assert_eq!(
+        summary
+            .problems
+            .iter()
+            .map(|p| (p.kind, p.line.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            (
+                fgsa_service::scaler_ops::LogProblemKind::Failed,
+                "build failed here"
+            ),
+            (
+                fgsa_service::scaler_ops::LogProblemKind::NotRunning,
+                "the network is not running"
+            ),
+        ]
+    );
     assert_eq!(
         service
             .log_text(&id(FSR), fgsa_service::scaler_ops::LogKind::OptiScaler)
@@ -1725,4 +1757,128 @@ fn a_service_starts_with_the_bundled_manifest_and_compatibility_data() {
     let bundled =
         fgsa_updater::manifest::CompatDb::parse(fgsa_service::scaler_ops::BUNDLED_COMPAT).unwrap();
     assert_eq!(service.compat(), &bundled);
+}
+
+#[test]
+fn the_warning_text_is_read_from_the_component_by_key_only() {
+    let fx = Fx::new();
+    let service = fx.service(rx7900());
+    // Not downloaded yet.
+    let before = service.warning_text("fsr4_lite_lossy");
+    assert_eq!((before.text, before.source), (None, None));
+
+    fx.components(&service);
+    let found = service.warning_text("fsr4_lite_lossy");
+    let source = found.source.unwrap();
+    assert!(source.ends_with("4.1.2l-lossy/WARNING.txt"));
+    assert_eq!(
+        found.text.unwrap(),
+        std::fs::read_to_string(&source).unwrap()
+    );
+
+    // A key that names no warning, or a path, reads nothing.
+    for key in ["nope", "../../etc/passwd", "/etc/passwd", ""] {
+        let none = service.warning_text(key);
+        assert_eq!((none.text, none.source), (None, None), "{key}");
+    }
+
+    // The text is capped at 64 KiB and read lossily.
+    let mut big = vec![b'a'; 70_000];
+    big[10] = 0xff;
+    std::fs::write(&source, &big).unwrap();
+    let capped = service.warning_text("fsr4_lite_lossy").text.unwrap();
+    assert_eq!(capped.chars().count(), 65_536);
+    assert!(capped.contains('\u{fffd}'));
+}
+
+#[test]
+fn without_the_ability_to_close_steam_nothing_asks_for_it() {
+    let fx = Fx::new();
+    let mut service = fx.service(rx7900());
+    fx.components(&service);
+    assert!(service.steam_close_allowed());
+    let dir = fx.env.proc_root.join("100");
+    write(dir.join("comm"), "steam\n");
+    std::os::unix::fs::symlink(
+        "/home/u/.local/share/Steam/ubuntu12_32/steam",
+        dir.join("exe"),
+    )
+    .unwrap();
+    let before = snapshot(fx.common("DlssGame"));
+    let exact = backend("fsr4:exact");
+
+    service.set_steam_close_allowed(false);
+    assert!(!service.steam_close_allowed());
+    let plan = service.plan(&id(DLSS), exact).unwrap();
+    assert!(!plan.confirmations.contains(&Confirmation::CloseSteam));
+    assert!(!plan.steps.contains(&PlanStep::CloseSteam));
+    assert_eq!(plan.launch_failure, Some(LaunchFailure::SteamMustClose));
+    // Applying fails up front with the same error, whatever is confirmed, and changes nothing.
+    for answers in [Vec::new(), plan.confirmations.clone()] {
+        let error = service.apply(&id(DLSS), exact, &answers).unwrap_err();
+        assert!(
+            matches!(
+                error,
+                ScalerError::Launch {
+                    error: LaunchFailure::SteamMustClose
+                } | ScalerError::NeedsConfirmation { .. }
+            ),
+            "{error:?}"
+        );
+        assert!(!matches!(
+            error,
+            ScalerError::NeedsConfirmation {
+                next: Confirmation::CloseSteam
+            }
+        ));
+    }
+    let mut all = plan.confirmations.clone();
+    all.extend(yes(&service, DLSS, exact));
+    let error = service.apply(&id(DLSS), exact, &all).unwrap_err();
+    assert_eq!(
+        error,
+        ScalerError::Launch {
+            error: LaunchFailure::SteamMustClose
+        }
+    );
+    assert_eq!(snapshot(fx.common("DlssGame")), before);
+    // The shutdown calls are refused with their own error.
+    assert!(matches!(
+        service.shutdown_steam(),
+        Err(fgsa_service::launch_apply::LaunchError::SteamCloseUnsupported)
+    ));
+    // An install that needs no launch change is unaffected.
+    let answers = yes(&service, FSR, exact);
+    service.apply(&id(FSR), exact, &answers).unwrap();
+
+    // Back on: the confirmation returns.
+    service.set_steam_close_allowed(true);
+    let plan = service.plan(&id(DLSS), exact).unwrap();
+    assert_eq!(plan.confirmations.last(), Some(&Confirmation::CloseSteam));
+}
+
+#[test]
+fn the_progress_variants_do_what_the_plain_operations_do() {
+    let fx = Fx::new();
+    let mut service = fx.service(rx7900());
+    fx.components(&service);
+    apply(&mut service, DLSS, backend("fsr3"));
+    fx.set_options(DLSS, "-dx12 %command% -skipintro");
+    let mut calls = 0;
+    let repaired = service
+        .repair_with_progress(&id(DLSS), &[], &mut |_| calls += 1)
+        .unwrap();
+    assert_eq!(repaired.kind, ApplyKind::Update);
+    assert!(service.game_dto(&id(DLSS)).unwrap().issues.is_empty());
+    // Everything was in the store: nothing was downloaded, so nothing was reported.
+    assert_eq!(calls, 0);
+    let renamed = service
+        .set_optiscaler_name_with_progress(&id(DLSS), Some("version.dll"), &[], &mut |_| {})
+        .unwrap();
+    assert!(renamed.is_some());
+    assert!(
+        service
+            .update_with_progress(&id(DLSS), &[], &mut |_| {})
+            .is_ok()
+    );
 }

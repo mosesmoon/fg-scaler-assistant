@@ -235,7 +235,7 @@ impl BadgeKind {
         }
     }
 
-    fn of(source: &GameSource) -> Self {
+    pub(crate) fn of(source: &GameSource) -> Self {
         match source.kind {
             SourceKind::Steam => BadgeKind::Steam,
             SourceKind::Shortcut => BadgeKind::Shortcut,

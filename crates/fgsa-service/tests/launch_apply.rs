@@ -1603,3 +1603,88 @@ fn launchers_status_marks_flatpak_installs() {
     let heroic = status_of(&service.launchers_status(), Heroic);
     assert!(heroic.found && heroic.flatpak);
 }
+
+// ---------------------------------------------------------------------------------------------
+// Game details
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn details_of_a_steam_game_name_its_proton_prefix_and_launch_view() {
+    let fx = Fx::new();
+    fx.steam();
+    mkdir(fx.steam_root().join("steamapps/compatdata/200/pfx/drive_c"));
+    let (service, _fake) = fx.service();
+    let details = service.game_details(&gid("steam:200")).unwrap();
+    assert_eq!(
+        details.wine_prefix.as_deref(),
+        Some(
+            fx.steam_root()
+                .join("steamapps/compatdata/200/pfx")
+                .as_path()
+        )
+    );
+    assert_eq!(details.sources.len(), 1);
+    let source = &details.sources[0];
+    assert_eq!(source.id, gid("steam:200"));
+    assert_eq!(source.badge, fgsa_service::dto::BadgeKind::Steam);
+    assert_eq!(source.launch.raw.as_deref(), Some("FOO=1 %command%"));
+    assert!(!source.launch.has_mako_wrapper);
+    assert!(
+        source
+            .folder
+            .as_ref()
+            .unwrap()
+            .ends_with("steamapps/common/Two")
+    );
+    assert!(details.mako.is_none());
+    // No prefix folder: none reported.
+    let none = service.game_details(&gid("steam:300")).unwrap();
+    assert_eq!(none.wine_prefix, None);
+    assert!(matches!(
+        service.game_details(&gid("steam:999")),
+        Err(LaunchError::UnknownGame(_))
+    ));
+}
+
+#[test]
+fn details_of_a_launcher_game_use_its_prefix_dir() {
+    let fx = Fx::new();
+    let prefix = fx.home().join("Prefixes/h1");
+    mkdir(prefix.join("drive_c"));
+    fx.heroic(vec![fx.heroic_game("h1").prefix(&prefix)]);
+    let (service, _fake) = fx.service();
+    let id = service
+        .games()
+        .into_iter()
+        .find(|g| g.title == "Heroic h1")
+        .unwrap()
+        .id;
+    let details = service.game_details(&id).unwrap();
+    assert_eq!(details.wine_prefix.as_deref(), Some(prefix.as_path()));
+    assert_eq!(details.sources.len(), 1);
+    assert!(details.sources[0].write_target);
+    assert_eq!(
+        details.sources[0].badge,
+        fgsa_service::dto::BadgeKind::HeroicEpic
+    );
+}
+
+#[test]
+fn close_steam_and_retry_is_refused_when_steam_cannot_be_closed() {
+    let fx = Fx::new();
+    fx.steam();
+    let (mut service, fake) = fx.service();
+    service.set_steam_close_allowed(false);
+    let before = fs::read(fx.localconfig()).unwrap();
+    let id = gid("steam:200");
+    let err = service
+        .close_steam_and_retry(&id, add_mako(&fx))
+        .unwrap_err();
+    assert!(matches!(err, LaunchError::SteamCloseUnsupported));
+    assert!(matches!(
+        service.shutdown_steam(),
+        Err(LaunchError::SteamCloseUnsupported)
+    ));
+    assert_eq!(fs::read(fx.localconfig()).unwrap(), before);
+    assert!(fake.calls().is_empty());
+}

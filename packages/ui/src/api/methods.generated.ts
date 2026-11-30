@@ -29,6 +29,7 @@ import type { FlatpakSetupParams } from "../generated/FlatpakSetupParams";
 import type { FlatpakSetupReport } from "../generated/FlatpakSetupReport";
 import type { FlatpakUndoParams } from "../generated/FlatpakUndoParams";
 import type { FlatpakUndoReport } from "../generated/FlatpakUndoReport";
+import type { GameDetailsDto } from "../generated/GameDetailsDto";
 import type { GameDto } from "../generated/GameDto";
 import type { GameRef } from "../generated/GameRef";
 import type { GameUpdate } from "../generated/GameUpdate";
@@ -108,6 +109,8 @@ import type { UnsupportedFeature } from "../generated/UnsupportedFeature";
 import type { UnverifiedParams } from "../generated/UnverifiedParams";
 import type { UpdateAllParams } from "../generated/UpdateAllParams";
 import type { UpscaleInfo } from "../generated/UpscaleInfo";
+import type { WarningText } from "../generated/WarningText";
+import type { WarningTextParams } from "../generated/WarningTextParams";
 import type { RpcError } from "../generated/RpcError";
 
 export type { Event } from "../generated/Event";
@@ -132,6 +135,8 @@ export interface Methods {
   "games.counts": { params: Empty; result: FilterCounts };
   /** One game of the last scan. */
   "games.get": { params: GameRef; result: GameDto };
+  /** Where a game lives: executable and folders, Wine prefix, each source with its launch settings, and the MAKO profile. */
+  "games.details": { params: GameRef; result: GameDetailsDto };
   /** Chooses which source of a merged game receives launch settings (applies at the next scan). */
   "games.set_write_target": { params: SetWriteTargetParams; result: null };
   /** Changes the write target of a merged game in one step: checks both targets are writable, records the choice, rescans and moves this tool's launch fragments. */
@@ -212,6 +217,8 @@ export interface Methods {
   "scaler.options": { params: GameRef; result: Array<BackendOption> };
   /** What choosing a backend will do and which confirmations are still needed. */
   "scaler.plan": { params: ScalerPlanParams; result: ChoicePlan };
+  /** The upstream WARNING.txt of a one-time warning (by the key of the confirmation); empty until the component is downloaded. */
+  "scaler.warning_text": { params: WarningTextParams; result: WarningText };
   /** Installs, switches to, updates or repairs a backend once every confirmation is given. */
   "scaler.apply": { params: ScalerApplyParams; result: ApplyResult };
   /** Removes the upscaler from a game and restores its files. */
@@ -295,6 +302,7 @@ export const methodInfo: { readonly [M in MethodName]: MethodInfo } = {
   "games.list": { mutates: false, longRunning: false },
   "games.counts": { mutates: false, longRunning: false },
   "games.get": { mutates: false, longRunning: false },
+  "games.details": { mutates: false, longRunning: false },
   "games.set_write_target": { mutates: true, longRunning: false },
   "games.change_write_target": { mutates: true, longRunning: false },
   "games.set_manual_folder": { mutates: true, longRunning: false },
@@ -335,6 +343,7 @@ export const methodInfo: { readonly [M in MethodName]: MethodInfo } = {
   "lossless.configure": { mutates: true, longRunning: false },
   "scaler.options": { mutates: false, longRunning: false },
   "scaler.plan": { mutates: false, longRunning: false },
+  "scaler.warning_text": { mutates: false, longRunning: false },
   "scaler.apply": { mutates: true, longRunning: true },
   "scaler.uninstall": { mutates: true, longRunning: true },
   "scaler.repair": { mutates: true, longRunning: true },
@@ -463,7 +472,7 @@ export interface ErrorParams {
   folder_missing: { path: string };
   state_error: Record<string, never>;
   steam_not_found: Record<string, never>;
-  steam_must_close: Record<string, never>;
+  steam_must_close: { can_close?: boolean };
   steam_did_not_close: Record<string, never>;
   launcher_must_close: { launcher: LauncherGroup };
   dll_conflict: { dll: string };

@@ -1400,7 +1400,7 @@ fn cover_of(
     }
 }
 
-fn prefix_of(source: &GameSource, steam: Option<&SteamInstallation>) -> Option<PathBuf> {
+pub(crate) fn prefix_of(source: &GameSource, steam: Option<&SteamInstallation>) -> Option<PathBuf> {
     let pfx = |library: &Path, app_id: u32| {
         let dir = library
             .join("steamapps/compatdata")
@@ -1481,7 +1481,38 @@ fn folded(text: &str) -> String {
 /// [`AppState::last_scan`], and the last known title and folder of games that have records with
 /// managed content (so they can be listed while their library is offline).
 pub fn scan(env: &ServiceEnv, state: &mut AppState, compat: &CompatDb) -> ScanResult {
+    scan_with_progress(env, state, compat, &mut |_| {})
+}
+
+/// A phase of [`scan_with_progress`], reported when it starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScanStage {
+    /// Steam's libraries and shortcuts are being read.
+    Steam,
+    /// Heroic's games are being discovered.
+    Heroic,
+    /// Lutris' games are being discovered.
+    Lutris,
+    /// Folders are being inspected: `done` of `total` games.
+    Layouts {
+        /// Games inspected so far.
+        done: usize,
+        /// Games to inspect.
+        total: usize,
+    },
+    /// The scan finished (reported by [`Service::scan_with_progress`], after the MAKO sync).
+    Done,
+}
+
+/// [`scan`], reporting each phase to `progress` as it starts.
+pub fn scan_with_progress(
+    env: &ServiceEnv,
+    state: &mut AppState,
+    compat: &CompatDb,
+    progress: &mut dyn FnMut(ScanStage),
+) -> ScanResult {
     let mut warnings = Vec::new();
+    progress(ScanStage::Steam);
     let steam = env.steam();
     let steam_games = steam
         .as_ref()
@@ -1491,7 +1522,9 @@ pub fn scan(env: &ServiceEnv, state: &mut AppState, compat: &CompatDb) -> ScanRe
         .as_ref()
         .map(|s| read_all_shortcuts(s, &mut warnings))
         .unwrap_or_default();
+    progress(ScanStage::Heroic);
     let mut discovery: Discovery = heroic::discover(&env.home);
+    progress(ScanStage::Lutris);
     discovery.merge(lutris::discover(&env.home));
     warnings.extend(discovery.warnings.iter().map(launcher_warning));
     let launcher_games = discovery.games;
@@ -1563,7 +1596,9 @@ pub fn scan(env: &ServiceEnv, state: &mut AppState, compat: &CompatDb) -> ScanRe
     let mut stats = ScanStats::default();
     let mut games = Vec::with_capacity(drafts.len());
     let mut seen: BTreeSet<GameId> = BTreeSet::new();
-    for mut draft in drafts {
+    let total = drafts.len();
+    for (done, mut draft) in drafts.into_iter().enumerate() {
+        progress(ScanStage::Layouts { done, total });
         seen.insert(draft.id.clone());
         seen.extend(draft.sources.iter().map(|s| s.id.clone()));
         let record = draft

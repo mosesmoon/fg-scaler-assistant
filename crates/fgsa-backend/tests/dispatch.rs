@@ -45,20 +45,54 @@ fn scan_then_list_get_and_counts() {
 
     // The scan is a task: progress, the rescan notice, the log entry, then the end.
     let events = sink.take();
-    assert_eq!(
-        types_of(&events),
-        ["progress", "games_rescanned", "log", "task_finished"]
-    );
+    let kinds = types_of(&events);
+    let n = events.len();
+    assert_eq!(kinds[0], "progress");
+    assert_eq!(kinds[n - 3..], ["games_rescanned", "log", "task_finished"]);
+    assert!(kinds[..n - 3].iter().all(|kind| *kind == "progress"));
     assert!(matches!(
         &events[0],
         Event::Progress { task_id, stage, .. } if task_id == "scan-1" && stage == "start"
     ));
+    // Then the phases: Steam, Heroic, Lutris, one report per game, done.
+    let stages: Vec<(&str, &str, u64, u64)> = events
+        .iter()
+        .filter_map(|event| match event {
+            Event::Progress {
+                stage,
+                text_key,
+                done,
+                total,
+                ..
+            } => Some((stage.as_str(), text_key.as_str(), *done, *total)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        stages[..4]
+            .iter()
+            .map(|(stage, key, ..)| (*stage, *key))
+            .collect::<Vec<_>>(),
+        [
+            ("start", "progress.games.scan.start"),
+            ("steam", "progress.games.scan.steam"),
+            ("heroic", "progress.games.scan.heroic"),
+            ("lutris", "progress.games.scan.lutris"),
+        ]
+    );
+    let layouts: Vec<_> = stages.iter().filter(|s| s.0 == "layouts").collect();
+    assert_eq!(layouts.len(), 3);
+    assert_eq!(
+        layouts.iter().map(|s| (s.2, s.3)).collect::<Vec<_>>(),
+        [(0, 3), (1, 3), (2, 3)]
+    );
+    assert_eq!(stages.last().unwrap().1, "progress.games.scan.done");
     assert!(matches!(
-        &events[2],
+        &events[n - 2],
         Event::Log { level: LogLevel::Info, key, .. } if key == "log.games.scan.ok"
     ));
     assert!(matches!(
-        &events[3],
+        &events[n - 1],
         Event::TaskFinished { task_id, ok: true } if task_id == "scan-1"
     ));
 
@@ -176,7 +210,7 @@ fn steam_must_close_is_a_typed_error() {
         .unwrap_err();
     assert_eq!(error.code, "steam_must_close");
     assert_eq!(error.message_key, "error.steam_must_close");
-    assert!(error.params.is_empty());
+    assert_eq!(error.params["can_close"], true);
     assert!(!fx.localconfig().contains("WINEDLLOVERRIDES"));
     // A failed write is logged with its code and does not announce a change.
     let events = sink.take();
@@ -445,8 +479,8 @@ fn events_reach_every_subscriber_until_it_is_dropped() {
     backend
         .call("games.scan", json!({ "task_id": "b" }))
         .unwrap();
-    assert_eq!(first.events().len(), 8);
-    assert_eq!(second.events().len(), 4);
+    assert_eq!(first.events().len(), 22);
+    assert_eq!(second.events().len(), 11);
 }
 
 #[test]
@@ -550,4 +584,134 @@ fn settings_carry_the_first_run_flag() {
         backend.call("settings.get", json!({})).unwrap()["first_run_done"],
         true
     );
+}
+
+#[test]
+fn games_details_reports_sources_with_their_launch_views() {
+    let fx = Fx::new();
+    let (backend, _sink) = fx.scanned();
+    let details = backend
+        .call("games.details", json!({ "id": "steam:200" }))
+        .unwrap();
+    assert_eq!(details["id"], "steam:200");
+    assert_eq!(details["sources"].as_array().unwrap().len(), 1);
+    let source = &details["sources"][0];
+    assert_eq!(source["badge"], "steam");
+    assert_eq!(source["write_target"], true);
+    let view = backend
+        .call("launch.view", json!({ "id": "steam:200" }))
+        .unwrap();
+    assert_eq!(source["launch"], view);
+    assert!(details["mako"].is_null());
+    assert!(details["wine_prefix"].is_null());
+    let missing = backend.call("games.details", json!({ "id": "steam:999" }));
+    assert_eq!(code_of(&missing), "not_found");
+}
+
+#[test]
+fn mako_status_carries_the_download_sizes_of_the_bundled_component() {
+    let fx = Fx::new();
+    let (backend, _sink) = fx.backend();
+    let status = backend.call("mako.status", Value::Null).unwrap();
+    assert!(status.get("download_size").is_some());
+    assert!(status.get("flatpak_bundle_size").is_some());
+    assert!(status["download_size"].is_u64());
+}
+
+#[test]
+fn warning_text_answers_empty_for_unknown_keys_and_before_the_download() {
+    let fx = Fx::new();
+    let (backend, sink) = fx.backend();
+    for key in ["fsr4_lossy_r2", "fsr4_lite_lossy", "unknown", "../x"] {
+        let answer = backend
+            .call("scaler.warning_text", json!({ "key": key }))
+            .unwrap();
+        assert_eq!(answer, json!({ "text": null, "source": null }), "{key}");
+    }
+    assert!(sink.take().is_empty());
+    let bad = backend.call("scaler.warning_text", json!({}));
+    assert_eq!(code_of(&bad), "invalid_params");
+}
+
+#[test]
+fn scaler_log_has_a_summary_only_for_helixsr_logs() {
+    let fx = Fx::new();
+    let (backend, _sink) = fx.scanned();
+    let none = backend
+        .call(
+            "scaler.log",
+            json!({ "id": "steam:100", "which": "helix_sr" }),
+        )
+        .unwrap();
+    assert!(none.is_null(), "{none}");
+    write(
+        fx.steam_root()
+            .join("steamapps/common/FsrGame/Game/Binaries/Win64/OptiScaler.log"),
+        "an error line\n",
+    );
+    let opti = backend
+        .call(
+            "scaler.log",
+            json!({ "id": "steam:100", "which": "opti_scaler" }),
+        )
+        .unwrap();
+    assert_eq!(opti["text"], "an error line\n");
+    assert!(opti["summary"].is_null(), "{opti}");
+}
+
+#[test]
+fn steam_cannot_be_closed_mode_changes_plans_errors_and_shutdown() {
+    let fx = Fx::new();
+    let (backend, _sink) = fx.scanned();
+    assert_eq!(
+        backend.call("app.info", Value::Null).unwrap()["steam_close_allowed"],
+        true
+    );
+    fx.steam_process();
+    let add =
+        json!({ "id": "steam:200", "change": { "kind": "add_dll_override", "dll": "winmm.dll" } });
+    let retry = json!({
+        "id": "steam:200",
+        "change": { "kind": "add_dll_override", "dll": "winmm.dll" },
+        "task_id": "t",
+    });
+    // Default: the error says Steam can be closed; the retry flow closes it.
+    let error = backend.call("launch.apply", add.clone()).unwrap_err();
+    assert_eq!(error.params["can_close"], true);
+    let _ = backend.call("launch.close_steam_and_retry", retry.clone());
+    assert!(
+        fx.actions
+            .calls
+            .lock()
+            .unwrap()
+            .contains(&"shutdown".to_owned())
+    );
+    fx.actions.calls.lock().unwrap().clear();
+
+    backend.with_service(|svc| svc.set_steam_close_allowed(false));
+    assert_eq!(
+        backend.call("app.info", Value::Null).unwrap()["steam_close_allowed"],
+        false
+    );
+    let error = backend.call("launch.apply", add).unwrap_err();
+    assert_eq!(error.code, "steam_must_close");
+    assert_eq!(error.params["can_close"], false);
+    for (method, params) in [
+        ("launch.close_steam_and_retry", retry),
+        ("steam.shutdown", json!({ "task_id": "t" })),
+    ] {
+        let error = backend.call(method, params).unwrap_err();
+        assert_eq!(error.code, "unsupported", "{method}");
+        assert_eq!(error.params["feature"], "steam_cannot_be_closed");
+    }
+    assert!(fx.actions.calls.lock().unwrap().is_empty());
+    // The plan has no close step and no confirmation for it.
+    let plan = backend
+        .call(
+            "scaler.plan",
+            json!({ "id": "steam:200", "backend": "fsr4:exact" }),
+        )
+        .unwrap();
+    let text = plan.to_string();
+    assert!(!text.contains("close_steam"), "{text}");
 }

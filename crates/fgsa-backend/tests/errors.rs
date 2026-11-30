@@ -67,7 +67,14 @@ fn launch_errors() {
     let must_close = RpcError::from(LaunchError::SteamMustClose);
     known(&must_close);
     assert_eq!(must_close.code, "steam_must_close");
-    assert!(must_close.params.is_empty());
+    assert_eq!(must_close.params["can_close"], true);
+    let mut refused = must_close.clone();
+    refused.set_can_close(false);
+    assert_eq!(refused.params["can_close"], false);
+    let unsupported = RpcError::from(LaunchError::SteamCloseUnsupported);
+    known(&unsupported);
+    assert_eq!(unsupported.code, "unsupported");
+    assert_eq!(unsupported.params["feature"], "steam_cannot_be_closed");
 
     let launcher = RpcError::from(LaunchError::LauncherMustClose {
         launcher: LauncherKind::Heroic,

@@ -7,7 +7,7 @@ use std::fs;
 
 use fgsa_backend::errors::ErrorCode;
 use fgsa_backend::methods::table;
-use fgsa_backend::tsgen;
+use fgsa_backend::{keys, tsgen};
 
 #[test]
 fn methods_generated_ts_is_current() {
@@ -88,5 +88,59 @@ fn the_generated_file_mentions_every_method() {
             "{}",
             spec.name
         );
+    }
+}
+
+#[test]
+fn message_keys_generated_ts_is_current() {
+    let path = keys::output_path();
+    let expected = keys::render();
+    if std::env::var_os("FGSA_BLESS").is_some() || !path.exists() {
+        fs::write(&path, &expected).unwrap();
+    }
+    let actual = fs::read_to_string(&path).unwrap();
+    assert!(
+        actual == expected,
+        "{} is stale; run `FGSA_BLESS=1 cargo test -p fgsa-backend --test generated` and commit it",
+        keys::OUTPUT
+    );
+}
+
+#[test]
+fn message_keys_follow_the_scheme() {
+    let progress = keys::progress_keys();
+    let logs = keys::log_keys();
+    let unique: BTreeSet<_> = progress.iter().collect();
+    assert_eq!(unique.len(), progress.len());
+    for key in &progress {
+        assert!(key.starts_with("progress."), "{key}");
+        assert!(
+            key.chars()
+                .all(|c| c.is_ascii_lowercase() || c == '.' || c == '_'),
+            "{key}"
+        );
+    }
+    for spec in table() {
+        let ok = format!("log.{}.ok", spec.name);
+        let failed = format!("log.{}.failed", spec.name);
+        assert_eq!(logs.contains(&ok), spec.mutates, "{}", spec.name);
+        assert_eq!(logs.contains(&failed), spec.mutates, "{}", spec.name);
+        assert_eq!(
+            progress.contains(&format!("progress.{}.start", spec.name)),
+            spec.long_running,
+            "{}",
+            spec.name
+        );
+    }
+    for key in &logs {
+        assert!(key.starts_with("log.") && (key.ends_with(".ok") || key.ends_with(".failed")));
+    }
+    // Stage names that the handlers use are all listed.
+    for stage in ["release", "python", "numpy", "dxc", "build", "done"] {
+        assert!(keys::HELIXSR_STAGES.contains(&stage), "{stage}");
+        assert!(progress.contains(&keys::helixsr_key(stage)));
+    }
+    for (_, key) in keys::SCAN_STAGES {
+        assert!(progress.contains(&key.to_owned()));
     }
 }

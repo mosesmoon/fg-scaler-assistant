@@ -58,12 +58,11 @@ fn a_request_gets_a_result_and_events_arrive_as_notifications() {
         .iter()
         .map(|m| m["params"]["type"].as_str().unwrap())
         .collect();
-    assert_eq!(
-        types,
-        ["progress", "games_rescanned", "log", "task_finished"]
-    );
+    let n = types.len();
+    assert_eq!(types[n - 3..], ["games_rescanned", "log", "task_finished"]);
+    assert!(types[..n - 3].iter().all(|kind| *kind == "progress"));
     assert_eq!(notes[0]["params"]["task_id"], "t-1");
-    assert_eq!(notes[3]["params"]["ok"], true);
+    assert_eq!(notes[n - 1]["params"]["ok"], true);
     let scan_at = output.iter().position(|m| m["id"] == json!(2)).unwrap();
     let finished_at = output
         .iter()

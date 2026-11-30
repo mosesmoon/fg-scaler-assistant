@@ -1250,3 +1250,39 @@ fn generated_typescript_is_current() {
         MigrationReport,
     );
 }
+
+#[test]
+fn scan_with_progress_reports_each_phase_and_matches_scan() {
+    let fx = Fixture::new();
+    FakeSteam::standard(fx.steam_root()).build();
+    let mut service = fx.service();
+    let mut stages = Vec::new();
+    let with = service
+        .scan_with_progress(&mut |stage| stages.push(stage))
+        .unwrap()
+        .games
+        .iter()
+        .map(|g| g.id.to_string())
+        .collect::<Vec<_>>();
+    use games::ScanStage::{Done, Heroic, Layouts, Lutris, Steam};
+    assert_eq!(
+        stages,
+        [
+            Steam,
+            Heroic,
+            Lutris,
+            Layouts { done: 0, total: 3 },
+            Layouts { done: 1, total: 3 },
+            Layouts { done: 2, total: 3 },
+            Done
+        ]
+    );
+    let plain = service
+        .scan()
+        .unwrap()
+        .games
+        .iter()
+        .map(|g| g.id.to_string())
+        .collect::<Vec<_>>();
+    assert_eq!(with, plain);
+}

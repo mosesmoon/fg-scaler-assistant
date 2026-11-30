@@ -50,6 +50,7 @@ use fgsa_scaler::foreign::{
 };
 use fgsa_scaler::helixsr::{self, FrameGenKind, HelixSrFolder, Layout as HxLayout, Problem};
 use fgsa_scaler::hx_install::{self, HxInputs, HxInstallError, HxWay};
+use fgsa_scaler::hxlog;
 use fgsa_scaler::hxscaler::{self, HxScalerError, HxUpscaler};
 use fgsa_scaler::hxsettings::{self, SettingsError};
 use fgsa_scaler::hxsetup::{self, BuildOptions, BuildOutcome, SetupError};
@@ -247,7 +248,9 @@ impl From<LaunchError> for LaunchFailure {
                 LaunchFailure::NoWriteTarget
             }
             LaunchError::SteamNotFound => LaunchFailure::SteamNotFound,
-            LaunchError::SteamMustClose => LaunchFailure::SteamMustClose,
+            LaunchError::SteamMustClose | LaunchError::SteamCloseUnsupported => {
+                LaunchFailure::SteamMustClose
+            }
             LaunchError::SteamDidNotClose => LaunchFailure::SteamDidNotClose,
             LaunchError::LauncherMustClose { launcher } => LaunchFailure::LauncherMustClose {
                 launcher: launcher_group(launcher),
@@ -1394,6 +1397,85 @@ pub struct LogText {
     pub text: String,
     /// The file is longer than what is returned.
     pub truncated: bool,
+    /// What `helixsr.log` says (`None` for other logs and when the file cannot be inspected).
+    #[serde(default)]
+    pub summary: Option<LogSummaryDto>,
+}
+
+/// What kind of problem a log line reports.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export, export_to = "../../../packages/ui/src/generated/")]
+pub enum LogProblemKind {
+    /// The line says `error`.
+    Error,
+    /// The line says `failed`.
+    Failed,
+    /// The line says the network is not running.
+    NotRunning,
+    /// The line mentions a red frame or red border.
+    RedFrame,
+}
+
+/// A log line that reports a problem.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../packages/ui/src/generated/")]
+pub struct LogProblemDto {
+    /// What the line reports.
+    pub kind: LogProblemKind,
+    /// The line, trimmed.
+    pub line: String,
+}
+
+/// The typed summary of `helixsr.log`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../packages/ui/src/generated/")]
+pub struct LogSummaryDto {
+    /// The first HelixSR version named in the log.
+    pub version: Option<String>,
+    /// Lanes of the network kernels (32 or 64) when the log says.
+    pub wave_size: Option<u32>,
+    /// The last `wave size:` line of the log (empty when there is none).
+    pub wave_line: String,
+    /// The last four distinct problem lines.
+    pub problems: Vec<LogProblemDto>,
+}
+
+impl From<hxlog::LogSummary> for LogSummaryDto {
+    fn from(summary: hxlog::LogSummary) -> Self {
+        Self {
+            version: summary.version,
+            wave_size: summary.wave,
+            wave_line: summary.wave_line,
+            problems: summary
+                .problems
+                .into_iter()
+                .map(|problem| LogProblemDto {
+                    kind: match problem.kind {
+                        hxlog::ProblemKind::Error => LogProblemKind::Error,
+                        hxlog::ProblemKind::Failed => LogProblemKind::Failed,
+                        hxlog::ProblemKind::NotRunning => LogProblemKind::NotRunning,
+                        hxlog::ProblemKind::RedFrame => LogProblemKind::RedFrame,
+                    },
+                    line: problem.line,
+                })
+                .collect(),
+        }
+    }
+}
+
+/// Largest part of an upstream `WARNING.txt` that [`Service::warning_text`] returns.
+pub const WARNING_TEXT_CAP: u64 = 64 * 1024;
+
+/// The upstream text of a one-time warning.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../packages/ui/src/generated/")]
+pub struct WarningText {
+    /// The upstream `WARNING.txt` (at most [`WARNING_TEXT_CAP`] bytes, UTF-8 lossy); `None`
+    /// when the component is not downloaded yet (or the key has no upstream text).
+    pub text: Option<String>,
+    /// The file the text was read from.
+    pub source: Option<PathBuf>,
 }
 
 /// The state of a component.
@@ -2775,7 +2857,7 @@ impl Service {
         let launch = if override_add.is_some() || override_remove.is_some() {
             match self.check_launch_writable(id) {
                 Ok(()) => LaunchNeed::Writable,
-                Err(LaunchError::SteamMustClose) => LaunchNeed::SteamMustClose,
+                Err(LaunchError::SteamMustClose) => self.steam_close_need(),
                 Err(LaunchError::LauncherMustClose { launcher }) => {
                     LaunchNeed::LauncherMustClose(launcher_group(launcher))
                 }
@@ -2829,6 +2911,36 @@ impl Service {
         path.is_file().then_some(path)
     }
 
+    /// The upstream `WARNING.txt` of a one-time warning, by the key the confirmation carries.
+    /// The caller never names a path: the key selects the backend whose component folder holds
+    /// the file. `text` is `None` while that component is not downloaded.
+    pub fn warning_text(&self, key: &str) -> WarningText {
+        let backend = match key {
+            crate::WARN_FSR4_LOSSY => BackendId::Fsr4(Fsr4Variant::Lossy),
+            crate::WARN_FSR4_LITE_LOSSY => BackendId::Fsr4(Fsr4Variant::LiteLossy),
+            _ => {
+                return WarningText {
+                    text: None,
+                    source: None,
+                };
+            }
+        };
+        let source = self.warning_text_source(backend);
+        let text = source.as_ref().and_then(|path| {
+            let mut bytes = Vec::new();
+            fs::File::open(path)
+                .ok()?
+                .take(WARNING_TEXT_CAP)
+                .read_to_end(&mut bytes)
+                .ok()?;
+            Some(String::from_utf8_lossy(&bytes).into_owned())
+        });
+        WarningText {
+            source: text.is_some().then_some(source).flatten(),
+            text,
+        }
+    }
+
     /// Carries out a prepared apply (every confirmation was checked by the caller).
     pub(crate) fn execute(
         &mut self,
@@ -2876,6 +2988,16 @@ impl Service {
 
     /// Makes sure the launch settings can be written: closes Steam when that is what it takes
     /// (the caller checked the user's agreement). `Ok(true)` when Steam was closed.
+    /// What a launch change that needs Steam closed asks for: the confirmation, or (when this
+    /// client cannot close Steam) a refusal up front.
+    fn steam_close_need(&self) -> LaunchNeed {
+        if self.steam_close_allowed {
+            LaunchNeed::SteamMustClose
+        } else {
+            LaunchNeed::Failed(LaunchFailure::SteamMustClose)
+        }
+    }
+
     fn prepare_launch(&self, need: &LaunchNeed) -> Result<bool, ScalerError> {
         match need {
             LaunchNeed::None | LaunchNeed::Writable => Ok(false),
@@ -3286,7 +3408,7 @@ impl Service {
         {
             Some(_) => match self.check_launch_writable(id) {
                 Ok(()) => LaunchNeed::Writable,
-                Err(LaunchError::SteamMustClose) => LaunchNeed::SteamMustClose,
+                Err(LaunchError::SteamMustClose) => self.steam_close_need(),
                 Err(LaunchError::LauncherMustClose { launcher }) => {
                     LaunchNeed::LauncherMustClose(launcher_group(launcher))
                 }
@@ -3371,15 +3493,19 @@ impl Service {
         id: &GameId,
         confirmations: &[Confirmation],
     ) -> Result<ApplyResult, ScalerError> {
+        self.repair_with_progress(id, confirmations, &mut |_| {})
+    }
+
+    /// [`Service::repair`], reporting the downloads it makes.
+    pub fn repair_with_progress(
+        &mut self,
+        id: &GameId,
+        confirmations: &[Confirmation],
+        progress: &mut dyn FnMut(&DownloadProgress),
+    ) -> Result<ApplyResult, ScalerError> {
         let (_, layout) = self.work_game(id)?;
         let current = current_install(&layout).ok_or(ScalerError::NotInstalled)?;
-        self.apply_mode(
-            id,
-            current.backend,
-            confirmations,
-            Mode::Repair,
-            &mut |_| {},
-        )
+        self.apply_mode(id, current.backend, confirmations, Mode::Repair, progress)
     }
 
     /// Updates the game's install to the current download (or HelixSR build).
@@ -3388,15 +3514,19 @@ impl Service {
         id: &GameId,
         confirmations: &[Confirmation],
     ) -> Result<ApplyResult, ScalerError> {
+        self.update_with_progress(id, confirmations, &mut |_| {})
+    }
+
+    /// [`Service::update`], reporting the downloads it makes.
+    pub fn update_with_progress(
+        &mut self,
+        id: &GameId,
+        confirmations: &[Confirmation],
+        progress: &mut dyn FnMut(&DownloadProgress),
+    ) -> Result<ApplyResult, ScalerError> {
         let (_, layout) = self.work_game(id)?;
         let current = current_install(&layout).ok_or(ScalerError::NotInstalled)?;
-        self.apply_mode(
-            id,
-            current.backend,
-            confirmations,
-            Mode::Update,
-            &mut |_| {},
-        )
+        self.apply_mode(id, current.backend, confirmations, Mode::Update, progress)
     }
 
     /// What an update of the game would change; `None` when it is current.
@@ -3560,6 +3690,17 @@ impl Service {
         name: Option<&str>,
         confirmations: &[Confirmation],
     ) -> Result<Option<ApplyResult>, ScalerError> {
+        self.set_optiscaler_name_with_progress(id, name, confirmations, &mut |_| {})
+    }
+
+    /// [`Service::set_optiscaler_name`], reporting the downloads of the reinstall.
+    pub fn set_optiscaler_name_with_progress(
+        &mut self,
+        id: &GameId,
+        name: Option<&str>,
+        confirmations: &[Confirmation],
+        progress: &mut dyn FnMut(&DownloadProgress),
+    ) -> Result<Option<ApplyResult>, ScalerError> {
         let canonical = match name {
             Some(text) => {
                 Some(
@@ -3589,13 +3730,7 @@ impl Service {
         let Some(current) = current.filter(|_| uses_name) else {
             return Ok(None);
         };
-        match self.apply_mode(
-            id,
-            current.backend,
-            confirmations,
-            Mode::Repair,
-            &mut |_| {},
-        ) {
+        match self.apply_mode(id, current.backend, confirmations, Mode::Repair, progress) {
             Ok(result) => Ok(Some(result)),
             Err(error) => {
                 if let Some(game) = self.game(id).cloned() {
@@ -3945,10 +4080,15 @@ impl Service {
         let (text, truncated) = tail(&path, LOG_CAP).map_err(|e| {
             ScalerError::from(EngineFailure::new(Engine::Settings, EngineCode::Io, e))
         })?;
+        let summary = (path.file_name().and_then(|name| name.to_str()) == Some(hx_install::LOG))
+            .then(|| hxlog::summarize(&path))
+            .flatten()
+            .map(LogSummaryDto::from);
         Ok(Some(LogText {
             path,
             text,
             truncated,
+            summary,
         }))
     }
 

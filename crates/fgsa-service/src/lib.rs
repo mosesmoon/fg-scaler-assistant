@@ -843,6 +843,7 @@ pub struct Service {
     mako_component: Option<ComponentEntry>,
     scaler: scaler_ops::ScalerState,
     mako_sync: Vec<mako_ops::MakoSyncChange>,
+    steam_close_allowed: bool,
 }
 
 impl Service {
@@ -885,7 +886,22 @@ impl Service {
             notices,
             working: BTreeMap::new(),
             mako_sync: Vec::new(),
+            steam_close_allowed: true,
         })
+    }
+
+    /// Whether this client may close Steam (default `true`). With `false` (Game Mode, where
+    /// the Steam client is the shell) the service never plans or asks for a Steam close:
+    /// plans omit the `CloseSteam` step and confirmation, operations that would need Steam
+    /// closed fail up front with the launch layer's "Steam must be closed" error, and
+    /// [`Service::shutdown_steam`] and [`Service::close_steam_and_retry`] are refused.
+    pub fn set_steam_close_allowed(&mut self, allowed: bool) {
+        self.steam_close_allowed = allowed;
+    }
+
+    /// See [`Service::set_steam_close_allowed`].
+    pub fn steam_close_allowed(&self) -> bool {
+        self.steam_close_allowed
     }
 
     /// The environment.
@@ -940,7 +956,16 @@ impl Service {
     /// games); what that changed is in [`Service::summary`]'s `mako_sync`. A failure of that
     /// sync does not fail the scan.
     pub fn scan(&mut self) -> Result<&ScanResult, ServiceError> {
-        let result = self.scan_games()?;
+        self.scan_with_progress(&mut |_| {})
+    }
+
+    /// [`Service::scan`], reporting each phase to `progress`: Steam, Heroic, Lutris, one
+    /// `Layouts` report per game inspected, then `Done`.
+    pub fn scan_with_progress(
+        &mut self,
+        progress: &mut dyn FnMut(games::ScanStage),
+    ) -> Result<&ScanResult, ServiceError> {
+        let result = self.scan_games(progress)?;
         self.mako_sync = match self.sync_paths_in(Some(&result)) {
             Ok(changes) => changes,
             Err(error) => {
@@ -948,6 +973,7 @@ impl Service {
                 Vec::new()
             }
         };
+        progress(games::ScanStage::Done);
         Ok(self.scan.insert(result))
     }
 
@@ -1114,8 +1140,12 @@ impl Service {
     }
 
     /// The scan itself: every launcher, the layout cache, the warnings; the state is saved.
-    fn scan_games(&mut self) -> Result<ScanResult, ServiceError> {
-        let mut result = games::scan(&self.env, &mut self.state, &self.compat);
+    fn scan_games(
+        &mut self,
+        progress: &mut dyn FnMut(games::ScanStage),
+    ) -> Result<ScanResult, ServiceError> {
+        let mut result =
+            games::scan_with_progress(&self.env, &mut self.state, &self.compat, progress);
         result
             .warnings
             .extend(scaler_ops::interrupted_installs(&result.games));
@@ -1125,7 +1155,7 @@ impl Service {
 
     /// A scan of every launcher that leaves the MAKO sync changes of the last full scan alone.
     fn rescan_keeping_sync(&mut self) -> Result<(), ServiceError> {
-        self.scan = Some(self.scan_games()?);
+        self.scan = Some(self.scan_games(&mut |_| {})?);
         Ok(())
     }
 

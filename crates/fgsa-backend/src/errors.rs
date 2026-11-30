@@ -75,7 +75,7 @@ error_codes! {
     FolderMissing => "folder_missing", "{ path: string }";
     StateError => "state_error", "Record<string, never>";
     SteamNotFound => "steam_not_found", "Record<string, never>";
-    SteamMustClose => "steam_must_close", "Record<string, never>";
+    SteamMustClose => "steam_must_close", "{ can_close?: boolean }";
     SteamDidNotClose => "steam_did_not_close", "Record<string, never>";
     LauncherMustClose => "launcher_must_close", "{ launcher: LauncherGroup }";
     DllConflict => "dll_conflict", "{ dll: string }";
@@ -195,6 +195,31 @@ impl RpcError {
         Self::new(ErrorCode::Internal).detail(detail)
     }
 
+    /// `steam_must_close` with `can_close: true` (the dispatcher sets it to `false` when the
+    /// backend runs in the "Steam cannot be closed" mode).
+    pub fn steam_must_close() -> Self {
+        Self::new(ErrorCode::SteamMustClose).with("can_close", true)
+    }
+
+    /// Sets `can_close` of a `steam_must_close` error (also of one nested as the cause of a
+    /// `rolled_back`). Other errors are left alone.
+    pub fn set_can_close(&mut self, can_close: bool) {
+        if self.is(ErrorCode::SteamMustClose) {
+            self.params
+                .insert("can_close".to_owned(), Value::Bool(can_close));
+        }
+        if let Some(Value::Object(cause)) = self.params.get_mut("cause")
+            && cause.get("code").and_then(Value::as_str) == Some("steam_must_close")
+        {
+            let params = cause
+                .entry("params")
+                .or_insert_with(|| Value::Object(Map::new()));
+            if let Value::Object(params) = params {
+                params.insert("can_close".to_owned(), Value::Bool(can_close));
+            }
+        }
+    }
+
     /// `busy`: another mutating call is running.
     pub fn busy(running: &str) -> Self {
         Self::new(ErrorCode::Busy).with("running", running)
@@ -291,8 +316,12 @@ impl From<LaunchError> for RpcError {
                 RpcError::invalid_params(Some("target"), format!("{target} is not a source"))
             }
             LaunchError::SteamNotFound => RpcError::new(ErrorCode::SteamNotFound),
-            LaunchError::SteamMustClose => RpcError::new(ErrorCode::SteamMustClose),
+            LaunchError::SteamMustClose => RpcError::steam_must_close(),
             LaunchError::SteamDidNotClose => RpcError::new(ErrorCode::SteamDidNotClose),
+            LaunchError::SteamCloseUnsupported => RpcError::new(ErrorCode::Unsupported).with(
+                "feature",
+                fgsa_service::mako_extra::UnsupportedFeature::SteamCannotBeClosed,
+            ),
             LaunchError::LauncherMustClose { launcher } => {
                 RpcError::new(ErrorCode::LauncherMustClose)
                     .with("launcher", launcher_group(launcher))
@@ -320,7 +349,7 @@ impl From<ClientError> for RpcError {
     fn from(error: ClientError) -> Self {
         let detail = error.to_string();
         match error {
-            ClientError::SteamMustClose => RpcError::new(ErrorCode::SteamMustClose),
+            ClientError::SteamMustClose => RpcError::steam_must_close(),
             ClientError::Host(error) => RpcError::from(error).detail_if_missing(detail),
         }
     }
@@ -343,7 +372,7 @@ impl From<LaunchFailure> for RpcError {
         match failure {
             LaunchFailure::NoWriteTarget => RpcError::new(ErrorCode::NoWriteTarget),
             LaunchFailure::SteamNotFound => RpcError::new(ErrorCode::SteamNotFound),
-            LaunchFailure::SteamMustClose => RpcError::new(ErrorCode::SteamMustClose),
+            LaunchFailure::SteamMustClose => RpcError::steam_must_close(),
             LaunchFailure::SteamDidNotClose => RpcError::new(ErrorCode::SteamDidNotClose),
             LaunchFailure::LauncherMustClose { launcher } => {
                 RpcError::new(ErrorCode::LauncherMustClose).with("launcher", launcher)
