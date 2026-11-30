@@ -1110,3 +1110,62 @@ fn saving_preserves_unknown_metadata_fields_of_known_profiles() {
     assert_eq!(meta["profiles"]["mako"]["decky_extra"], 7);
     assert_eq!(meta["profiles"]["mako"]["display_name"], "Mine");
 }
+
+// ---- [global]
+
+#[test]
+fn get_global_reads_values_and_misses() {
+    let fx = Fixture::new(BASIC_CONF);
+    let config = fx.open();
+    assert_eq!(
+        config.get_global("allow_fp16").unwrap().as_bool(),
+        Some(true)
+    );
+    assert!(config.get_global("dll").is_none());
+    let bare = Fixture::new("version = 2\n\n[[profile]]\nname = \"mako\"\n");
+    assert!(bare.open().get_global("allow_fp16").is_none());
+}
+
+#[test]
+fn set_global_adds_and_replaces_keeping_comments_and_order() {
+    let text = "version = 2\n\n[global]\n# keep me\nallow_fp16 = true # note\n\n[[profile]]\nname = \"mako\"\n";
+    let fx = Fixture::new(text);
+    let mut config = fx.open();
+    config.set_global("dll", ConfValue::Str("/x/Lossless.dll".into()));
+    config.set_global("allow_fp16", ConfValue::Bool(false));
+    config.save().unwrap();
+    assert_eq!(
+        fx.conf_text(),
+        "version = 2\n\n[global]\n# keep me\nallow_fp16 = false # note\ndll = \"/x/Lossless.dll\"\n\n[[profile]]\nname = \"mako\"\n"
+    );
+    assert_eq!(
+        fx.open().get_global("dll").unwrap().as_str(),
+        Some("/x/Lossless.dll")
+    );
+}
+
+#[test]
+fn set_global_creates_the_table_when_missing() {
+    let fx = Fixture::new("version = 2\n\n[[profile]]\nname = \"mako\"\n");
+    let mut config = fx.open();
+    config.set_global("dll", ConfValue::Str("/x/Lossless.dll".into()));
+    config.save().unwrap();
+    let doc = fx.conf();
+    assert_eq!(doc["global"]["dll"].as_str(), Some("/x/Lossless.dll"));
+    assert_eq!(doc["profile"].as_array_of_tables().unwrap().len(), 1);
+    assert_eq!(doc["version"].as_integer(), Some(2));
+}
+
+#[test]
+fn set_global_goes_through_the_validator() {
+    let fx = Fixture::new(BASIC_CONF);
+    let (run, calls) = runner(1, "bad dll\n");
+    let mut config = fx.open().with_validator(PathBuf::from("/x/mako-cli"), run);
+    config.set_global("dll", ConfValue::Str("/nope".into()));
+    assert!(matches!(
+        config.save(),
+        Err(MakoConfigError::Rejected { .. })
+    ));
+    assert_eq!(calls.lock().unwrap().len(), 1);
+    assert_eq!(fx.conf_text(), BASIC_CONF);
+}

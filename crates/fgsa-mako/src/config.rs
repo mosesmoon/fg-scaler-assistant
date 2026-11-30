@@ -883,6 +883,31 @@ impl MakoConfig {
         }
     }
 
+    /// The value of `key` in the `[global]` table. `None` when the table or the key does not
+    /// exist.
+    pub fn get_global(&self, key: &str) -> Option<Value> {
+        self.doc
+            .get("global")
+            .and_then(Item::as_table_like)?
+            .get(key)
+            .and_then(Item::as_value)
+            .map(plain_value)
+    }
+
+    /// Sets `key` in the `[global]` table (created when missing; a `global` entry that is not
+    /// a table is replaced by one). Comments, key order and other keys are kept; the new value
+    /// reuses the old one's spacing and trailing comment. In memory only: call
+    /// [`MakoConfig::save`] to validate and write.
+    pub fn set_global(&mut self, key: &str, value: ConfValue) {
+        let is_table = self.doc.get("global").is_some_and(Item::is_table_like);
+        if !is_table {
+            self.doc.insert("global", Item::Table(Table::new()));
+        }
+        if let Some(table) = self.doc.get_mut("global").and_then(Item::as_table_like_mut) {
+            replace_value(table, key, value.into());
+        }
+    }
+
     /// Writes `changes` into the profile's table for `power_set`, leaving every
     /// other key, comment and table untouched. Returns the keys whose value
     /// changed or that were newly added, in the order given.
