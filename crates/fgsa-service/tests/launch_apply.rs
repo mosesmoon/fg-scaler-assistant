@@ -1522,3 +1522,84 @@ fn changing_the_write_target_is_refused_up_front_when_a_target_is_not_writable()
         heroic_id
     );
 }
+
+// ---------------------------------------------------------------------------------------------
+// Launcher status (the top bar)
+// ---------------------------------------------------------------------------------------------
+
+fn status_of(
+    list: &[fgsa_service::launch_apply::LauncherStatusDto],
+    launcher: fgsa_service::dto::LauncherGroup,
+) -> fgsa_service::launch_apply::LauncherStatusDto {
+    *list.iter().find(|s| s.launcher == launcher).unwrap()
+}
+
+#[test]
+fn launchers_status_reports_found_games_and_write_modes() {
+    use fgsa_service::dto::LauncherGroup::{Heroic, Lutris, Steam};
+    use fgsa_service::launch_apply::WriteMode::{File, Live, MustClose, NotApplicable};
+
+    // Nothing installed.
+    let fx = Fx::new();
+    let (service, _) = fx.service();
+    let list = service.launchers_status();
+    assert_eq!(list.len(), 3);
+    for status in &list {
+        assert!(!status.found && !status.running && status.games == 0);
+        assert_eq!(status.write_mode, NotApplicable);
+    }
+
+    // Everything installed, nothing running: file writes everywhere.
+    let fx = Fx::new();
+    fx.steam();
+    fx.heroic(vec![fx.heroic_game("h1")]);
+    fx.lutris(vec![fx.lutris_game(1, "L1"), fx.lutris_game(2, "L2")]);
+    let (service, fake) = fx.service();
+    let list = service.launchers_status();
+    let steam = status_of(&list, Steam);
+    assert!(steam.found && !steam.flatpak && !steam.running);
+    assert_eq!((steam.write_mode, steam.games), (File, 5));
+    let heroic = status_of(&list, Heroic);
+    assert!(heroic.found && !heroic.running);
+    assert_eq!((heroic.write_mode, heroic.games), (File, 1));
+    let lutris = status_of(&list, Lutris);
+    assert!(lutris.found && !lutris.running);
+    assert_eq!((lutris.write_mode, lutris.games), (File, 2));
+
+    // Steam running without the client reachable: must close.
+    fx.steam_process();
+    let steam = status_of(&service.launchers_status(), Steam);
+    assert!(steam.running);
+    assert_eq!(steam.write_mode, MustClose);
+
+    // With the client reachable: live.
+    fake.with_cef(&[]);
+    assert_eq!(
+        status_of(&service.launchers_status(), Steam).write_mode,
+        Live
+    );
+
+    // Heroic and Lutris running: must close; Steam is unaffected.
+    fx.launcher_process(200, "heroic");
+    fx.launcher_process(201, "lutris");
+    let list = service.launchers_status();
+    for launcher in [Heroic, Lutris] {
+        let status = status_of(&list, launcher);
+        assert!(status.running);
+        assert_eq!(status.write_mode, MustClose);
+    }
+    assert_eq!(status_of(&list, Steam).write_mode, Live);
+}
+
+#[test]
+fn launchers_status_marks_flatpak_installs() {
+    use fgsa_service::dto::LauncherGroup::Heroic;
+    let fx = Fx::new();
+    let flatpak = fx
+        .home()
+        .join(".var/app/com.heroicgameslauncher.hgl/config/heroic");
+    fgsa_testkit::mkdir(&flatpak);
+    let (service, _) = fx.service();
+    let heroic = status_of(&service.launchers_status(), Heroic);
+    assert!(heroic.found && heroic.flatpak);
+}

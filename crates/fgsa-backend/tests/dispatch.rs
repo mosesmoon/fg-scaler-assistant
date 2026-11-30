@@ -473,3 +473,24 @@ fn the_runtime_poller_pushes_events_until_it_is_dropped() {
             .all(|event| matches!(event, Event::Runtime { .. }))
     );
 }
+
+#[test]
+fn launch_launchers_lists_the_three_launchers() {
+    let fx = Fx::new();
+    let (backend, _sink) = fx.scanned();
+    let list = backend.call("launch.launchers", json!({})).unwrap();
+    let rows = list.as_array().unwrap();
+    let names: Vec<&str> = rows
+        .iter()
+        .map(|row| row["launcher"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["steam", "heroic", "lutris"]);
+    for row in rows {
+        for key in ["found", "flatpak", "running", "write_mode", "games"] {
+            assert!(row.get(key).is_some(), "{key}");
+        }
+    }
+    assert_eq!(rows[0]["found"], true);
+    assert_eq!(rows[0]["running"], false);
+    assert_eq!(rows[0]["write_mode"], "file");
+}

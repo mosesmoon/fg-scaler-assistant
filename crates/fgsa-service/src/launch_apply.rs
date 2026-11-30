@@ -74,8 +74,9 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use crate::dto::LauncherGroup;
 use crate::games::{
-    Game, GameId, GameSource, LaunchKind, LaunchReader, MAKO_LAUNCH_NAME, SourceDetail,
+    Game, GameId, GameSource, LaunchKind, LaunchReader, MAKO_LAUNCH_NAME, SourceDetail, SourceKind,
 };
 use crate::{AppState, RecordKind, Service, ServiceEnv, ServiceError, StoredRecord};
 
@@ -1840,5 +1841,126 @@ impl Service {
             self.with_launch(|ctx, state| migrate_target(ctx, state, &game, old, &new))?;
         self.save()?;
         Ok(migration)
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Launcher status (the top bar)
+// ---------------------------------------------------------------------------------------------
+
+/// How launch settings of a launcher's games would be written right now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export, export_to = "../../../packages/ui/src/generated/")]
+pub enum WriteMode {
+    /// Through the running Steam client (no restart needed).
+    Live,
+    /// By editing the launcher's files (it is not running).
+    File,
+    /// The launcher is running and cannot be written through: it must be closed first.
+    MustClose,
+    /// The launcher is not installed.
+    NotApplicable,
+}
+
+/// One launcher in the top bar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../packages/ui/src/generated/")]
+pub struct LauncherStatusDto {
+    /// The launcher.
+    pub launcher: LauncherGroup,
+    /// Its data folder exists.
+    pub found: bool,
+    /// It is the Flatpak build.
+    pub flatpak: bool,
+    /// It is running now.
+    pub running: bool,
+    /// How launch settings are written right now.
+    pub write_mode: WriteMode,
+    /// Games of the last scan with an entry of it.
+    pub games: u32,
+}
+
+/// The write mode of a launcher from what is known about it.
+fn write_mode_of(
+    group: LauncherGroup,
+    found: bool,
+    running: bool,
+    steam_client_reachable: bool,
+) -> WriteMode {
+    if !found {
+        return WriteMode::NotApplicable;
+    }
+    match (group, running) {
+        (_, false) => WriteMode::File,
+        (LauncherGroup::Steam, true) if steam_client_reachable => WriteMode::Live,
+        (_, true) => WriteMode::MustClose,
+    }
+}
+
+impl Service {
+    /// Per launcher (Steam, Heroic, Lutris): found, Flatpak, running now, how launch settings
+    /// would be written now, and the number of games of the last scan. Process checks use the
+    /// environment's `/proc`; the Steam client's reachability comes from the injected
+    /// [`SystemActions`].
+    pub fn launchers_status(&self) -> Vec<LauncherStatusDto> {
+        let env = &self.env;
+        let processes = env.processes();
+        let steam = env.steam();
+        let heroic_roots = fgsa_launchers::heroic::config_roots(&env.home);
+        let lutris_roots = fgsa_launchers::lutris::locations(&env.home);
+        let steam_running = procscan::steam_running(&env.host, &env.proc_root);
+        let steam_flatpak = steam.as_ref().is_some_and(|s| {
+            s.root()
+                .to_string_lossy()
+                .contains("com.valvesoftware.Steam")
+        });
+        let reachable = steam_running && self.actions.cef_available();
+
+        let count = |kinds: &[SourceKind]| -> u32 {
+            let games = self.scan.as_ref().map_or(&[][..], |s| s.games.as_slice());
+            let n = games
+                .iter()
+                .filter(|g| g.sources.iter().any(|s| kinds.contains(&s.kind)))
+                .count();
+            u32::try_from(n).unwrap_or(u32::MAX)
+        };
+        let heroic_running = heroic_write::launcher_running(LauncherKind::Heroic, &processes);
+        let lutris_running = heroic_write::launcher_running(LauncherKind::Lutris, &processes);
+        let rows = [
+            (
+                LauncherGroup::Steam,
+                steam.is_some(),
+                steam_flatpak,
+                steam_running,
+                count(&[SourceKind::Steam, SourceKind::Shortcut]),
+            ),
+            (
+                LauncherGroup::Heroic,
+                !heroic_roots.is_empty(),
+                heroic_roots.iter().any(|r| r.flatpak),
+                heroic_running,
+                count(&[SourceKind::Heroic]),
+            ),
+            (
+                LauncherGroup::Lutris,
+                !lutris_roots.is_empty(),
+                lutris_roots.iter().any(|r| r.flatpak),
+                lutris_running,
+                count(&[SourceKind::Lutris]),
+            ),
+        ];
+        rows.into_iter()
+            .map(
+                |(launcher, found, flatpak, running, games)| LauncherStatusDto {
+                    launcher,
+                    found,
+                    flatpak,
+                    running,
+                    write_mode: write_mode_of(launcher, found, running, reachable),
+                    games,
+                },
+            )
+            .collect()
     }
 }

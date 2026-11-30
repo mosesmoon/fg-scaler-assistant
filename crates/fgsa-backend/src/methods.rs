@@ -421,6 +421,12 @@ table! {
         Ok(svc.launch_game(&p.id)?)
     }
 
+    "launch.launchers", read, None, "Per launcher: installed, running now, and how launch settings would be written right now.",
+    |svc, rep, p: Empty| -> Vec<fgsa_service::launch_apply::LauncherStatusDto> {
+        let _ = (&p, rep);
+        Ok(svc.launchers_status())
+    }
+
     "launch.view", read, None, "The launch settings of a game's write target as they are now.",
     |svc, rep, p: GameRef| -> LaunchViewDto {
         let _ = rep;

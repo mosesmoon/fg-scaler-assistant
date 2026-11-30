@@ -1685,6 +1685,8 @@ fn generated_typescript_of_the_mako_and_launch_types_is_current() {
         ApplyReport,
         ApplyOutcome,
         ApplyRoute,
+        LauncherStatusDto,
+        WriteMode,
         TargetMigration,
         MakoStatusDto,
         MakoInstallInfo,

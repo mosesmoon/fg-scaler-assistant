@@ -50,6 +50,7 @@ fn samples(out_dir: &str) -> BTreeMap<&'static str, Value> {
             json!({ "overlay": true, "theme": "auto", "language": "" }),
         ),
         ("launch.start", game.clone()),
+        ("launch.launchers", none.clone()),
         ("launch.view", game.clone()),
         ("launch.check_writable", game.clone()),
         (

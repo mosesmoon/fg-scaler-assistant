@@ -49,6 +49,7 @@ import type { LaunchApplyParams } from "../generated/LaunchApplyParams";
 import type { LaunchRetryParams } from "../generated/LaunchRetryParams";
 import type { LaunchViewDto } from "../generated/LaunchViewDto";
 import type { LauncherGroup } from "../generated/LauncherGroup";
+import type { LauncherStatusDto } from "../generated/LauncherStatusDto";
 import type { LeftoverDto } from "../generated/LeftoverDto";
 import type { LeftoverRemoval } from "../generated/LeftoverRemoval";
 import type { LogParams } from "../generated/LogParams";
@@ -140,6 +141,8 @@ export interface Methods {
   "settings.set": { params: SettingsPatch; result: SettingsDto };
   /** Starts a game through the launcher of its write target. */
   "launch.start": { params: GameRef; result: null };
+  /** Per launcher: installed, running now, and how launch settings would be written right now. */
+  "launch.launchers": { params: Empty; result: Array<LauncherStatusDto> };
   /** The launch settings of a game's write target as they are now. */
   "launch.view": { params: GameRef; result: LaunchViewDto };
   /** Fails with the reason when the launch settings cannot be written right now. */
@@ -294,6 +297,7 @@ export const methodInfo: { readonly [M in MethodName]: MethodInfo } = {
   "settings.get": { mutates: false, longRunning: false },
   "settings.set": { mutates: true, longRunning: false },
   "launch.start": { mutates: false, longRunning: false },
+  "launch.launchers": { mutates: false, longRunning: false },
   "launch.view": { mutates: false, longRunning: false },
   "launch.check_writable": { mutates: false, longRunning: false },
   "launch.apply": { mutates: true, longRunning: false },
