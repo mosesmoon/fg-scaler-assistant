@@ -32,7 +32,7 @@ describe("the app shell", () => {
     expect(tabs).toHaveLength(4);
     for (const name of [/Games/, /Updates/, /Tools/, /Settings/]) expect(screen.getByRole("tab", { name })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /Games/ })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByTestId("page-page.games")).toHaveTextContent("Games is not built yet");
+    expect(screen.getByTestId("page-page.games")).toBeInTheDocument();
   });
 
   it("runs settings, scan and sync in order at start", async () => {

@@ -171,7 +171,7 @@ export function GamesPage() {
   const listLabel = msg("games.list.label");
 
   return (
-    <section className="games-page" aria-label={listLabel}>
+    <section className="games-page" aria-label={listLabel} data-testid="page-page.games">
       <GameBanners
         summary={summary}
         listError={games.error ? message(games.error) : null}
