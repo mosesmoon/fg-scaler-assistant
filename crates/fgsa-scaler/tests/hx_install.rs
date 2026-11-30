@@ -12,11 +12,13 @@ use fgsa_core::hostenv::HostEnv;
 use fgsa_scaler::bridge::{Bridge, BridgeError};
 use fgsa_scaler::helixsr::{self, HelixSrFolder, Problem, inspect};
 use fgsa_scaler::hx_install::{
-    FgBlock, HxInputs, HxInstallError, HxInstallKind, HxIssue, HxOutcome, HxPlan, HxRemoveOutcome,
-    HxState, HxWay, frame_generation_block, frame_generation_state, hscaler_record, hx_state,
-    install_helixsr, install_helixsr_failing_at, plan_helixsr, remove_helixsr,
-    remove_helixsr_failing_at, set_frame_generation,
+    FgBlock, FgConfigWriteError, HxInputs, HxInstallError, HxInstallKind, HxIssue, HxOutcome,
+    HxPlan, HxRemoveOutcome, HxState, HxWay, custom_frame_generation_config,
+    frame_generation_block, frame_generation_state, hscaler_record, hx_state, install_helixsr,
+    install_helixsr_failing_at, plan_helixsr, remove_helixsr, remove_helixsr_failing_at,
+    set_custom_frame_generation_config, set_frame_generation,
 };
+use fgsa_scaler::hxscaler;
 use fgsa_scaler::hxsettings;
 use fgsa_scaler::ini::win_path;
 use fgsa_scaler::layout::{GameLayout, Platform, detect_layout};
@@ -1616,4 +1618,300 @@ fn ngx_has_no_frame_generation() {
         ),
         "{error}"
     );
+}
+
+// ---- frame generation (HelixSR 3.4) ----------------------------------------------------------
+
+fn hx34() -> HelixNgx {
+    HelixNgx {
+        version: "3.4.1".into(),
+        scaler: "2.3.1".into(),
+        hlx_builder: false,
+        custom: true,
+        frame_gen: true,
+        ..HelixNgx::default()
+    }
+}
+
+fn hx33() -> HelixNgx {
+    HelixNgx {
+        version: "3.3.0".into(),
+        scaler: "2.3.0".into(),
+        hlx_builder: false,
+        custom: true,
+        ..HelixNgx::default()
+    }
+}
+
+const FG_DLL: &str = "OptiScaler/custom/HelixSR-FG/dlssg/nvngx_dlssg.dll";
+
+fn dlss_g(fx: &Fx) {
+    write(fx.bin().join("sl.dlss_g.dll"), b"MZ Streamline DLSS-G");
+}
+
+fn opti_ini(fx: &Fx) -> String {
+    text(fx.bin().join("OptiScaler.ini"))
+}
+
+fn wire_older_provider(fx: &Fx, provider: &str) {
+    let ini = fx.bin().join("OptiScaler.ini");
+    let wired = fgsa_scaler::ini::set_value(&text(&ini), "FrameGen", "FGInput", "nvngxfg").unwrap();
+    let wired =
+        fgsa_scaler::ini::set_value(&wired, "FrameGen", "FGNvngxReplacement", provider).unwrap();
+    fs::write(ini, wired).unwrap();
+}
+
+#[test]
+fn helixsr_3_4_install_switch_and_remove() {
+    let fx = fx();
+    if !python3(&fx.host) {
+        return;
+    }
+    dlss_g(&fx);
+    let hx = fx.ngx(&hx34());
+    let before = snapshot(fx.game(DLSS_GAME));
+    let bridge = Bridge::new(&fx.host);
+    assert_eq!(
+        frame_generation_block(&fx.layout(DLSS_GAME), &hx),
+        Some(FgBlock::NotInstalled)
+    );
+    assert!(frame_generation_state(&fx.layout(DLSS_GAME)).is_none());
+    fx.apply(DLSS_GAME, &hx, HxWay::Scaler);
+    let state = fx.state(DLSS_GAME, &hx);
+    assert_eq!(state.version.as_deref(), Some("3.4.1"));
+    assert!(state.issues.is_empty() && !state.outdated());
+    assert_eq!((state.fg, state.fg_files), (Some(false), true));
+    assert!(fx.bin().join(FG_DLL).is_file());
+    let fg = frame_generation_state(&fx.layout(DLSS_GAME)).unwrap();
+    assert!(!fg.on && fg.files);
+    assert_eq!(frame_generation_block(&fx.layout(DLSS_GAME), &hx), None);
+    assert_eq!(
+        custom_frame_generation_config(&fx.layout(DLSS_GAME)),
+        Some(hxscaler::FgConfig::default())
+    );
+
+    // on: written into OptiScaler.ini, never through the installer
+    let template = opti_ini(&fx);
+    let messages = set_frame_generation(&fx.layout(DLSS_GAME), &hx, true, &bridge).unwrap();
+    assert!(messages.is_empty());
+    assert_eq!(fx.state(DLSS_GAME, &hx).fg, Some(true));
+    assert!(frame_generation_state(&fx.layout(DLSS_GAME)).unwrap().on);
+    let config = hxscaler::FgConfig {
+        multiplier: Some(4),
+        dynamic: true,
+        target_fps: Some(120),
+        ..hxscaler::FgConfig::default()
+    };
+    set_custom_frame_generation_config(&fx.layout(DLSS_GAME), &hx, &config).unwrap();
+    assert_eq!(
+        custom_frame_generation_config(&fx.layout(DLSS_GAME)),
+        Some(config)
+    );
+    let invalid = hxscaler::FgConfig {
+        multiplier: Some(7),
+        ..config
+    };
+    assert!(matches!(
+        set_custom_frame_generation_config(&fx.layout(DLSS_GAME), &hx, &invalid),
+        Err(FgConfigWriteError::Settings(_))
+    ));
+    set_custom_frame_generation_config(&fx.layout(DLSS_GAME), &hx, &hxscaler::FgConfig::default())
+        .unwrap();
+    // off restores the template
+    set_frame_generation(&fx.layout(DLSS_GAME), &hx, false, &bridge).unwrap();
+    assert_eq!(fx.state(DLSS_GAME, &hx).fg, Some(false));
+    assert_eq!(opti_ini(&fx), template);
+    let log = calls(&hx);
+    assert!(!log.contains("scaler-fg") && !log.contains("--fg"), "{log}");
+    // removal puts everything back, also with frame generation on and settings changed
+    set_frame_generation(&fx.layout(DLSS_GAME), &hx, true, &bridge).unwrap();
+    set_custom_frame_generation_config(&fx.layout(DLSS_GAME), &hx, &config).unwrap();
+    fx.remove(DLSS_GAME, Some(&hx), false);
+    assert_eq!(snapshot(fx.game(DLSS_GAME)), before);
+}
+
+#[test]
+fn helixsr_3_4_frame_generation_is_gated() {
+    let fx = fx();
+    if !python3(&fx.host) {
+        return;
+    }
+    dlss_g(&fx);
+    let hx = fx.ngx(&hx34());
+    let bridge = Bridge::new(&fx.host);
+    let refused =
+        |layout: &GameLayout, on: bool| match set_frame_generation(layout, &hx, on, &bridge) {
+            Err(HxInstallError::FrameGenerationUnavailable(block)) => Some(block),
+            Ok(_) => None,
+            Err(other) => panic!("{other}"),
+        };
+    // not installed: neither on nor off
+    assert_eq!(
+        refused(&fx.layout(DLSS_GAME), true),
+        Some(FgBlock::NotInstalled)
+    );
+    assert_eq!(
+        refused(&fx.layout(DLSS_GAME), false),
+        Some(FgBlock::NotInstalled)
+    );
+    fx.apply(DLSS_GAME, &hx, HxWay::Scaler);
+    // the game has no DLSS Frame Generation (any more)
+    fs::remove_file(fx.bin().join("sl.dlss_g.dll")).unwrap();
+    let layout = fx.layout(DLSS_GAME);
+    assert_eq!(
+        frame_generation_block(&layout, &hx),
+        Some(FgBlock::NoDlssFrameGen)
+    );
+    assert_eq!(refused(&layout, true), Some(FgBlock::NoDlssFrameGen));
+    assert_eq!(refused(&layout, false), None, "off is always possible");
+    dlss_g(&fx);
+    // its files are not in the game: the install is older, or they were deleted
+    fs::remove_file(fx.bin().join(FG_DLL)).unwrap();
+    let layout = fx.layout(DLSS_GAME);
+    assert_eq!(
+        frame_generation_block(&layout, &hx),
+        Some(FgBlock::NotBuilt)
+    );
+    assert_eq!(refused(&layout, true), Some(FgBlock::NotBuilt));
+    assert_eq!(refused(&layout, false), None);
+    assert!(matches!(
+        set_custom_frame_generation_config(&layout, &hx, &hxscaler::FgConfig::default()),
+        Err(FgConfigWriteError::Unavailable(FgBlock::NotBuilt))
+    ));
+    assert!(!calls(&hx).contains("scaler-fg"));
+    // a release without frame generation (3.3) and the 2.0 kind
+    let hx33 = fx.ngx(&hx33());
+    assert_eq!(
+        frame_generation_block(&layout, &hx33),
+        Some(FgBlock::NoFolder)
+    );
+    // an install of 3.0 has no 3.4 files: update first
+    let hx30 = fx.ngx(&HelixNgx::default());
+    fx.apply(DLSS_GAME, &hx30, HxWay::Scaler);
+    let layout = fx.layout(DLSS_GAME);
+    assert!(frame_generation_state(&layout).is_none());
+    assert_eq!(
+        frame_generation_block(&layout, &hx),
+        Some(FgBlock::NotBuilt)
+    );
+}
+
+#[test]
+fn helixsr_3_4_install_can_switch_frame_generation_on() {
+    let fx = fx();
+    if !python3(&fx.host) {
+        return;
+    }
+    let hx = fx.ngx(&hx34());
+    // the game has no DLSS Frame Generation: refused when asked for
+    let error = fx
+        .try_plan_with(DLSS_GAME, &hx, HxWay::Scaler, |i| i.fg = Some(true))
+        .unwrap_err();
+    assert!(matches!(
+        error,
+        HxInstallError::FrameGenerationUnavailable(FgBlock::NoDlssFrameGen)
+    ));
+    dlss_g(&fx);
+    let before = snapshot(fx.game(DLSS_GAME));
+    let plan = fx
+        .try_plan_with(DLSS_GAME, &hx, HxWay::Scaler, |i| i.fg = Some(true))
+        .unwrap();
+    assert_eq!(plan.fg, Some(true));
+    let outcome = install_helixsr(&plan, &hx, &Bridge::new(&fx.host)).unwrap();
+    assert_eq!((outcome.fg_before, outcome.fg_after), (None, Some(true)));
+    assert_eq!(fx.state(DLSS_GAME, &hx).fg, Some(true));
+    assert!(!calls(&hx).contains("--fg"), "{}", calls(&hx));
+    fx.remove(DLSS_GAME, Some(&hx), false);
+    assert_eq!(snapshot(fx.game(DLSS_GAME)), before);
+}
+
+#[test]
+fn update_from_3_3_to_3_4_returns_the_previous_frame_generation_state() {
+    let fx = fx();
+    if !python3(&fx.host) {
+        return;
+    }
+    dlss_g(&fx);
+    let old = fx.ngx(&hx33());
+    let hx = fx.ngx(&hx34());
+    let before = snapshot(fx.game(DLSS_GAME));
+    fx.apply(DLSS_GAME, &old, HxWay::Scaler);
+    assert!(frame_generation_state(&fx.layout(DLSS_GAME)).is_none());
+    // 3.3 wired its frame generation as nvngxfg with the provider HelixFG
+    wire_older_provider(&fx, "HelixFG");
+    assert!(fx.state(DLSS_GAME, &hx).outdated());
+    let plan = fx.plan(DLSS_GAME, &hx, HxWay::Scaler);
+    assert_eq!(plan.kind, HxInstallKind::Update);
+    assert_eq!(
+        plan.fg,
+        Some(true),
+        "an update keeps it on where the game has DLSS FG"
+    );
+    let outcome = install_helixsr(&plan, &hx, &Bridge::new(&fx.host)).unwrap();
+    assert_eq!(
+        (outcome.fg_before, outcome.fg_after),
+        (Some(true), Some(true))
+    );
+    let ini = opti_ini(&fx);
+    assert!(ini.contains("FGInput=nvngxfg") && ini.contains("FGNvngxReplacement=HelixSR-FG"));
+    let state = fx.state(DLSS_GAME, &hx);
+    assert_eq!(
+        (state.version.as_deref(), state.fg, state.fg_files),
+        (Some("3.4.1"), Some(true), true)
+    );
+    assert!(!state.outdated() && state.issues.is_empty());
+    assert!(!calls(&hx).contains("--fg"));
+    fx.remove(DLSS_GAME, None, false);
+    assert_eq!(snapshot(fx.game(DLSS_GAME)), before);
+}
+
+#[test]
+fn update_to_3_4_where_the_installer_turns_frame_generation_off() {
+    let fx = fx();
+    if !python3(&fx.host) {
+        return;
+    }
+    let old = fx.ngx(&hx33());
+    let hx = fx.ngx(&hx34());
+    fx.apply(DLSS_GAME, &old, HxWay::Scaler);
+    wire_older_provider(&fx, "HelixFG");
+    // the game has no DLSS Frame Generation: nothing is kept on; the installer cleared the old
+    // choice (as the real one does) and the outcome says what it was, for the caller to re-apply
+    let outcome = fx.apply(DLSS_GAME, &hx, HxWay::Scaler);
+    assert_eq!(
+        (outcome.fg_before, outcome.fg_after),
+        (Some(true), Some(false))
+    );
+    let ini = opti_ini(&fx);
+    assert!(ini.contains("FGInput=auto") && ini.contains("FGNvngxReplacement=auto"));
+    let layout = fx.layout(DLSS_GAME);
+    assert!(matches!(
+        set_frame_generation(&layout, &hx, true, &Bridge::new(&fx.host)),
+        Err(HxInstallError::FrameGenerationUnavailable(
+            FgBlock::NoDlssFrameGen
+        ))
+    ));
+    dlss_g(&fx);
+    set_frame_generation(&fx.layout(DLSS_GAME), &hx, true, &Bridge::new(&fx.host)).unwrap();
+    assert_eq!(fx.state(DLSS_GAME, &hx).fg, Some(true));
+}
+
+#[test]
+fn helixsr_2_frame_generation_reads_the_other_provider_names() {
+    let (fx, hx2) = fg_fixture();
+    if !python3(&fx.host) {
+        return;
+    }
+    fx.apply(DLSS_GAME, &hx2, HxWay::Scaler);
+    set_frame_generation(&fx.layout(DLSS_GAME), &hx2, true, &Bridge::new(&fx.host)).unwrap();
+    assert!(frame_generation_state(&fx.layout(DLSS_GAME)).unwrap().on);
+    for provider in ["HelixFG", "HelixSR-FG", "HELIXSR"] {
+        wire_older_provider(&fx, provider);
+        assert!(
+            frame_generation_state(&fx.layout(DLSS_GAME)).unwrap().on,
+            "{provider}"
+        );
+    }
+    wire_older_provider(&fx, "Nukems");
+    assert!(!frame_generation_state(&fx.layout(DLSS_GAME)).unwrap().on);
 }

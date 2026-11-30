@@ -184,6 +184,16 @@ Stated by the release: "HelixSR custom frame generation (new). 2x up to 6x (one 
   INI:72-75). `FGOutput` stays `auto` (INI:88-93). `RM:40-44` says only `FGInput=nvngxfg` is needed because the provider is
   pre-set; an update that keeps the user's old `OptiScaler.ini` keeps whatever provider that file had (3.3 wrote
   `HelixFG`, 2.0 `HelixSR`; `BR:635-671`), so a writer must also set the provider to `HelixSR-FG`.
+  **How the provider value is resolved** (strings in `helixsr-scaler/OptiScaler.dll`, read not run, supplied by the project
+  owner's review): `Custom DLSSG from custom\%s\dlssg` and `ResolveFGNvngx FGNvngxReplacement={} isn't a replacement or a
+  folder with dlssg in {}`. So `FGNvngxReplacement` takes either a built-in replacement name or the NAME OF A FOLDER under
+  `OptiScaler/custom/` that contains `dlssg/`; the package ships `OptiScaler/custom/HelixSR-FG/dlssg/`, so
+  `FGNvngxReplacement=HelixSR-FG` selects it. `HelixSR` is also a built-in name in the same DLL (`FGInput = nvngxfg,
+  FGNvngxReplacement = HelixSR`), so it is accepted on read. The same DLL has `SetHelixSRFg HelixSR Scaler: HelixSR frame
+  generation switched off in the menu (FGInput, FGNvngxReplacement auto)`: **the in-game menu's "off" sets both keys to
+  `auto`**. Reading therefore treats `FGInput` on `auto`/`nofg` as off whatever the provider says, and `nvngxfg` with the
+  provider on `auto` as off; switching on always writes both keys. Because the value names a folder, the gate checks that the
+  folder `OptiScaler/custom/HelixSR-FG/dlssg/` with its `nvngx_dlssg.dll` is in the game.
 * **Multiplier and dynamic multi frame generation** (RM:20-27; INI:358-388):
   * `[DLSSG] OverrideInterpolationCount` (INI:369-371: "For overriding game's value sent to SL ... Default (auto) is no
     override"); the neighbouring `InterpolationCount` documents `1 = 2X | 2 = 3X | 3 = 4X | 4 = 5X | 5 = 6X` (INI:361-364).
@@ -240,6 +250,11 @@ Stated by the release: "HelixSR custom frame generation (new). 2x up to 6x (one 
 6. An update from 3.3 (or 2.0) with frame generation on (`FGInput=nvngxfg`, provider `HelixFG`/`HelixSR`) ends with both keys back
    to `auto` (`fg_clear`, `BR:626-632,953,962`), i.e. off, and with the provider no longer set to `HelixSR-FG` (the kept
    `OptiScaler.ini` is the old one, `BR:959-960`).
+7. HelixSR Desktop 1.6.1 (the `.deb` of the same v3.4.1 release, unpacked and read, not run) ships its own
+   `bridge/helixsr_bridge.py`, and it is OLDER in behaviour than the zip's copy: provider name `HelixSR`, frame generation
+   detected by the 2.0-style `helixsr-fg` folder (`nvexec64.dll`, NVIDIA's files), no reference to `custom/HelixSR-FG`, no
+   multiplier or dynamic settings. So neither shipped bridge can switch 3.4's frame generation and the Desktop app is not a
+   fix.
 
 ## 7. Settings of 3.4
 
@@ -277,51 +292,60 @@ on `hlx_built`, which is true in the shipped file).
 
 ## 9. Unverified (only running the release would settle)
 
-1. Whether HelixSR Scaler 2.3.1 honours `FGInput = nvngxfg` with `FGNvngxReplacement = HelixSR-FG` (the custom `dlssg` folder
-   route, RM:40-44, INI:95-108) or the older built-in `HelixSR` provider: the shipped `OptiScaler.dll` still contains the strings of
-   the older route (`FGInput = nvngxfg, FGNvngxReplacement = HelixSR`, `HelixSR-fsrfg\amd_fidelityfx_dx12.dll with its helixsr-fg
-   folder`, `helixsr_fg.dll`), and `SL:562-587` and `INI:85,105` still name `HelixSR`. The README, the template default and the
-   folder name say `HelixSR-FG`.
-2. Whether switching on needs anything besides `[FrameGen] FGInput = nvngxfg` (`Enabled`, `FGOutput`, `[DLSSG]`
-   settings). RM:43 says only the input; the menu (Insert) is also said to pick frame generation (RM:21-22).
-3. The value encoding of `[DLSSG] OverrideInterpolationCount` (1-5 = 2x-6x assumed from `InterpolationCount`, INI:361-371);
-   whether `0` means off; whether `OverrideInterpolationCount` is capped by `MaxGeneratedFrames`; what `MaxGeneratedFrames` below 5
-   does when the game's own setting asks for more.
-4. Dynamic MFG: the allowed `FramerateTargetDMFG` range in the file (README: menu targets up to 600; the ini says `0.0` = monitor's
-   refresh rate); the Streamline / GPU requirements stated in INI:373-377 versus the Streamline 2.14.16 HelixSR Scaler brings
-   (RM:20-22); which of `OverrideForceDMFG` (game's own DLSSG) and `ForceDMFG` (OptiScaler's output) applies to this provider.
-5. Whether `[HelixSR] QuickFlow` and the bridge's `QuickFlow` aliases still affect 3.4's frame generation (the text calls it NVIDIA's
-   full frame generation; INI:36-40).
-6. `--status` printing `fg=0` always and `hlx=1` always in 3.4.1 (derived from code, `ST:423-446,705`); the exit code 3 never occurring.
-7. The bridge's `scaler-fg --on true` raising the "not set up" error and `--fg on` being ignored for 3.4.1 (derived from code, section 6).
-   HelixSR Desktop 1.6.1 (listed in `scaler-variants.md` section 4) may carry a newer bridge than the copy in the zip (the bridge
-   docstring says the setup carries "copies of this file", `BR:9-12`); the release's copy is the only one available here.
-8. That the zip's `HelixSR-Scaler-package.txt` is what the bridge copies (the list is read at `BR:805-820`; the files exist on disk).
-   The frame-generation files being removed again by `remove` follows from the record (`BR:823-859`).
-9. `Frame generation is no longer reported as unavailable on GPUs without native 16-bit math`: the `fg_unsupported` log line
-   (`BR:598-609`, Vega/Polaris) may now be stale for 3.4.1.
-10. Everything about real-hardware behaviour of 3.4.x: upstream states tests on a BC-250 (Linux) only and an RX 6700 for Preset K and HLX FSR 4
-    Full; no Steam Deck or NVIDIA result for frame generation.
-11. `README.md:12` ("This release has no HelixSR frame generation") versus `README.md:40-44` and `THIRD_PARTY_NOTICES.md:6,142`
-    (frame generation ships in `OptiScaler/custom/HelixSR-FG`): read as stale text in line 12.
+General caveat for everything below and above: none of it was exercised on real hardware; upstream states tests on a
+BC-250 (Linux) only, an RX 6700 for Preset K and HLX FSR 4 Full, and no Steam Deck or NVIDIA result for frame generation.
 
-## 10. Design question for the next step (why code was not written)
+Settled by the DLL's own strings (no longer unverified): that `FGNvngxReplacement=HelixSR-FG` selects the shipped provider
+(section 5, "How the provider value is resolved"), and that the menu's "off" sets both `[FrameGen]` keys to `auto`.
+
+1. Whether switching on needs anything besides `[FrameGen] FGInput = nvngxfg` with the provider (`Enabled`, `FGOutput`,
+   `[DLSSG]` settings). RM:43 says only the input; the menu (Insert) is also said to pick frame generation (RM:21-22).
+2. **The value encoding of `[DLSSG] OverrideInterpolationCount`** (1-5 = 2x-6x assumed from `InterpolationCount`,
+   INI:361-371); whether `0` means off; whether the override is capped by `MaxGeneratedFrames`; what `MaxGeneratedFrames`
+   below 5 does when the game's own setting asks for more.
+3. **Dynamic MFG**: the allowed `FramerateTargetDMFG` range in the file (README: menu targets up to 600; the ini says `0.0` =
+   monitor's refresh rate; the code accepts 10 - 600, the 10 coming from the XeFG section's wording); the Streamline / GPU
+   requirements stated in INI:373-377 versus the Streamline 2.14.16 HelixSR Scaler brings (RM:20-22); which of
+   `OverrideForceDMFG` (game's own DLSSG) and `ForceDMFG` (OptiScaler's output) applies to this provider.
+4. Whether `[HelixSR] QuickFlow` and the bridge's `QuickFlow` aliases still affect 3.4's frame generation (the text calls it
+   NVIDIA's full frame generation; INI:36-40).
+5. `--status` printing `fg=0` always and `hlx=1` always in 3.4.1 (derived from code, `ST:423-446,705`); exit code 3 never occurring.
+6. The zip bridge's `scaler-fg --on true` raising the "not set up" error and `--fg on` being ignored for 3.4.1 (derived from
+   code, section 6); settled for HelixSR Desktop 1.6.1's bridge (section 6 item 7): it cannot either.
+7. That `HelixSR-Scaler-package.txt` is what the bridge copies (the list is read at `BR:805-820`; the files exist on disk), and
+   that `remove` takes the frame generation files out again (follows from the record, `BR:823-859`).
+8. `Frame generation is no longer reported as unavailable on GPUs without native 16-bit math`: the `fg_unsupported` log line
+   (`BR:598-609`, Vega/Polaris) may now be stale for 3.4.1.
+9. `README.md:12` ("This release has no HelixSR frame generation") versus `README.md:40-44` and `THIRD_PARTY_NOTICES.md:6,142`
+   (frame generation ships in `OptiScaler/custom/HelixSR-FG`): read as stale text in line 12.
+10. Settings added for 3.4 whose minimum release is inferred from the README's "New in" lists: `VulkanComputeQueue` (3.4.0),
+    `NetworkResolution` (3.4.0; present in the 3.4.1 template, introduction unknown), `PauseFGInMenu` and `[HelixSR]
+    DeepReuse` (3.4.1). The 3.4.1 template lacks `Sharpening.UseGameSlider` and `Upscaling.UpscaleFilter`; they are not treated as
+    retired (nothing says so).
+
+In the code, every setting whose encoding or effect is listed above carries `verified: false` in `hxscaler::HX_SETTINGS`
+(`OverrideInterpolationCount`, `OverrideForceDMFG`, `FramerateTargetDMFG`, `MaxGeneratedFrames`, `QuickFlow`).
+
+## 10. Design decision (option A, ruled by the coordinator)
 
 The task brief assumed that 3.4 frame generation goes through the bridge (`--fg`, `scaler-fg`) and is gated on "frame generation
-built". For 3.4.1 it does not: nothing is built, nothing is downloaded, the files come with HelixSR Scaler's package, and the
-release's bridge cannot switch it (section 6). What the existing module structure cannot carry as is:
+built". For 3.4.1 it does not: nothing is built, nothing is downloaded, the files come with HelixSR Scaler's package, and neither
+shipped bridge (the zip's, nor HelixSR Desktop 1.6.1's older one) can switch it (section 6). Decision:
 
-* `hx_install::set_frame_generation` and `frame_generation_state` are bridge-based and keyed on the 2.0 provider name `helixsr`
-  and the `HelixSR-fsrfg/helixsr-fg` folder; `FgBlock::NotBuilt`, `HelixSrFolder::fg_available/fg_ready`, `hxsetup::has_fg`
-  and the `fg` field of `--status` have no 3.4 meaning.
-* The multiplier / dynamic settings and the provider choice live in `OptiScaler.ini` (`[FrameGen]`, `[DLSSG]`) and in
-  `custom/HelixSR-FG/dlssg/helixsr.ini`, not in `helixsr.ini`, so `hxsettings` (which edits `helixsr.ini`) cannot hold them.
-
-Recommended resolution (option A): for HelixSR 3.4+ the lower level writes `OptiScaler.ini` directly (through `fgsa_scaler::ini`,
-atomic write without backup like `hxscaler::write`, since the file belongs to the HelixSR Scaler install) and never calls
-`scaler-fg`; install, update, remove and the record file keep going through the bridge unchanged (all work for 3.4.1);
-`FgKind::Custom` is available when the release is >= 3.4 and the game's record lists `OptiScaler/custom/HelixSR-FG/dlssg/
-nvngx_dlssg.dll` and the file exists; gating = Scaler way installed + game has `sl.dlss_g.dll` (`GameLayout::dlss_fg`) + the
-FG files present; no "built" condition and no extra consent. The alternatives (calling the bridge anyway, or waiting for a bridge
-that handles 3.4) cannot work with the release as shipped. This changes the public signatures (`set_frame_generation` without a
-`Bridge` for 3.4), hence it was not forced.
+* For HelixSR 3.4 and newer ([`FrameGenKind::Custom`]) frame generation is switched and configured by writing `OptiScaler.ini`
+  directly through `fgsa_scaler::ini` (atomic write, no backup, every other line untouched; `hxscaler::set_fg`,
+  `hxscaler::write_fg_config`), never through `scaler-fg`. Install, update and remove keep going through the bridge. For 2.0
+  ([`FrameGenKind::Dlssg`]) the bridge path is unchanged.
+* Provider written: `FGNvngxReplacement=HelixSR-FG` (template and README value, and the name of the folder the files live in);
+  on read `HelixSR-FG`, `HelixSR` and `HelixFG` (any case) are HelixSR's. Switching on writes both `FGInput=nvngxfg` and the
+  provider; off sets `FGInput` back to the template's `auto` and leaves the provider (and only when HelixSR's choice is the one
+  on). The existing 2.0 reader accepts the same names.
+* Gating for 3.4: HelixSR Scaler (3.x record) installed in the game; the game has DLSS Frame Generation (`GameLayout::dlss_fg`);
+  `OptiScaler/custom/HelixSR-FG/dlssg/nvngx_dlssg.dll` is in the game. There is no "built" condition and no extra consent.
+  The files-missing case reuses `FgBlock::NotBuilt` (no new variant, so the service crate's exhaustive match keeps compiling).
+* An update returns `HxOutcome::fg_before` / `fg_after`; an update that was not asked for a state keeps frame generation on
+  where the game has DLSS Frame Generation (written after the installer ran, which clears the older provider's choice).
+* Typed settings: `hxscaler::HX_SETTINGS` (file, section, key, allowed values, default, minimum version, `verified`),
+  `FgConfig` (multiplier 2-6 stored as `OverrideInterpolationCount = multiplier - 1`, dynamic and target frame rate, cap,
+  `SceneChange`, `LatencyPacing`, `PauseFGInMenu`) with validation and tolerant reads; `hxsettings::SETTINGS_34` adds `DeepReuse`
+  and `NetworkResolution` to `helixsr.ini`'s table.

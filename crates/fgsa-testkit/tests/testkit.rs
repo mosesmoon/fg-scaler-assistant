@@ -541,3 +541,60 @@ fn fake_bridge_runs_when_python_is_available() {
     assert!(game.join("bin/HelixSR/helixsr.dll").is_file());
     assert!(release.join("bridge-calls.txt").is_file());
 }
+
+#[test]
+fn fake_helixsr_3_4_release_has_its_own_frame_generation_and_no_setup_for_it() {
+    let dir = TestDir::new();
+    let hx = make_helixsr_ngx(
+        &dir.join("hx34"),
+        &HelixNgx {
+            version: "3.4.1".into(),
+            scaler: "2.3.1".into(),
+            hlx_builder: false,
+            custom: true,
+            frame_gen: true,
+            ..HelixNgx::default()
+        },
+    );
+    let package = hx.join("helixsr-scaler");
+    for relative in [
+        "OptiScaler.ini",
+        "OptiScaler/custom/HelixSR-FG/dlssg/nvngx_dlssg.dll",
+        "OptiScaler/custom/HelixSR-FG/dlssg/helixsr.ini",
+        "OptiScaler/custom/HLX FSR 4 Full/ffx/amd_fidelityfx_upscaler_dx12.dll",
+        "OptiScaler/custom/HLX FSR 4 Full/ffx/hlx_fsr4.ini",
+    ] {
+        assert!(package.join(relative).is_file(), "{relative}");
+    }
+    // no frame generation setup and no HLX FSR 4 builder, as in the real release
+    assert!(!hx.join("setup/fg").exists() && !hx.join("setup/hlxfsr4").exists());
+    let full = fs::read(
+        package.join("OptiScaler/custom/HLX FSR 4 Full/ffx/amd_fidelityfx_upscaler_dx12.dll"),
+    )
+    .unwrap();
+    assert_eq!(&full[full.len() - 24..full.len() - 16], b"HLXFULL2");
+    assert!(!contains(&full, b"HLX FSR 4 ("));
+    let ini = fs::read_to_string(package.join("OptiScaler.ini")).unwrap();
+    assert_eq!(ini, OPTI_INI_34);
+    assert!(ini.contains("[FrameGen]\n") && ini.contains("FGNvngxReplacement=HelixSR-FG\n"));
+    assert!(
+        fs::read_to_string(package.join("OptiScaler/custom/HelixSR-FG/dlssg/helixsr.ini"))
+            .unwrap()
+            .contains("MaxGeneratedFrames = 5\r\n")
+    );
+    assert!(contains(
+        &fs::read(package.join("OptiScaler.dll")).unwrap(),
+        b"HelixSR Scaler v2.3.1"
+    ));
+    // without the option the release is the plain 3.x one
+    let plain = make_helixsr_ngx(&dir.join("plain"), &HelixNgx::default());
+    assert!(!plain.join("helixsr-scaler/OptiScaler/custom").exists());
+    assert!(!plain.join("helixsr-scaler/OptiScaler.ini").exists());
+}
+
+#[test]
+fn fake_bridge_cannot_switch_3_4_frame_generation_like_the_real_one() {
+    // the stand-in carries the shipped installer's behaviour: `scaler-fg` fails for the ngx layout
+    assert!(FAKE_BRIDGE.contains("frame generation is not set up"));
+    assert!(FAKE_BRIDGE.contains("pkg_ini"));
+}

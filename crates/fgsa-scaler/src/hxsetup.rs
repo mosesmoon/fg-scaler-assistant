@@ -28,8 +28,9 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 
 use crate::helixsr::{
-    self, FG_SETUP, FSRFG, HelixSrFolder, MODERN_VERSION, NGX_DIR, NGX_DLL, PRESET_K_DIR,
-    PRESET_K_FILES, PRESET_K_VERSION, SETUP_RECORD, VULKAN_VERSION, parse_version,
+    self, CUSTOM_FG_DLL, FG_SETUP, FSRFG, HelixSrFolder, MODERN_VERSION, NGX_DIR, NGX_DLL,
+    PRESET_K_DIR, PRESET_K_FILES, PRESET_K_VERSION, SCALER_PKG, SETUP_RECORD, VULKAN_VERSION,
+    parse_version,
 };
 use crate::toolchain::{RunError, RunSpec, Runner, Tools, run_quiet};
 
@@ -388,6 +389,45 @@ pub fn has_fg(folder: &Path) -> bool {
     folder.join(FG_SETUP).is_file()
 }
 
+/// The release's HelixSR Scaler package carries HelixSR 3.4's own frame generation
+/// (`OptiScaler/custom/HelixSR-FG`): there is nothing to build or download for it, and the
+/// setup's `--status` says `fg=0` for such a release whatever happens.
+pub fn has_custom_fg(folder: &Path) -> bool {
+    folder.join(SCALER_PKG).join(CUSTOM_FG_DLL).is_file()
+}
+
+/// The third-party downloads a build of this release makes, for the consent the caller asks
+/// the user for before [`build`] (what [`BuildOptions::consent_third_party_downloads`] covers).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Downloads {
+    /// NVIDIA's DLSS 310.7.0 DLL (the network; every release 2.0 and newer).
+    pub nvidia_dlss: bool,
+    /// NVIDIA's DLSS Frame Generation DLL and NGX core (HelixSR 2.0's frame generation build).
+    pub nvidia_frame_generation: bool,
+    /// Microsoft's DirectX Shader Compiler 1.9.2607 (Windows build, run through Wine).
+    pub dxc_2607: bool,
+    /// Microsoft's DXC 1.9.2609 (Windows build) for HLX FSR 4's shaders (3.0 - 3.2).
+    pub dxc_2609: bool,
+    /// AMD's FSR 4 driver package (3.0 - 3.2; later releases ship HLX FSR 4 built).
+    pub amd_driver: bool,
+    /// The native Linux DXC 1.9.2609 for `--vulkan` (optional, 3.3 and newer).
+    pub dxc_2609_linux_vulkan: bool,
+}
+
+/// What a build of `folder` with `options` downloads. For HelixSR 3.4 only NVIDIA's DLSS DLL
+/// and DXC 1.9.2607 (and the Linux DXC with `--vulkan`): it has no frame generation setup and
+/// no HLX FSR 4 builder, so no frame generation, AMD or DXC 1.9.2609 download.
+pub fn downloads(folder: &Path, options: &BuildOptions) -> Downloads {
+    Downloads {
+        nvidia_dlss: true,
+        nvidia_frame_generation: has_fg(folder),
+        dxc_2607: true,
+        dxc_2609: has_hlx(folder),
+        amd_driver: has_hlx(folder),
+        dxc_2609_linux_vulkan: vulkan_wanted(folder, options),
+    }
+}
+
 /// The release builds HLX FSR 4 (HelixSR 3.0 - 3.2). HelixSR 3.3 ships it built without its
 /// builder: then neither DXC 1.9.2609 nor the compiler options for it are needed.
 pub fn has_hlx(folder: &Path) -> bool {
@@ -576,6 +616,9 @@ pub struct BuildReport {
     pub status: Status,
     /// The release has HelixSR frame generation (3.0 has none).
     pub fg_offered: bool,
+    /// The release's HelixSR Scaler package ships HelixSR 3.4's frame generation (nothing to
+    /// build; `status.fg` stays false).
+    pub fg_custom: bool,
     /// HLX DLSS's Vulkan kernels are built (`None`: not asked for, or the release cannot).
     pub vulkan: Option<bool>,
     /// Preset K is built (`None`: not asked for, or the release cannot).
@@ -624,6 +667,7 @@ fn report_of(
         outcome,
         status,
         fg_offered: has_fg(folder),
+        fg_custom: has_custom_fg(folder),
         vulkan: vulkan_wanted(folder, options).then(|| vulkan_built(folder)),
         preset_k: preset_k_wanted(folder, options).then(|| preset_k_built(folder)),
         lines,

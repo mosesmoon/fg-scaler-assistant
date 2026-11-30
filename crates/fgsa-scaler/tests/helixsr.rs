@@ -1349,3 +1349,464 @@ fn newest_log_wins() {
     assert!(hxlog::newest(Vec::<PathBuf>::new()).is_none());
     assert!(hxlog::newest([tmp.join("missing.log")]).is_none());
 }
+
+// ---- HelixSR 3.4 ----
+
+fn hx34() -> HelixNgx {
+    HelixNgx {
+        version: "3.4.1".into(),
+        scaler: "2.3.1".into(),
+        hlx_builder: false,
+        custom: true,
+        frame_gen: true,
+        ..HelixNgx::default()
+    }
+}
+
+#[test]
+fn helixsr_3_4_folder_inspect_and_frame_generation_kind() {
+    use fgsa_testkit::helixsr::OPTI_INI_34;
+    let tmp = TestDir::new();
+    let folder = inspect(&make_helixsr_ngx(&tmp.join("hx34"), &hx34()));
+    assert_eq!(folder.version.as_deref(), Some("3.4.1"));
+    assert_eq!(folder.layout, Layout::Ngx);
+    assert!(folder.ready() && folder.network_built && folder.hlx_built);
+    assert_eq!(folder.frame_gen_kind(), helixsr::FrameGenKind::Custom);
+    assert_eq!(
+        folder.frame_gen,
+        helixsr::FrameGenCaps {
+            kind: helixsr::FrameGenKind::Custom,
+            max_multiplier: 6,
+            dynamic: true
+        }
+    );
+    assert!(folder.fg_ready() && !folder.fg_available);
+    assert!(folder.hlx_full && folder.vulkan_option && !folder.vulkan_built);
+    assert_eq!(folder.scaler_version().as_deref(), Some("2.3.1"));
+    assert!(folder.can_install(Way::Scaler) && folder.can_install(Way::Fsr));
+    // HLX FSR 4 Full's own footer, not HLX FSR 4's
+    let full = folder.scaler_pkg.join(helixsr::HLX_FULL_DLL);
+    assert!(helixsr::hlx_full_built(&full) && !helixsr::hlx_built(&full));
+    assert!(!helixsr::is_hlx(&full));
+    let template = fs::read_to_string(folder.scaler_pkg.join("OptiScaler.ini")).unwrap();
+    assert_eq!(template, OPTI_INI_34);
+    // without the frame generation files in the package: no frame generation
+    let bare = make_helixsr_ngx(
+        &tmp.join("bare"),
+        &HelixNgx {
+            frame_gen: false,
+            ..hx34()
+        },
+    );
+    let folder = inspect(&bare);
+    assert_eq!(folder.frame_gen_kind(), helixsr::FrameGenKind::None);
+    assert_eq!(folder.frame_gen.max_multiplier, 0);
+}
+
+#[test]
+fn older_releases_classify_as_before() {
+    use helixsr::FrameGenKind;
+    let tmp = TestDir::new();
+    let ngx = |name: &str, version: &str| {
+        inspect(&make_helixsr_ngx(
+            &tmp.join(name),
+            &HelixNgx {
+                version: version.to_owned(),
+                custom: true,
+                ..HelixNgx::default()
+            },
+        ))
+    };
+    for (name, version) in [("a", "3.0.0"), ("b", "3.2.1"), ("c", "3.3.0")] {
+        let folder = ngx(name, version);
+        assert_eq!(folder.layout, Layout::Ngx, "{version}");
+        assert_eq!(folder.frame_gen_kind(), FrameGenKind::None, "{version}");
+        assert!(!folder.fg_ready(), "{version}");
+    }
+    // a 3.4 version number without the files is not frame generation either
+    assert_eq!(ngx("d", "3.4.1").frame_gen_kind(), FrameGenKind::None);
+    let modern = inspect(&make_helixsr_modern(
+        &tmp.join("m"),
+        &HelixModern::default(),
+    ));
+    assert_eq!(modern.layout, Layout::Modern);
+    assert_eq!(modern.frame_gen_kind(), FrameGenKind::Dlssg);
+    assert_eq!(modern.frame_gen.max_multiplier, 2);
+    assert!(!modern.frame_gen.dynamic);
+    let legacy = inspect(&make_helixsr(&tmp.join("l"), "1.9.0", true));
+    assert_eq!(legacy.layout, Layout::Legacy);
+    assert_eq!(legacy.frame_gen_kind(), FrameGenKind::None);
+}
+
+#[test]
+fn bridge_arguments_follow_the_release() {
+    let tmp = TestDir::new();
+    let request = InstallRequest {
+        game: PathBuf::from("/games/g"),
+        way: InstallWay::Scaler,
+        scaler_name: None,
+        scaler_version: Some("2.3.1".to_owned()),
+        anticheat_ok: false,
+        fg: Some(true),
+    };
+    let args =
+        |folder: &helixsr::HelixSrFolder| Command::Install(request.clone()).args(folder).join(" ");
+    let v2 = inspect(&make_helixsr_modern(
+        &tmp.join("v2"),
+        &HelixModern::default(),
+    ));
+    let v33 = inspect(&make_helixsr_ngx(
+        &tmp.join("v33"),
+        &HelixNgx {
+            version: "3.3.0".into(),
+            ..HelixNgx::default()
+        },
+    ));
+    let v34 = inspect(&make_helixsr_ngx(&tmp.join("v34"), &hx34()));
+    // releases whose installer switches frame generation get `--fg`, 3.4's (which ignores it)
+    // does not: its frame generation is switched in OptiScaler.ini
+    assert!(args(&v2).ends_with("--fg on"), "{}", args(&v2));
+    assert!(args(&v33).ends_with("--fg on"), "{}", args(&v33));
+    let a34 = args(&v34);
+    assert!(!a34.contains("--fg"), "{a34}");
+    assert!(a34.contains("--scaler-version 2.3.1") && a34.contains("--way scaler"));
+    assert!(a34.contains(&format!("--scaler {}", v34.scaler_pkg.display())));
+}
+
+// ---- HelixSR 3.4: settings ----
+
+fn exe_34(tmp: &TestDir) -> PathBuf {
+    use fgsa_testkit::helixsr::{FG_INI_34, OPTI_INI_34};
+    let exe = tmp.join("game/bin");
+    write(exe.join("OptiScaler.ini"), OPTI_INI_34);
+    write(exe.join(helixsr::CUSTOM_FG_INI), FG_INI_34);
+    write(exe.join(helixsr::CUSTOM_FG_DLL), "MZ fg");
+    exe
+}
+
+fn ini_text(exe: &Path) -> String {
+    fs::read_to_string(exe.join("OptiScaler.ini")).unwrap()
+}
+
+fn set_frame_gen_keys(exe: &Path, input: &str, provider: &str) {
+    let text = ini_text(exe);
+    let text = fgsa_scaler::ini::set_value(&text, "FrameGen", "FGInput", input).unwrap();
+    let text =
+        fgsa_scaler::ini::set_value(&text, "FrameGen", "FGNvngxReplacement", provider).unwrap();
+    fs::write(exe.join("OptiScaler.ini"), text).unwrap();
+}
+
+#[test]
+fn provider_names_are_read_leniently() {
+    use hxscaler::FgChoice;
+    let tmp = TestDir::new();
+    let exe = exe_34(&tmp);
+    assert_eq!(hxscaler::fg_choice(&exe), Some(FgChoice::Off));
+    for provider in ["HelixSR-FG", "helixsr-fg", "HelixSR", "HELIXFG", "helixfg"] {
+        set_frame_gen_keys(&exe, "nvngxfg", provider);
+        assert_eq!(
+            hxscaler::fg_choice(&exe),
+            Some(FgChoice::HelixSr),
+            "{provider}"
+        );
+    }
+    // another provider or input is the user's
+    set_frame_gen_keys(&exe, "nvngxfg", "Nukems");
+    assert_eq!(hxscaler::fg_choice(&exe), Some(FgChoice::Other));
+    set_frame_gen_keys(&exe, "fsrfg", "HelixSR-FG");
+    assert_eq!(hxscaler::fg_choice(&exe), Some(FgChoice::Other));
+    // the menu's "off" sets both keys to auto; auto input is off whatever the provider says
+    set_frame_gen_keys(&exe, "auto", "auto");
+    assert_eq!(hxscaler::fg_choice(&exe), Some(FgChoice::Off));
+    set_frame_gen_keys(&exe, "auto", "HelixSR-FG");
+    assert_eq!(hxscaler::fg_choice(&exe), Some(FgChoice::Off));
+    set_frame_gen_keys(&exe, "nvngxfg", "auto");
+    assert_eq!(hxscaler::fg_choice(&exe), Some(FgChoice::Off));
+    // no OptiScaler.ini
+    assert_eq!(hxscaler::fg_choice(&tmp.join("nowhere")), None);
+}
+
+#[test]
+fn frame_generation_switch_on_then_off_restores_the_template() {
+    use hxscaler::FgChoice;
+    let tmp = TestDir::new();
+    let exe = exe_34(&tmp);
+    let template = ini_text(&exe);
+    hxscaler::set_fg(&exe, true).unwrap();
+    assert_eq!(hxscaler::fg_choice(&exe), Some(FgChoice::HelixSr));
+    let on = ini_text(&exe);
+    assert!(on.contains("FGInput=nvngxfg\n") && on.contains("FGNvngxReplacement=HelixSR-FG\n"));
+    // exactly one line differs from the template
+    assert_eq!(
+        on.lines()
+            .zip(template.lines())
+            .filter(|(a, b)| a != b)
+            .count(),
+        1
+    );
+    hxscaler::set_fg(&exe, false).unwrap();
+    assert_eq!(ini_text(&exe), template);
+    assert!(!exe.join("OptiScaler.ini.fgsa.bak").exists());
+    // the menu reset the provider to auto: switching on writes both keys again
+    set_frame_gen_keys(&exe, "auto", "auto");
+    hxscaler::set_fg(&exe, true).unwrap();
+    assert_eq!(hxscaler::fg_choice(&exe), Some(FgChoice::HelixSr));
+    assert!(ini_text(&exe).contains("FGNvngxReplacement=HelixSR-FG"));
+    // an older provider name is written over with the 3.4 one; off leaves the provider alone
+    set_frame_gen_keys(&exe, "nvngxfg", "HelixFG");
+    hxscaler::set_fg(&exe, true).unwrap();
+    assert!(ini_text(&exe).contains("FGNvngxReplacement=HelixSR-FG"));
+    set_frame_gen_keys(&exe, "nvngxfg", "HelixFG");
+    hxscaler::set_fg(&exe, false).unwrap();
+    let text = ini_text(&exe);
+    assert!(text.contains("FGInput=auto") && text.contains("FGNvngxReplacement=HelixFG"));
+    // another frame generation the user picked is not touched by "off"
+    set_frame_gen_keys(&exe, "fsrfg", "Nukems");
+    let before = ini_text(&exe);
+    hxscaler::set_fg(&exe, false).unwrap();
+    assert_eq!(ini_text(&exe), before);
+    // a missing file is an error, not a new file
+    assert!(matches!(
+        hxscaler::set_fg(&tmp.join("nowhere"), true),
+        Err(hxscaler::HxScalerError::Read { .. })
+    ));
+}
+
+#[test]
+fn frame_generation_settings_round_trip() {
+    let tmp = TestDir::new();
+    let exe = exe_34(&tmp);
+    let template = ini_text(&exe);
+    let fg_template = fs::read(exe.join(helixsr::CUSTOM_FG_INI)).unwrap();
+    // defaults read from the template, and from nothing at all
+    assert_eq!(
+        hxscaler::read_fg_config(&exe),
+        hxscaler::FgConfig::default()
+    );
+    assert_eq!(
+        hxscaler::read_fg_config(&tmp.join("empty")),
+        hxscaler::FgConfig::default()
+    );
+    let config = hxscaler::FgConfig {
+        multiplier: Some(4),
+        dynamic: true,
+        target_fps: Some(90),
+        max_generated_frames: 4,
+        scene_change: false,
+        latency_pacing: false,
+        pause_in_menu: true,
+    };
+    hxscaler::write_fg_config(&exe, &config).unwrap();
+    assert_eq!(hxscaler::read_fg_config(&exe), config);
+    let text = ini_text(&exe);
+    // stored as the number of generated frames (multiplier - 1), unverified encoding
+    assert!(text.contains("OverrideInterpolationCount=3\n"), "{text}");
+    assert!(text.contains("OverrideForceDMFG=true\n") && text.contains("FramerateTargetDMFG=90\n"));
+    assert!(text.contains("PauseFGInMenu=true\n"));
+    let fg = fs::read_to_string(exe.join(helixsr::CUSTOM_FG_INI)).unwrap();
+    // the file's own spacing and CRLF line ends stay
+    assert!(fg.contains("MaxGeneratedFrames = 4\r\n") && fg.contains("SceneChange = off\r\n"));
+    assert!(fg.contains("LatencyPacing = off\r\n") && fg.starts_with("; HelixSR frame"));
+    // every multiplier 2..=6
+    for m in 2..=6 {
+        let c = hxscaler::FgConfig {
+            multiplier: Some(m),
+            ..hxscaler::FgConfig::default()
+        };
+        hxscaler::write_fg_config(&exe, &c).unwrap();
+        assert_eq!(hxscaler::read_fg_config(&exe).multiplier, Some(m));
+    }
+    // the defaults written back give the template back, byte for byte
+    hxscaler::write_fg_config(&exe, &hxscaler::FgConfig::default()).unwrap();
+    assert_eq!(ini_text(&exe), template);
+    assert_eq!(
+        fs::read(exe.join(helixsr::CUSTOM_FG_INI)).unwrap(),
+        fg_template
+    );
+    // tolerant reads: a missing key, junk and decimals
+    let text =
+        fgsa_scaler::ini::set_value(&template, "DLSSG", "OverrideInterpolationCount", "9").unwrap();
+    let text = fgsa_scaler::ini::set_value(&text, "DLSSG", "FramerateTargetDMFG", "120.0").unwrap();
+    fs::write(
+        exe.join("OptiScaler.ini"),
+        text.replace("OverrideForceDMFG=auto\n", ""),
+    )
+    .unwrap();
+    let read = hxscaler::read_fg_config(&exe);
+    assert_eq!(
+        (read.multiplier, read.dynamic, read.target_fps),
+        (None, false, Some(120))
+    );
+}
+
+#[test]
+fn frame_generation_settings_are_validated() {
+    use hxscaler::{FgConfig, FgConfigError};
+    let tmp = TestDir::new();
+    let exe = exe_34(&tmp);
+    let before = snapshot(&exe);
+    let bad = |config: FgConfig| config.validate().unwrap_err();
+    assert_eq!(
+        bad(FgConfig {
+            multiplier: Some(1),
+            ..FgConfig::default()
+        }),
+        FgConfigError::Multiplier(1)
+    );
+    assert_eq!(
+        bad(FgConfig {
+            multiplier: Some(7),
+            ..FgConfig::default()
+        }),
+        FgConfigError::Multiplier(7)
+    );
+    assert_eq!(
+        bad(FgConfig {
+            target_fps: Some(5),
+            ..FgConfig::default()
+        }),
+        FgConfigError::TargetFps(5)
+    );
+    assert_eq!(
+        bad(FgConfig {
+            target_fps: Some(601),
+            ..FgConfig::default()
+        }),
+        FgConfigError::TargetFps(601)
+    );
+    assert_eq!(
+        bad(FgConfig {
+            max_generated_frames: 0,
+            ..FgConfig::default()
+        }),
+        FgConfigError::MaxGeneratedFrames(0)
+    );
+    assert_eq!(
+        bad(FgConfig {
+            max_generated_frames: 6,
+            ..FgConfig::default()
+        }),
+        FgConfigError::MaxGeneratedFrames(6)
+    );
+    let invalid = FgConfig {
+        multiplier: Some(9),
+        ..FgConfig::default()
+    };
+    assert!(matches!(
+        hxscaler::write_fg_config(&exe, &invalid),
+        Err(hxscaler::HxScalerError::FgConfig(
+            FgConfigError::Multiplier(9)
+        ))
+    ));
+    assert_eq!(
+        snapshot(&exe),
+        before,
+        "nothing is written for an invalid config"
+    );
+}
+
+#[test]
+fn typed_settings_table_versions_and_retired_names() {
+    use hxscaler::SettingError;
+    let tmp = TestDir::new();
+    let exe = exe_34(&tmp);
+    // minimum versions
+    let names = |version: &[u32]| -> Vec<String> {
+        hxscaler::settings_for(version)
+            .map(hxscaler::setting_name)
+            .collect()
+    };
+    assert!(names(&[3, 4, 1]).contains(&"HelixSR.DeepReuse".to_owned()));
+    assert!(!names(&[3, 4, 0]).contains(&"HelixSR.DeepReuse".to_owned()));
+    assert!(names(&[3, 4, 0]).contains(&"DLSSG.OverrideInterpolationCount".to_owned()));
+    assert!(!names(&[3, 3, 0]).contains(&"DlssFrameGeneration.SceneChange".to_owned()));
+    // what the files do not settle is labelled unverified
+    let verified = |name: &str| hxscaler::setting(name).unwrap().verified;
+    assert!(!verified("DLSSG.OverrideInterpolationCount"));
+    assert!(!verified("DLSSG.OverrideForceDMFG"));
+    assert!(!verified("DLSSG.FramerateTargetDMFG"));
+    assert!(!verified("DlssFrameGeneration.MaxGeneratedFrames"));
+    assert!(!verified("HelixSR.QuickFlow"));
+    assert!(verified("HelixSR.DeepReuse") && verified("DlssFrameGeneration.SceneChange"));
+    // write, read back, default
+    let set = |pairs: &[(&str, &str)]| -> BTreeMap<String, String> {
+        pairs
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect()
+    };
+    hxscaler::write_settings(
+        &exe,
+        &[3, 4, 1],
+        &set(&[("HelixSR.DeepReuse", "1:2"), ("helixsr.int8", "ON")]),
+    )
+    .unwrap();
+    let read = hxscaler::read_settings(&exe, &[3, 4, 1]);
+    assert_eq!(read["HelixSR.DeepReuse"], "1:2");
+    assert_eq!(read["HelixSR.Int8"], "on");
+    assert_eq!(read["HelixSR.WaveSize"], "auto");
+    hxscaler::write_settings(&exe, &[3, 4, 1], &set(&[("HelixSR.DeepReuse", "default")])).unwrap();
+    assert_eq!(
+        hxscaler::read_settings(&exe, &[3, 4, 1])["HelixSR.DeepReuse"],
+        "auto"
+    );
+    // retired names are accepted and never written; unknown, wrong version and bad values refused
+    let before = snapshot(&exe);
+    hxscaler::write_settings(
+        &exe,
+        &[3, 4, 1],
+        &set(&[("HelixSR.FGPreset", "c"), ("HelixSR.FrameGeneration", "on")]),
+    )
+    .unwrap();
+    assert!(!ini_text(&exe).contains("FGPreset") && !ini_text(&exe).contains("FrameGeneration="));
+    let refused = |version: &[u32], pairs: &[(&str, &str)]| {
+        hxscaler::write_settings(&exe, version, &set(pairs)).unwrap_err()
+    };
+    assert!(matches!(
+        refused(&[3, 4, 1], &[("HelixSR.Nope", "1")]),
+        hxscaler::HxScalerError::Setting(SettingError::Unknown(_))
+    ));
+    assert!(matches!(
+        refused(&[3, 3, 0], &[("HelixSR.DeepReuse", "exact")]),
+        hxscaler::HxScalerError::Setting(SettingError::NotForVersion(_))
+    ));
+    assert!(matches!(
+        refused(
+            &[3, 4, 1],
+            &[("HelixSR.WaveSize", "48"), ("HelixSR.DeepReuse", "exact")]
+        ),
+        hxscaler::HxScalerError::Setting(SettingError::BadValue { .. })
+    ));
+    assert_eq!(snapshot(&exe), before);
+}
+
+#[test]
+fn helixsr_ini_knows_deep_reuse_from_3_4() {
+    let tmp = TestDir::new();
+    let path = tmp.join("game/HelixSR/helixsr.ini");
+    write(
+        &path,
+        "[Upscaling]\r\nInt8 = auto\r\nDeepReuse = exact\r\n\r\n[Log]\r\nEnabled = true\r\n",
+    );
+    assert_eq!(
+        hxsettings::SETTINGS.len(),
+        6,
+        "the older table is unchanged"
+    );
+    let version = |v: &[u32]| -> Vec<&str> { hxsettings::settings_for(v).map(|s| s.key).collect() };
+    assert!(
+        version(&[3, 4, 0]).contains(&"DeepReuse") && !version(&[3, 3, 0]).contains(&"DeepReuse")
+    );
+    assert!(version(&[3, 3, 0]).contains(&"Int8"));
+    assert_eq!(hxsettings::read(&path).unwrap()["DeepReuse"], "exact");
+    hxsettings::write(
+        &path,
+        &values(&[("DeepReuse", "1:4"), ("NetworkResolution", "fast")]),
+    )
+    .unwrap();
+    let text = fs::read_to_string(&path).unwrap();
+    assert!(text.contains("DeepReuse = 1:4\r\n") && text.contains("NetworkResolution = fast"));
+    assert!(text.contains("[Log]\r\nEnabled = true\r\n"));
+    hxsettings::write(&path, &values(&[("DeepReuse", "bogus")])).unwrap();
+    assert!(!hxsettings::read(&path).unwrap().contains_key("DeepReuse"));
+}

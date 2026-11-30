@@ -13,7 +13,7 @@ use fgsa_core::hostenv::{HostEnv, HostError};
 use serde_json::{Map, Value};
 use thiserror::Error;
 
-use crate::helixsr::HelixSrFolder;
+use crate::helixsr::{FrameGenKind, HelixSrFolder};
 
 /// Longest a bridge call may run (an install copies a few hundred MB; a full game scan is
 /// part of each call).
@@ -103,7 +103,10 @@ pub struct InstallRequest {
     /// The user accepted the anti-cheat risk (HelixSR Scaler).
     pub anticheat_ok: bool,
     /// HelixSR's frame generation on or off (HelixSR Scaler); `None`: an update keeps it as
-    /// it was, a new install is off.
+    /// it was, a new install is off. Only sent to releases whose installer switches it
+    /// ([`FrameGenKind::Dlssg`] and the 3.0 - 3.3 releases); HelixSR 3.4's installer ignores
+    /// `--fg` and its frame generation is switched in `OptiScaler.ini`
+    /// ([`crate::hxscaler::set_fg`]), so it is left out for [`FrameGenKind::Custom`].
     pub fg: Option<bool>,
 }
 
@@ -117,7 +120,9 @@ pub enum Command {
         /// The game's folder.
         game: PathBuf,
     },
-    /// Switch HelixSR's frame generation on or off in a game with HelixSR Scaler.
+    /// Switch HelixSR's frame generation on or off in a game with HelixSR Scaler (HelixSR 2.0
+    /// only: HelixSR 3.4's installer cannot switch its frame generation, see
+    /// `docs/upstream/helixsr-3.4.md`).
     ScalerFg {
         /// The game's folder.
         game: PathBuf,
@@ -156,7 +161,10 @@ impl Command {
                     if request.anticheat_ok {
                         args.extend(["--anticheat-ok".to_owned(), "yes".to_owned()]);
                     }
-                    if let Some(fg) = request.fg {
+                    if let Some(fg) = request
+                        .fg
+                        .filter(|_| folder.frame_gen_kind() != FrameGenKind::Custom)
+                    {
                         args.extend(["--fg".to_owned(), if fg { "on" } else { "off" }.to_owned()]);
                     }
                 }
