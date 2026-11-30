@@ -5,6 +5,7 @@ import {
   currentChain,
   currentParam,
   paramChanges,
+  writtenChain,
   withChain,
   withParam,
   type ShaderDto,
@@ -32,7 +33,12 @@ export function ShaderPanel({ shaders, edits, onEdits, disabled = false }: Shade
   const changes = paramChanges(shaders, edits);
   const byId = new Map(shaders.catalogue.map((shader) => [shader.id, shader] as const));
   const enabledShaders = chain.map((id) => byId.get(id)).filter((shader): shader is ShaderDto => shader !== undefined);
-  const others = shaders.catalogue.filter((shader) => !chain.includes(shader.id));
+  // Effects switched off in this editing session stay in view (unchecked) until Apply, so a slip can be undone.
+  const switchedOff = writtenChain(shaders)
+    .filter((id) => !chain.includes(id))
+    .map((id) => byId.get(id))
+    .filter((shader): shader is ShaderDto => shader !== undefined);
+  const others = shaders.catalogue.filter((shader) => !chain.includes(shader.id) && !switchedOff.includes(shader));
 
   const paramOf = (shader: ShaderDto): ShaderParam[] =>
     shader.parameters.map((param): ShaderParam => {
@@ -114,6 +120,14 @@ export function ShaderPanel({ shaders, edits, onEdits, disabled = false }: Shade
           {msg("mako.shaders.none")}
         </p>
       )}
+      {switchedOff.length > 0 ? (
+        <ShaderList
+          label={msg("mako.shaders.switchedOffList")}
+          effects={switchedOff.map((shader) => effectOf(shader, false))}
+          onToggle={toggle}
+          className="mako-shaders__off"
+        />
+      ) : null}
       {others.length > 0 ? (
         <div className="mako-shaders__more">
           <Button size="sm" icon="layers" aria-expanded={showAll} onClick={() => setShowAll((open) => !open)}>

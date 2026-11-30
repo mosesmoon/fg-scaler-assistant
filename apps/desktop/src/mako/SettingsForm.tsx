@@ -48,7 +48,7 @@ export function SettingsForm({ sections, base, changes, edits, onEdit, errors, s
           key={section.id}
           title={title}
           summary={modified > 0 ? msg("mako.form.modifiedCount", { count: modified }) : foldedSummary(section, values, msg)}
-          open={open[section.id] ?? hasError}
+          open={hasError || (open[section.id] ?? false)}
           onToggle={(next) => setOpen((current) => ({ ...current, [section.id]: next }))}
           className="mako-fold"
         >

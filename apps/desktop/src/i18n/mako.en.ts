@@ -40,6 +40,7 @@ export default {
   "mako.shaders.none": "No effects are on.",
   "mako.shaders.unavailable": "Shader settings need the game's own MAKO profile.",
   "mako.shaders.enabledList": "Effects that are on, in order",
+  "mako.shaders.switchedOffList": "Effects switched off, not applied yet",
   "mako.shaders.otherList": "Effects that are off",
   "mako.shaders.hideOthers": "Hide other effects",
 

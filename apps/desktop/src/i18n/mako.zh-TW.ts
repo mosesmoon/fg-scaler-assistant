@@ -39,6 +39,7 @@ export default {
   "mako.shaders.none": "目前沒有開啟任何效果。",
   "mako.shaders.unavailable": "著色器設定需要這款遊戲自己的 MAKO 設定檔。",
   "mako.shaders.enabledList": "已開啟的效果（依順序）",
+  "mako.shaders.switchedOffList": "已關閉、尚未套用的效果",
   "mako.shaders.otherList": "未開啟的效果",
   "mako.shaders.hideOthers": "隱藏其他效果",
 
