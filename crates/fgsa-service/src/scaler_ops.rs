@@ -67,7 +67,7 @@ use fgsa_scaler::toolchain::{self, Runner, ToolDirs, ToolchainError, Tools};
 use fgsa_scaler::variants;
 use fgsa_updater::fetch::{FetchError, Opener, UreqOpener, get_text};
 use fgsa_updater::manifest::{
-    Asset, CompatDb, ComponentEntry, Manifest, Source as DocOrigin, load_with_fallback,
+    ArchiveKind, Asset, CompatDb, ComponentEntry, Manifest, Source as DocOrigin, load_with_fallback,
 };
 use fgsa_updater::store::{ComponentRecord, RECORD_FILE, Store};
 use serde::{Deserialize, Serialize};
@@ -1742,24 +1742,22 @@ impl Service {
     /// project's record or Scaler Assistant's `.scaler-assistant.json`).
     fn ready_elsewhere(&self, key: &str) -> Option<PathBuf> {
         let resolved = self.resolve(key)?;
-        let members: Vec<String> = resolved
-            .assets
-            .iter()
-            .flat_map(|a| {
-                if a.members.is_empty() {
-                    vec![a.name.clone()]
-                } else {
-                    a.members.clone()
-                }
-            })
-            .collect();
+        // An archive kept whole without a member list cannot be checked file by file.
+        if resolved.assets.is_empty()
+            || resolved
+                .assets
+                .iter()
+                .any(|a| a.archive != ArchiveKind::None && a.members.is_empty())
+        {
+            return None;
+        }
+        let members: Vec<String> = resolved.assets.iter().flat_map(asset_files).collect();
         self.extra_stores().into_iter().find_map(|store| {
             let folder = store.folder(key, &resolved.version);
-            let complete = !members.is_empty() && members.iter().all(|m| folder.join(m).is_file());
+            let complete = members.iter().all(|m| folder.join(m).is_file());
             let recorded = folder.join(RECORD_FILE).is_file()
                 || folder.join(".scaler-assistant.json").is_file();
-            (complete && recorded && !resolved.assets.iter().any(|a| a.members.is_empty()))
-                .then_some(folder)
+            (complete && recorded).then_some(folder)
         })
     }
 
@@ -1791,7 +1789,7 @@ impl Service {
         let _ = fs::remove_dir_all(&staging);
         let mut files = BTreeMap::new();
         for asset in &resolved.assets {
-            for member in &asset.members {
+            for member in &asset_files(asset) {
                 let src = from.join(member);
                 let dst = staging.join(member);
                 if let Some(parent) = dst.parent() {
@@ -3039,6 +3037,20 @@ impl Service {
             self.fetch_components(&keys, &mut |_| {})?;
             given.push(next);
         }
+        // Steam is closed once for the whole batch when a launch change needs it.
+        let steam_needed = todo.iter().any(|(id, backend, _)| {
+            self.prepare(id, *backend, Mode::Update)
+                .is_ok_and(|p| p.launch == LaunchNeed::SteamMustClose)
+        });
+        let mut closed_steam = false;
+        if steam_needed {
+            if !Confirmation::CloseSteam.satisfied_by(confirmations) {
+                return Err(ScalerError::NeedsConfirmation {
+                    next: Confirmation::CloseSteam,
+                });
+            }
+            closed_steam = self.prepare_launch(&LaunchNeed::SteamMustClose)?;
+        }
         let mut results = Vec::new();
         for (id, backend, info) in todo {
             let outcome = match self.apply_mode(&id, backend, &given, Mode::Update, &mut |_| {}) {
@@ -3054,6 +3066,9 @@ impl Service {
                 update: info,
                 outcome,
             });
+        }
+        if closed_steam && let Err(error) = self.start_steam() {
+            log::warn!("Steam could not be started again: {error}");
         }
         Ok(results)
     }
@@ -4204,6 +4219,15 @@ impl Service {
 // ---------------------------------------------------------------------------------------------
 // Free helpers
 // ---------------------------------------------------------------------------------------------
+
+/// The files an asset puts into its component folder (its name for a plain file).
+fn asset_files(asset: &Asset) -> Vec<String> {
+    if asset.archive == ArchiveKind::None {
+        vec![asset.name.clone()]
+    } else {
+        asset.members.clone()
+    }
+}
 
 /// The first HelixSR version OptiScaler + HelixSR cannot use.
 fn opti_helix_limit() -> &'static [u32] {

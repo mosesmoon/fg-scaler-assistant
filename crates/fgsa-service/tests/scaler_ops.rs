@@ -1106,6 +1106,72 @@ fn outdated_when_the_build_changes_and_running_games_are_skipped() {
     );
 }
 
+#[test]
+fn update_all_brings_helixsr_installs_to_the_folder_in_use() {
+    let fx = Fx::new();
+    let mut service = fx.service(rx7900());
+    apply(&mut service, FSR, backend("helixsr:direct"));
+    apply(&mut service, DLSS, backend("helixsr:optiscaler"));
+    assert_eq!(service.upscale_info(&id(FSR)).unwrap().update, None);
+    let newer = make_helixsr(&fx.dir.join("hx/HelixSR-1.8.2"), "1.8.2", true);
+    service.set_helixsr_folder(&newer).unwrap();
+    for app in [FSR, DLSS] {
+        let update = service.upscale_info(&id(app)).unwrap().update.unwrap();
+        assert_eq!(
+            (update.from.as_str(), update.to.as_str()),
+            ("1.8.1", "1.8.2")
+        );
+        assert!(matches!(
+            service.game_dto(&id(app)).unwrap().status,
+            CardStatus::UpdateAvailable { .. }
+        ));
+    }
+    let results = service.update_all(&[]).unwrap();
+    assert_eq!(results.len(), 2);
+    assert!(
+        results
+            .iter()
+            .all(|r| matches!(r.outcome, UpdateOutcome::Updated { .. })),
+        "{results:?}"
+    );
+    for app in [FSR, DLSS] {
+        let info = service.upscale_info(&id(app)).unwrap();
+        assert_eq!(info.update, None);
+        assert_eq!(info.version.as_deref(), Some("1.8.2"));
+    }
+    assert_eq!(
+        current(&service, DLSS),
+        Some(BackendId::HelixSr(HxWay::OptiScaler))
+    );
+    assert!(service.update_all(&[]).unwrap().is_empty());
+}
+
+#[test]
+fn runtime_status_of_a_running_game() {
+    let fx = Fx::new();
+    let mut service = fx.service(rx7900());
+    fx.components(&service);
+    assert!(service.scaler_runtime().is_empty());
+    apply(&mut service, DLSS, backend("fsr3"));
+    assert!(service.scaler_runtime().is_empty());
+    fx.running(DLSS);
+    let bin = fx.common("DlssGame").join("bin");
+    let maps = format!(
+        "7f00-7f01 r-xp 00000000 08:01 1 {}\n7f01-7f02 r-xp 00000000 08:01 2 {}\n",
+        bin.join("winmm.dll").display(),
+        bin.join("ScalerAssistant/amd_fidelityfx_upscaler_dx12.dll")
+            .display()
+    );
+    write(fx.env.proc_root.join("4242/maps"), maps);
+    let live = service.scaler_runtime();
+    assert_eq!(live.len(), 1);
+    assert_eq!(live[0].game, id(DLSS));
+    assert_eq!(live[0].backend, Some(BackendId::Fsr3));
+    let json = serde_json::to_value(&live[0]).unwrap();
+    assert_eq!(json["status"]["headline"]["kind"], "loaded");
+    assert_eq!(json["status"]["pids"][0], 4242);
+}
+
 // ---------------------------------------------------------------------------------------------
 // Downloads and components
 // ---------------------------------------------------------------------------------------------
@@ -1460,4 +1526,57 @@ fn helixsr_build_needs_the_third_party_consent() {
         )
         .unwrap_err();
     assert!(matches!(error, ScalerError::Engine { .. }), "{error:?}");
+}
+
+// ---------------------------------------------------------------------------------------------
+// Generated TypeScript
+// ---------------------------------------------------------------------------------------------
+
+macro_rules! assert_bindings_current {
+    ($($ty:ty),* $(,)?) => {{
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/ui/src/generated");
+        let cfg = ts_rs::Config::default();
+        $(
+            let name = <$ty as ts_rs::TS>::ident(&cfg);
+            let expected = <$ty as ts_rs::TS>::export_to_string(&cfg).unwrap();
+            let path = dir.join(format!("{name}.ts"));
+            let actual = std::fs::read_to_string(&path).unwrap_or_default();
+            assert_eq!(actual, expected, "{} is out of date: run `cargo test -p fgsa-service` and commit", path.display());
+        )*
+    }};
+}
+
+#[test]
+fn generated_typescript_of_the_upscaler_types_is_current() {
+    use fgsa_service::combo::*;
+    use fgsa_service::confirm::*;
+    use fgsa_service::scaler_ops::*;
+    assert_bindings_current!(
+        BackendId,
+        BackendOption,
+        Availability,
+        BackendBlock,
+        Combination,
+        ComponentNeed,
+        Confirmation,
+        ChoicePlan,
+        PlanStep,
+        ScalerError,
+        ApplyResult,
+        UninstallResult,
+        GameUpdate,
+        UpscaleInfo,
+        ComponentDto,
+        DownloadReport,
+        HelixSrStatus,
+        HelixSrBuildResult,
+        TakeoverResult,
+        LeftoverDto,
+        HxSettings,
+        LogText,
+        OptiNames,
+        ManifestStatus,
+        UpscaleSlot,
+        WarningCode,
+    );
 }
