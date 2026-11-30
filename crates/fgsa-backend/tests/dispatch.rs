@@ -1,4 +1,4 @@
-#![allow(clippy::unwrap_used)]
+#![allow(clippy::unwrap_used, clippy::result_large_err)]
 //! The dispatcher against a service on fixture machines: reads, a mutating call, error mapping,
 //! `busy`, and a task with progress events.
 
@@ -447,4 +447,29 @@ fn events_reach_every_subscriber_until_it_is_dropped() {
         .unwrap();
     assert_eq!(first.events().len(), 8);
     assert_eq!(second.events().len(), 4);
+}
+
+#[test]
+fn the_runtime_poller_pushes_events_until_it_is_dropped() {
+    let fx = Fx::new();
+    let (backend, sink) = fx.scanned();
+    let backend = Arc::new(backend);
+    let poller = backend.spawn_runtime_poller(std::time::Duration::from_millis(5));
+    let started = std::time::Instant::now();
+    while sink.events().len() < 3 {
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(5),
+            "no runtime events"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    drop(poller);
+    let seen = sink.events().len();
+    std::thread::sleep(std::time::Duration::from_millis(60));
+    assert_eq!(sink.events().len(), seen, "the poller stopped");
+    assert!(
+        sink.events()
+            .iter()
+            .all(|event| matches!(event, Event::Runtime { .. }))
+    );
 }

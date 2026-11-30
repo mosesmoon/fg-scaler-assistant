@@ -307,12 +307,15 @@ impl Backend {
     }
 
     /// Reads `runtime.poll` and emits it as a `runtime` event (what a push-style client
-    /// subscribes to instead of polling).
+    /// subscribes to instead of polling). Nothing is emitted while a long write holds the
+    /// service (the poll's answer would only repeat the last one).
     pub fn emit_runtime(&self) {
         let Ok(value) = self.call("runtime.poll", Value::Null) else {
             return;
         };
-        if let Ok(poll) = serde_json::from_value::<RuntimePoll>(value) {
+        if let Ok(poll) = serde_json::from_value::<RuntimePoll>(value)
+            && !poll.stale
+        {
             self.emit(Event::Runtime {
                 mako: poll.mako,
                 upscaler: poll.upscaler,

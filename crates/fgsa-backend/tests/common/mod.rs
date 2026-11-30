@@ -11,8 +11,10 @@ use std::sync::{Arc, Mutex};
 
 use fgsa_backend::{Backend, MemorySink};
 use fgsa_core::gpu::{Gfx, Gpu, Vendor};
-use fgsa_core::hostenv::HostError;
+use fgsa_core::hostenv::{CommandOutput, HostError};
+use fgsa_mako::install::CommandSpec;
 use fgsa_service::launch_apply::SystemActions;
+use fgsa_service::mako_ops::MakoBackends;
 use fgsa_service::scaler_ops::ScalerBackends;
 use fgsa_service::{Service, ServiceEnv};
 use fgsa_steam::cef::CefError;
@@ -73,7 +75,7 @@ impl Fx {
         let dir = TestDir::new();
         let env = ServiceEnv::under(dir.path());
         mkdir(&env.home);
-        let mut steam = FakeSteam::standard(env.home.join(".local/share/Steam"));
+        let steam = FakeSteam::standard(env.home.join(".local/share/Steam"));
         steam.build();
         Self {
             dir,
@@ -105,10 +107,26 @@ impl Fx {
         backends
     }
 
+    /// MAKO programs and downloads that do nothing and find nothing.
+    pub fn quiet_mako_backends(&self) -> MakoBackends {
+        MakoBackends {
+            installer: Arc::new(|_: &CommandSpec| -> Result<CommandOutput, HostError> {
+                Err(HostError::EmptyCommand)
+            }),
+            validator: Arc::new(|_: &[String]| -> Result<CommandOutput, HostError> {
+                Err(HostError::EmptyCommand)
+            }),
+            opener: Arc::new(|_: &str| -> Result<Box<dyn Read>, FetchError> {
+                Err(FetchError::Http("offline".into()))
+            }),
+        }
+    }
+
     pub fn service(&self) -> Service {
         let mut service = Service::open(self.env.clone()).unwrap();
         service.set_actions(self.actions.clone());
         service.set_scaler_backends(self.offline_backends());
+        service.set_mako_backends(self.quiet_mako_backends());
         service
     }
 
