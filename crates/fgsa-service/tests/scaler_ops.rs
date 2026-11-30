@@ -1428,7 +1428,15 @@ fn leftover_logs_are_listed_and_removed() {
         .unwrap();
     assert_eq!(report.removed, vec![bin.join("OptiScaler.log")]);
     assert_eq!(report.skipped, vec![bin.join("missing.dll")]);
+    assert!(report.too_large.is_empty());
     assert!(!bin.join("OptiScaler.log").exists());
+    // Moved to the trash, not deleted.
+    let trash = fx.env.dirs.data_home.join("Trash");
+    assert_eq!(
+        fs::read_to_string(trash.join("files/OptiScaler.log")).unwrap(),
+        "old log\n"
+    );
+    assert!(trash.join("info/OptiScaler.log.trashinfo").is_file());
 }
 
 #[test]

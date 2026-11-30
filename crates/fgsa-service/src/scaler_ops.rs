@@ -1289,10 +1289,14 @@ pub struct LeftoverDto {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "../../../packages/ui/src/generated/")]
 pub struct LeftoverRemoval {
-    /// Deleted.
+    /// Moved to the trash.
     pub removed: Vec<PathBuf>,
-    /// Not deleted: changed since the scan, not safe, or not listed.
+    /// Not moved: changed since the scan, not safe, or not listed.
     pub skipped: Vec<PathBuf>,
+    /// Not moved because they are on another filesystem than the trash and too large to copy
+    /// into it (64 MiB); they are still in place.
+    #[serde(default)]
+    pub too_large: Vec<PathBuf>,
 }
 
 /// The live upscaler status of one running game (for the poll).
@@ -4080,8 +4084,9 @@ impl Service {
         Ok(leftovers::find_leftovers(&folder, &exe, &active))
     }
 
-    /// Deletes the listed leftovers at `paths` that are safe to delete (and unchanged since the
-    /// scan); everything else is reported as skipped.
+    /// Moves the listed leftovers at `paths` that are safe to delete (and unchanged since the
+    /// scan) to the trash; everything else is reported as skipped, and items too large to copy
+    /// across filesystems into the trash as `too_large` (nothing is deleted for good).
     pub fn remove_leftovers(
         &mut self,
         id: &GameId,
@@ -4094,7 +4099,8 @@ impl Service {
             .into_iter()
             .filter(|i| paths.contains(&i.path) && i.safe_to_delete)
             .collect();
-        let report = leftovers::remove_leftovers(&chosen).map_err(|e| {
+        let trash = leftovers::XdgTrash::new(&self.env.dirs.data_home);
+        let report = leftovers::trash_leftovers(&chosen, &trash).map_err(|e| {
             let code = match &e {
                 LeftoverError::PathOutside(_) => EngineCode::FilesMissing,
                 LeftoverError::Io { .. } => EngineCode::Io,
@@ -4105,7 +4111,11 @@ impl Service {
         skipped.extend(
             paths
                 .iter()
-                .filter(|p| !report.removed.contains(p) && !skipped.contains(p))
+                .filter(|p| {
+                    !report.removed.contains(p)
+                        && !report.too_large.contains(p)
+                        && !skipped.contains(p)
+                })
                 .cloned()
                 .collect::<Vec<_>>(),
         );
@@ -4113,6 +4123,7 @@ impl Service {
         Ok(LeftoverRemoval {
             removed: report.removed,
             skipped,
+            too_large: report.too_large,
         })
     }
 
