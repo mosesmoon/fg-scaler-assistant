@@ -91,7 +91,7 @@ export function planItems({ mako, components, gpu, settings, msg }: PlanInput): 
       experimental: false,
       preselected: missing.length > 0,
       noteKey: missing.length === 0 ? "firstrun.fsr.ready" : null,
-      params: { pack: pack ? msg(packNameKey(pack)) : "" },
+      params: { pack: pack ? `(${msg(packNameKey(pack))})` : "" },
       amdLicense: false,
     });
   }

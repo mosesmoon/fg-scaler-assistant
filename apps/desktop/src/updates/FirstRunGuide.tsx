@@ -360,7 +360,7 @@ function noteParams(item: PlanItem, msg: ReturnType<typeof useMessages>): Record
 }
 
 function itemName(item: PlanItem, msg: ReturnType<typeof useMessages>): string {
-  return msg(NAME_KEY[item.id], item.params);
+  return msg(NAME_KEY[item.id], item.params).trim();
 }
 
 interface InstallProps {
