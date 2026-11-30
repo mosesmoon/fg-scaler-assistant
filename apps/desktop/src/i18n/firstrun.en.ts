@@ -33,7 +33,7 @@ export default {
   "firstrun.missing.title": "What is missing",
   "firstrun.missing.intro": "Ticked by default for your GPU. Anything you leave out can be downloaded later on the components page. This step changes no game.",
   "firstrun.missing.already": "Already taken care of",
-  "firstrun.missing.nothing": "Nothing is missing: everything this guide offers is already here.",
+  "firstrun.missing.nothing": "Nothing recommended is missing: what this guide recommends is already here. The optional items are up to you.",
   "firstrun.missing.total": "About {size} from the official release pages.",
   "firstrun.missing.more": "HelixSR (built on this PC) and other optional components are on the components page.",
   "firstrun.sizeAfter": "size not known yet",

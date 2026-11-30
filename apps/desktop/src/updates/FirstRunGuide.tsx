@@ -347,7 +347,7 @@ function Missing({ items, loading, error, overrides, onToggle, lossless, makoLos
           ))}
         </ul>
       ) : null}
-      {todo.length === 0 && !loading ? <p className="upd-total">{msg("firstrun.missing.nothing")}</p> : null}
+      {!todo.some((item) => item.recommended) && !loading ? <p className="upd-total">{msg("firstrun.missing.nothing")}</p> : null}
       <p className="upd-total">{total ? msg("firstrun.missing.total", { size: total }) : null} {msg("firstrun.missing.more")}</p>
     </WizardStep>
   );

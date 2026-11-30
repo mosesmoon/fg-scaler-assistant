@@ -33,7 +33,7 @@ export default {
   "firstrun.missing.title": "還缺什麼",
   "firstrun.missing.intro": "已依你的顯示卡預先勾選。沒勾的項目之後隨時可以到「元件與更新」下載。這一步不會改動任何遊戲。",
   "firstrun.missing.already": "已經就緒的項目",
-  "firstrun.missing.nothing": "什麼都不缺：這個精靈提供的項目都已經在本機。",
+  "firstrun.missing.nothing": "建議的項目都已經在本機。下面的選用項目由你決定。",
   "firstrun.missing.total": "約 {size}，從各自的官方發布頁下載。",
   "firstrun.missing.more": "HelixSR（在這台電腦上建置）與其他選用元件請到「元件與更新」。",
   "firstrun.sizeAfter": "大小尚不明",
