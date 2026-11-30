@@ -178,7 +178,7 @@ export function antiCheatNames(game: Game, msg: MessageFunction): string {
   return game.anti_cheat.map((vendor) => msg(`games.ac.${vendor}`)).join(", ");
 }
 
-/** The Steam App ID of a Steam entry (`steam:1245620` gives `1245620`). */
+/** The Steam App ID of a Steam entry (`steam:910001` gives `910001`). */
 export function steamAppId(game: Game): string | undefined {
   const entry = game.badges.find((badge) => badge.kind === "steam");
   const match = entry ? /^steam:(\d+)$/.exec(entry.source) : null;

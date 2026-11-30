@@ -108,7 +108,7 @@ describe("the dev transport", () => {
     expect(events).toContain("progress");
     expect(events).toContain("games_rescanned");
     const games = await client.call("games.list", { filter: { status: "running", launchers: [], query: "" } });
-    expect(games.map((game) => game.display_title)).toEqual(["Elden Ring"]);
+    expect(games.map((game) => game.display_title)).toEqual(["Thornveil Crown"]);
     await expect(client.call("games.get", { id: "nope" })).rejects.toMatchObject({ code: "not_found" });
     // a method no screen area implements: the fake backend answers like the real one
     const unknown = client.call as unknown as (method: string, params: unknown) => Promise<unknown>;

@@ -159,18 +159,18 @@ describe("the app shell", () => {
     const transport = await shown();
     const drawer = screen.getByRole("region", { name: "Activity" });
     expect(drawer).toHaveTextContent("No activity yet");
-    act(() => transport.emit({ type: "log", level: "info", key: "log.scaler.apply.ok", params: { game: "steam:1245620" } }));
+    act(() => transport.emit({ type: "log", level: "info", key: "log.scaler.apply.ok", params: { game: "steam:910001" } }));
     // collapsed, the drawer shows the last entry
     await waitFor(() => expect(drawer).toHaveTextContent("scaler.apply done"));
-    expect(drawer).toHaveTextContent("Elden Ring");
-    act(() => transport.emit({ type: "log", level: "error", key: "log.mako.enable.failed", params: { game: "steam:1091500", code: "game_running" } }));
+    expect(drawer).toHaveTextContent("Thornveil Crown");
+    act(() => transport.emit({ type: "log", level: "error", key: "log.mako.enable.failed", params: { game: "steam:910002", code: "game_running" } }));
     await user.click(within(drawer).getByRole("button", { name: "Show activity" }));
     const list = within(drawer).getByRole("list", { name: "Activity" });
     const entries = within(list).getAllByRole("listitem");
     expect(entries).toHaveLength(2);
     expect(entries[0]).toHaveTextContent("scaler.apply done");
     expect(entries[1]).toHaveTextContent("mako.enable failed (game_running)");
-    expect(entries[1]).toHaveTextContent("Cyberpunk 2077");
+    expect(entries[1]).toHaveTextContent("Chromeline 2099");
     expect(entries[1]).toHaveTextContent("game_running");
   });
 

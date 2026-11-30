@@ -17,7 +17,7 @@ function library(): Game[] {
     fixtureGame("steam:1", "Zeta Run", { status: { kind: "configured" } }),
     fixtureGame("steam:2", "Alpha Trail", { status: { kind: "needs_repair" }, issues: ["files_replaced"], upscaling: { kind: "opti_scaler", upscaler: "fsr4", variant: "lite_lossy", proxy_dll: "dxgi.dll", legacy_variant: false } }),
     fixtureGame("heroic:epic:3", "Mid Harbor", { badges: [{ kind: "heroic_epic", source: "heroic:epic:3", write_target: true, flatpak: false }], status: { kind: "update_available", reason: "newer_component" } }),
-    fixtureGame("lutris:4", "Hades Clone", { badges: [{ kind: "lutris", source: "lutris:4", write_target: true, flatpak: false }] }),
+    fixtureGame("lutris:4", "Kestrel Clone", { badges: [{ kind: "lutris", source: "lutris:4", write_target: true, flatpak: false }] }),
     fixtureGame("steam:5", "Foreign Gate", { status: { kind: "foreign_install", tool: "decky_framegen" }, upscaling: { kind: "foreign", tool: "decky_framegen", install: "opti_scaler" }, foreign: [{ tool: "decky_framegen", install: "opti_scaler", confidence: "high", proxy_dll: "dxgi.dll", dir: "/g" } as Game["foreign"][number]] }),
     fixtureGame("steam:6", "Runner Up", { running: true, status: { kind: "configured" }, frame_generation: { kind: "mako", profile: "p", summary: { model: "mako_fg", adaptive: true, multiplier: 2, max_multiplier: 3, target_fps: 120, paused: false } } }),
   ];
@@ -51,7 +51,7 @@ describe("the list", () => {
   it("sorts needs attention first, then running, set up, the rest by name, and shows chip counts", async () => {
     await open();
     await waitFor(() => expect(titles()).toHaveLength(6));
-    expect(titles()).toEqual(["Alpha Trail", "Foreign Gate", "Mid Harbor", "Runner Up", "Zeta Run", "Hades Clone"]);
+    expect(titles()).toEqual(["Alpha Trail", "Foreign Gate", "Mid Harbor", "Runner Up", "Zeta Run", "Kestrel Clone"]);
     expect(screen.getByRole("button", { name: /^All\s*6$/ })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: /Needs attention\s*3/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Running\s*1/ })).toBeInTheDocument();
@@ -77,7 +77,7 @@ describe("the list", () => {
     const running = within(card("Runner Up"));
     expect(running.getByRole("button", { name: "Running: Runner Up" })).toBeDisabled();
     expect(running.getByRole("button", { name: /Frame gen: MAKO FG · Adaptive 120 FPS/ })).toBeInTheDocument();
-    expect(within(card("Hades Clone")).getByRole("button", { name: "Set up: Hades Clone" })).toBeInTheDocument();
+    expect(within(card("Kestrel Clone")).getByRole("button", { name: "Set up: Kestrel Clone" })).toBeInTheDocument();
   });
 
   it("shows the update's from and to versions from scaler.info", async () => {
@@ -108,8 +108,8 @@ describe("search and filters", () => {
   it("searches by title or id, and offers to clear when nothing matches", async () => {
     const { user } = await open();
     await waitFor(() => expect(titles()).toHaveLength(6));
-    await user.type(screen.getByRole("searchbox"), "hades");
-    await waitFor(() => expect(titles()).toEqual(["Hades Clone"]));
+    await user.type(screen.getByRole("searchbox"), "kestrel");
+    await waitFor(() => expect(titles()).toEqual(["Kestrel Clone"]));
     await user.clear(screen.getByRole("searchbox"));
     await user.type(screen.getByRole("searchbox"), "zzzz");
     expect(await screen.findByText("No matching games")).toBeInTheDocument();
@@ -126,7 +126,7 @@ describe("search and filters", () => {
     await user.click(screen.getByRole("button", { name: /^All/ }));
     await user.click(screen.getByRole("button", { name: /^Steam/ }));
     await user.click(screen.getByRole("button", { name: /^Heroic/ }));
-    await waitFor(() => expect(titles()).toEqual(["Hades Clone"]));
+    await waitFor(() => expect(titles()).toEqual(["Kestrel Clone"]));
   });
 
   it("focuses the search with Ctrl+F and /", async () => {
@@ -335,7 +335,7 @@ describe("actions", () => {
 
   it("Set up expands the card", async () => {
     const { user } = await open();
-    await user.click(await screen.findByRole("button", { name: "Set up: Hades Clone" }));
+    await user.click(await screen.findByRole("button", { name: "Set up: Kestrel Clone" }));
     expect(window.location.hash).toContain("game=lutris%3A4");
     expect(await screen.findByTestId("panel-upscale")).toBeInTheDocument();
   });

@@ -17,9 +17,9 @@ describe("the activity log entries", () => {
       "log-1",
       now,
       en,
-      (id) => (id === "steam:1" ? "Elden Ring" : undefined),
+      (id) => (id === "steam:1" ? "Thornveil Crown" : undefined),
     );
-    expect(entry).toEqual({ id: "log-1", time: "03:04:05", game: "Elden Ring", message: "scaler.apply done", level: "info" });
+    expect(entry).toEqual({ id: "log-1", time: "03:04:05", game: "Thornveil Crown", message: "scaler.apply done", level: "info" });
   });
 
   it("marks a failure as an error and keeps the code as the monospace detail", () => {

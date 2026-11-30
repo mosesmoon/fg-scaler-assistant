@@ -192,8 +192,8 @@ describe("the first-run guide", () => {
       sources: [{ tool: "mako_assistant", path: "/home/user/.config/mako-assistant/state.json", status: "imported" as never }],
       imported: [
         { tool: "mako_assistant", item: { kind: "language" } },
-        { tool: "mako_assistant", item: { kind: "mako_game", game: "steam:1245620" } },
-        { tool: "mako_assistant", item: { kind: "mako_game", game: "steam:1091500" } },
+        { tool: "mako_assistant", item: { kind: "mako_game", game: "steam:910001" } },
+        { tool: "mako_assistant", item: { kind: "mako_game", game: "steam:910002" } },
       ],
       skipped: [{ tool: "scaler_assistant", item: { kind: "theme" }, reason: { kind: "already_set" } }],
     });

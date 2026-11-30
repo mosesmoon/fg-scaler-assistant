@@ -59,13 +59,13 @@ describe("useRpc", () => {
   it("accepts a predicate as a trigger", async () => {
     const transport = testTransport();
     const { result } = renderHook(
-      () => useRpc("games.counts", {}, { refetchOn: [(event) => event.type === "game_changed" && event.id === "steam:1245620"] }),
+      () => useRpc("games.counts", {}, { refetchOn: [(event) => event.type === "game_changed" && event.id === "steam:910001"] }),
       { wrapper: clientWrapper(transport) },
     );
     await waitFor(() => expect(result.current.data).toBeDefined());
     act(() => transport.emit({ type: "game_changed", id: "other" }));
     expect(transport.calls).toHaveLength(1);
-    act(() => transport.emit({ type: "game_changed", id: "steam:1245620" }));
+    act(() => transport.emit({ type: "game_changed", id: "steam:910001" }));
     await waitFor(() => expect(transport.calls).toHaveLength(2));
   });
 
@@ -73,13 +73,13 @@ describe("useRpc", () => {
     const transport = testTransport();
     const { result, rerender } = renderHook(({ id }) => useRpc("games.get", { id }), {
       wrapper: clientWrapper(transport),
-      initialProps: { id: "steam:1245620" },
+      initialProps: { id: "steam:910001" },
     });
-    await waitFor(() => expect(result.current.data?.display_title).toBe("Elden Ring"));
-    rerender({ id: "steam:1091500" });
-    expect(result.current.data?.display_title).toBe("Elden Ring");
+    await waitFor(() => expect(result.current.data?.display_title).toBe("Thornveil Crown"));
+    rerender({ id: "steam:910002" });
+    expect(result.current.data?.display_title).toBe("Thornveil Crown");
     expect(result.current.fetching).toBe(true);
-    await waitFor(() => expect(result.current.data?.display_title).toBe("Cyberpunk 2077"));
+    await waitFor(() => expect(result.current.data?.display_title).toBe("Chromeline 2099"));
   });
 
   it("never lets a slow old answer overwrite a newer one", async () => {
@@ -203,7 +203,7 @@ describe("useGames", () => {
     const before = transport.calls.length;
     act(() => transport.emit({ type: "games_rescanned" }));
     await waitFor(() => expect(transport.calls.length).toBe(before + 2));
-    act(() => transport.emit({ type: "game_changed", id: "steam:1245620" }));
+    act(() => transport.emit({ type: "game_changed", id: "steam:910001" }));
     await waitFor(() => expect(transport.calls.length).toBe(before + 4));
   });
 
@@ -211,8 +211,8 @@ describe("useGames", () => {
     const transport = testTransport();
     const { result } = renderHook(() => useGames(), { wrapper: clientWrapper(transport) });
     await waitFor(() => expect(result.current.games.length).toBeGreaterThan(1));
-    act(() => result.current.setFilter({ query: "cyber" }));
-    await waitFor(() => expect(result.current.games.map((game) => game.display_title)).toEqual(["Cyberpunk 2077"]));
+    act(() => result.current.setFilter({ query: "chrome" }));
+    await waitFor(() => expect(result.current.games.map((game) => game.display_title)).toEqual(["Chromeline 2099"]));
     expect(result.current.filtered).toBe(true);
     // the chip counts stay over the whole list
     expect(result.current.counts?.all).toBe(fixtureGames.length);

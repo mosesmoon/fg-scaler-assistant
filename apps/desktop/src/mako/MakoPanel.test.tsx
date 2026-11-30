@@ -63,7 +63,7 @@ describe("layout and setting sets", () => {
     const switcher = screen.getByRole("radiogroup", { name: "Settings set being edited" });
     expect(within(switcher).getByRole("radio", { name: /Docked/ })).toBeChecked();
     expect(screen.getByText("MAKO is using: Docked (AC)")).toBeInTheDocument();
-    expect(screen.getByText("Profile “elden-ring”")).toBeInTheDocument();
+    expect(screen.getByText("Profile “thornveil-crown”")).toBeInTheDocument();
     expect(screen.queryByTestId("mako-running")).not.toBeInTheDocument();
   });
 
@@ -250,7 +250,7 @@ describe("staging", () => {
     await user.click(screen.getByRole("switch", { name: "Smooth cadence" }));
     expect(bar()).toBeInTheDocument();
     const Wrapper = clientWrapper(transport, "en");
-    const other: GameDto = { ...idle, id: "steam:1091500", mako_managed: false };
+    const other: GameDto = { ...idle, id: "steam:910002", mako_managed: false };
     view.rerender(
       <Wrapper>
         <RouterProvider firstRun={false}>

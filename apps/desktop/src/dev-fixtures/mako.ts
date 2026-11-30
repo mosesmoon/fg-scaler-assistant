@@ -241,7 +241,7 @@ const fixture: DevFixture = ({ games }) => {
       const generation: Gen = "V5_0";
       return {
         game: id,
-        profile: "elden-ring",
+        profile: "thornveil-crown",
         generation: GENERATION[generation],
         capabilities: {
           mako_fg: true,
@@ -287,7 +287,7 @@ const fixture: DevFixture = ({ games }) => {
         changed.push(key);
       }
       const restart = changed.some((key) => makoSchema.some((entry) => entry.fields.some((candidate) => candidate.id === key && candidate.needs_restart)));
-      return { profile: "elden-ring", power_set, changed, needs_restart: restart };
+      return { profile: "thornveil-crown", power_set, changed, needs_restart: restart };
     },
     "mako.shaders": ({ id }) => shadersOf(stateOf(id)),
     "mako.set_shaders": ({ id, enabled }) => {
