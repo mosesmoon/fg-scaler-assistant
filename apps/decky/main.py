@@ -511,6 +511,23 @@ async def read_version(make_spec: Callable[[], LaunchSpec]) -> Optional[str]:
     return text.split()[-1]
 
 
+def read_warning_file(path: Any, home: str) -> Optional[str]:
+    """The contents of ``path`` when it is a ``WARNING.txt`` of at most 64 KiB under ``home``."""
+    if not isinstance(path, str) or os.path.basename(path) != "WARNING.txt":
+        return None
+    try:
+        real = os.path.realpath(path)
+        root = os.path.realpath(home)
+        if os.path.commonpath([real, root]) != root or not os.path.isfile(real):
+            return None
+        if os.path.getsize(real) > 64 * 1024:
+            return None
+        with open(real, "rb") as handle:
+            return handle.read().decode("utf-8", "replace")
+    except (OSError, ValueError):
+        return None
+
+
 # ---- the Decky plugin class --------------------------------------------------------------------
 
 class Plugin:
@@ -554,6 +571,17 @@ class Plugin:
         except Exception as error:  # noqa: BLE001
             decky.logger.exception("rpc %s", method)
             return failure("internal", detail=str(error))
+
+    async def read_warning(self, path: Any) -> Dict[str, Any]:
+        """The text of an upstream ``WARNING.txt`` that the backend named in a confirmation.
+
+        The panel cannot read files. Only a file called ``WARNING.txt`` inside the deck user's home,
+        at most 64 KiB, is returned: nothing else can be read through this.
+        """
+        text = read_warning_file(path, user_home())
+        if text is None:
+            return failure("not_found", {"kind": "file", "id": "WARNING.txt"})
+        return {"ok": True, "text": text}
 
     async def backend_info(self) -> Dict[str, Any]:
         """The backend's version (``--version``), for the settings page."""

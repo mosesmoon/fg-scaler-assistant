@@ -404,6 +404,44 @@ class BackendInfoTests(AdapterTestCase):
         self.assertEqual(info["error"]["code"], "backend_unavailable")
 
 
+class ReadWarningTests(AdapterTestCase):
+    def write(self, relative, text="Do not use online.\n"):
+        path = os.path.join(self.home, relative)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        return path
+
+    async def test_a_warning_file_in_the_home_is_returned(self):
+        path = self.write(".local/share/fg-scaler-assistant/components/lossy/WARNING.txt")
+        self.assertEqual(await self.plugin.read_warning(path), {"ok": True, "text": "Do not use online.\n"})
+
+    async def test_other_file_names_are_refused(self):
+        path = self.write("notes.txt")
+        self.assertFalse((await self.plugin.read_warning(path))["ok"])
+
+    async def test_files_outside_the_home_are_refused(self):
+        outside = os.path.join(self.root, "outside", "WARNING.txt")
+        os.makedirs(os.path.dirname(outside))
+        with open(outside, "w") as handle:
+            handle.write("x")
+        self.assertFalse((await self.plugin.read_warning(outside))["ok"])
+
+    async def test_a_link_out_of_the_home_is_refused(self):
+        outside = os.path.join(self.root, "secret.txt")
+        with open(outside, "w") as handle:
+            handle.write("x")
+        link = os.path.join(self.home, "WARNING.txt")
+        os.symlink(outside, link)
+        self.assertFalse((await self.plugin.read_warning(link))["ok"])
+
+    async def test_big_or_missing_files_and_wrong_types_are_refused(self):
+        big = self.write("big/WARNING.txt", "x" * (65 * 1024))
+        self.assertFalse((await self.plugin.read_warning(big))["ok"])
+        self.assertFalse((await self.plugin.read_warning(os.path.join(self.home, "none", "WARNING.txt")))["ok"])
+        self.assertFalse((await self.plugin.read_warning(None))["ok"])
+
+
 class ReplyMappingTests(unittest.TestCase):
     def test_a_result(self):
         self.assertEqual(main.reply_from_message({"jsonrpc": "2.0", "id": 1, "result": [1, 2]}), {"ok": True, "result": [1, 2]})

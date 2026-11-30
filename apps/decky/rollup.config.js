@@ -22,6 +22,7 @@ import externalGlobals from "rollup-plugin-external-globals";
 import importAssets from "rollup-plugin-import-assets";
 
 const manifest = JSON.parse(readFileSync(new URL("./plugin.json", import.meta.url), "utf-8"));
+const pkg = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf-8"));
 
 const esbuildTypeScript = () => ({
   name: "fgsa-esbuild-typescript",
@@ -90,6 +91,7 @@ export default {
     replace({
       preventAssignment: false,
       "process.env.NODE_ENV": JSON.stringify(process.env.NODE_ENV || "production"),
+      __FGSA_VERSION__: JSON.stringify(pkg.version),
     }),
     importAssets({ publicPath: `http://127.0.0.1:1337/plugins/${manifest.name}/` }),
   ],
