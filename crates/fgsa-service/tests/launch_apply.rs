@@ -179,6 +179,7 @@ struct Fake {
 struct FakeInner {
     cef: bool,
     options: BTreeMap<u32, String>,
+    shortcut_options: BTreeMap<u32, String>,
     reject_set: bool,
     /// The proc folder to remove when Steam is asked to shut down; `None` never closes.
     closes: Option<PathBuf>,
@@ -190,6 +191,23 @@ impl Fake {
         let mut inner = self.inner.lock().unwrap();
         inner.cef = true;
         inner.options = options.iter().map(|(a, o)| (*a, o.to_string())).collect();
+    }
+
+    fn live_shortcut(&self, app: u32) -> Option<String> {
+        self.inner
+            .lock()
+            .unwrap()
+            .shortcut_options
+            .get(&app)
+            .cloned()
+    }
+
+    fn seed_shortcut(&self, app: u32, options: &str) {
+        self.inner
+            .lock()
+            .unwrap()
+            .shortcut_options
+            .insert(app, options.to_owned());
     }
 
     fn reject_set(&self) {
@@ -229,6 +247,24 @@ impl SystemActions for Fake {
             return Err(CefError::Mismatch { app_id });
         }
         inner.options.insert(app_id, options.to_owned());
+        Ok(())
+    }
+
+    fn cef_get_shortcut_launch_options(
+        &self,
+        app_ids: &[u32],
+    ) -> Result<BTreeMap<u32, String>, CefError> {
+        let inner = self.inner.lock().unwrap();
+        Ok(app_ids
+            .iter()
+            .filter_map(|id| inner.shortcut_options.get(id).map(|o| (*id, o.clone())))
+            .collect())
+    }
+
+    fn cef_set_shortcut_launch_options(&self, app_id: u32, options: &str) -> Result<(), CefError> {
+        let mut inner = self.inner.lock().unwrap();
+        inner.calls.push(format!("set-shortcut {app_id} {options}"));
+        inner.shortcut_options.insert(app_id, options.to_owned());
         Ok(())
     }
 
@@ -651,17 +687,114 @@ fn steam_with_a_client_takes_the_change_live() {
 }
 
 #[test]
-fn a_shortcut_is_file_only_even_when_the_client_is_reachable() {
+fn a_shortcut_takes_the_change_through_the_client_while_steam_runs() {
     let fx = Fx::new();
     fx.steam();
     fx.steam_process();
     let (mut service, fake) = fx.service();
     fake.with_cef(&[]);
+    fake.seed_shortcut(SHORTCUT_2, "ENV=1 %command% --x");
+    let before = fs::read(fx.shortcuts_vdf()).unwrap();
+    for (sid, original) in [(SHORTCUT_1, ""), (SHORTCUT_2, "ENV=1 %command% --x")] {
+        let id = gid(&format!("shortcut:{sid}"));
+        assert!(service.check_launch_writable(&id).is_ok());
+        let report = service.apply_launch(&id, add_mako(&fx)).unwrap();
+        assert_eq!(report.route, Some(ApplyRoute::Live));
+        let live = fake.live_shortcut(sid).unwrap();
+        assert!(live.contains("mako-launch"), "{live}");
+        // A second edit sees the first one through the client.
+        service.apply_launch(&id, add_dll("winmm.dll")).unwrap();
+        let live = fake.live_shortcut(sid).unwrap();
+        assert!(
+            live.contains("mako-launch") && live.contains("winmm"),
+            "{live}"
+        );
+        assert!(service.launch_view(&id).unwrap().has_mako_wrapper);
+        assert!(!service.state().games.is_empty());
+        service.apply_launch(&id, remove_dll("winmm.dll")).unwrap();
+        service
+            .apply_launch(&id, LaunchChange::RemoveMakoWrapper)
+            .unwrap();
+        assert_eq!(fake.live_shortcut(sid).unwrap(), original);
+    }
+    assert_eq!(
+        fs::read(fx.shortcuts_vdf()).unwrap(),
+        before,
+        "the file is left to Steam"
+    );
+    assert!(service.state().games.is_empty());
+    assert!(fake.calls().iter().all(|c| c.starts_with("set-shortcut ")));
+}
+
+#[test]
+fn shortcut_fragments_commute_through_the_client() {
+    let fx = Fx::new();
+    fx.steam();
+    fx.steam_process();
+    let (mut service, fake) = fx.service();
+    fake.with_cef(&[]);
+    fake.seed_shortcut(SHORTCUT_2, "ENV=1 %command% --x");
+    let before = fs::read(fx.shortcuts_vdf()).unwrap();
+    for sid in [SHORTCUT_1, SHORTCUT_2] {
+        let original = fake.live_shortcut(sid).unwrap_or_default();
+        let id = gid(&format!("shortcut:{sid}"));
+        for wrapper_first in [true, false] {
+            for remove_first in [true, false] {
+                let adds = if wrapper_first {
+                    [add_mako(&fx), add_dll("winmm.dll")]
+                } else {
+                    [add_dll("winmm.dll"), add_mako(&fx)]
+                };
+                for change in adds {
+                    service.apply_launch(&id, change).unwrap();
+                }
+                let removes = if remove_first {
+                    [LaunchChange::RemoveMakoWrapper, remove_dll("winmm.dll")]
+                } else {
+                    [remove_dll("winmm.dll"), LaunchChange::RemoveMakoWrapper]
+                };
+                for change in removes {
+                    service.apply_launch(&id, change).unwrap();
+                }
+                assert_eq!(
+                    fake.live_shortcut(sid).unwrap_or_default(),
+                    original,
+                    "{sid} wf={wrapper_first} rf={remove_first}"
+                );
+                assert!(service.state().games.is_empty());
+            }
+        }
+    }
+    assert_eq!(fs::read(fx.shortcuts_vdf()).unwrap(), before);
+}
+
+#[test]
+fn a_shortcut_without_a_client_while_steam_runs_is_refused_and_nothing_changes() {
+    let fx = Fx::new();
+    fx.steam();
+    fx.steam_process();
+    let (mut service, fake) = fx.service();
     let id = gid(&format!("shortcut:{SHORTCUT_1}"));
     let before = fs::read(fx.shortcuts_vdf()).unwrap();
     let err = service.apply_launch(&id, add_mako(&fx)).unwrap_err();
     assert!(matches!(err, LaunchError::SteamMustClose));
     assert_eq!(fs::read(fx.shortcuts_vdf()).unwrap(), before);
+    assert!(fake.calls().is_empty());
+    assert!(service.state().games.is_empty());
+}
+
+#[test]
+fn a_shortcut_with_steam_closed_is_written_to_the_file() {
+    let fx = Fx::new();
+    fx.steam();
+    let (mut service, fake) = fx.service();
+    fake.with_cef(&[]);
+    let id = gid(&format!("shortcut:{SHORTCUT_1}"));
+    let report = service.apply_launch(&id, add_mako(&fx)).unwrap();
+    assert_eq!(report.route, Some(ApplyRoute::File));
+    let shortcuts = fgsa_steam::shortcuts::read_shortcuts(&fx.shortcuts_vdf()).unwrap();
+    let written = shortcuts.iter().find(|s| s.app_id == SHORTCUT_1).unwrap();
+    assert!(written.launch_options.contains("mako-launch"));
     assert!(fake.calls().is_empty());
 }
 
