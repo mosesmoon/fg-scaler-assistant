@@ -135,6 +135,22 @@ describe("the games page: slots, MAKO and the upscaler", () => {
     await waitFor(() => expect(callsTo(transport, "mako.enable")).toEqual([{ id: "steam:100" }]));
   });
 
+  it("says what it does while MAKO is being turned on", async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const transport = await open(alpha, {
+      "mako.enable": async () => {
+        await gate;
+        return { game: "steam:100", profile: "p", profile_created: true, processes: [], executables: [], warnings: [], launch: {} as never, combo_warning: null };
+      },
+    });
+    await user.click(await screen.findByRole("switch", { name: "Use MAKO in this game" }));
+    expect(await screen.findByText("Turning on MAKO…")).toBeInTheDocument();
+    release();
+    await waitFor(() => expect(callsTo(transport, "mako.enable")).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByText("Turning on MAKO…")).not.toBeInTheDocument());
+  });
+
   it("turns MAKO off with the switch", async () => {
     const transport = await open(beta, { "mako.disable": () => ({ game: "steam:200", launch: [], profile_removed: null }) });
     const toggle = await screen.findByRole("switch", { name: "Use MAKO in this game" });

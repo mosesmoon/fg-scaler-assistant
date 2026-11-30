@@ -182,7 +182,10 @@ mod tests {
         let keys = progress_keys();
         for method in WRITE_STEPS {
             let spec = lookup(method).expect("a method of the table");
-            assert!(spec.mutates && !spec.long_running, "{method} is a plain write");
+            assert!(
+                spec.mutates && !spec.long_running,
+                "{method} is a plain write"
+            );
             assert!(keys.contains(&start_key(method)));
         }
     }
