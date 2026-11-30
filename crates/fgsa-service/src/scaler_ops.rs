@@ -46,8 +46,8 @@ use fgsa_scaler::anrfg::{self, AnrError, AnrRunner, ModelSize};
 use fgsa_scaler::bridge::Bridge;
 use fgsa_scaler::dlloverride;
 use fgsa_scaler::foreign::{
-    self, ForeignError, ForeignInstall, ForeignKind, FragmentKind, IniRestore, TakeoverPlan,
-    TakeoverStep,
+    self, Confidence, ForeignError, ForeignInstall, ForeignKind, FragmentKind, IniRestore,
+    TakeoverPlan, TakeoverStep,
 };
 use fgsa_scaler::helixsr::{self, HelixSrFolder, Layout as HxLayout, Problem};
 use fgsa_scaler::hx_install::{self, HxInputs, HxInstallError, HxWay};
@@ -84,8 +84,8 @@ use crate::dto::{
     WarningDto, WorkKind, Working,
 };
 use crate::games::{Availability as GameAvailability, Game, GameId};
-use crate::launch_apply::{ApplyReport, LaunchChange, LaunchError};
-use crate::{Service, ServiceEnv, WarningKey};
+use crate::launch_apply::{ApplyOutcome, ApplyReport, LaunchChange, LaunchError};
+use crate::{RecordKind, Service, ServiceEnv, WarningKey};
 
 /// Where the manifest is fetched from by default.
 pub const MANIFEST_URL: &str =
@@ -1400,10 +1400,32 @@ pub(crate) fn current_install(layout: &GameLayout) -> Option<Installed> {
 /// True when a foreign install found by the scan is really one of this tool's (ANR FG with this
 /// tool's record).
 pub(crate) fn foreign_is_ours(found: &ForeignInstall, layout: Option<&GameLayout>) -> bool {
-    found.kind == ForeignKind::AnrFg
-        && layout
-            .and_then(anrfg::state)
-            .is_some_and(|anr| anr.record.is_some())
+    let Some(layout) = layout else {
+        return false;
+    };
+    match found.kind {
+        ForeignKind::AnrFg => anrfg::state(layout).is_some_and(|anr| anr.record.is_some()),
+        // `foreign` reports the DLL of a HelixSR install this tool recorded as an unrecorded
+        // drop-in (low confidence); it is this tool's install.
+        ForeignKind::HelixSrDropIn
+        | ForeignKind::HelixSrScaler
+        | ForeignKind::OptiHelix
+        | ForeignKind::OptiScaler => {
+            found.confidence == Confidence::Low && {
+                let hx = hx_install::hx_state(layout, None);
+                hx.way.is_some() && installed_by_us(&hx.installed_by)
+            }
+        }
+        _ => false,
+    }
+}
+
+/// True for an "installed by" text of this tool or the Python tool.
+fn installed_by_us(by: &str) -> bool {
+    let lower = by.to_lowercase();
+    ["scaler assistant", "scaler-assistant", "fg-scaler"]
+        .iter()
+        .any(|name| lower.contains(name))
 }
 
 /// What an engine installed.
@@ -2341,7 +2363,10 @@ impl Service {
                 }
             }
         }
-        if let Some(old) = current.as_ref().and_then(Installed::override_name)
+        if let Some(old) = current
+            .as_ref()
+            .and_then(Installed::override_name)
+            .filter(|dll| self.dll_recorded(id, dll))
             && override_add
                 .as_deref()
                 .is_none_or(|add| !add.eq_ignore_ascii_case(&old))
@@ -2605,7 +2630,13 @@ impl Service {
                 },
             )?);
         }
-        if let Some(dll) = remove.filter(|r| add.is_none_or(|a| !a.eq_ignore_ascii_case(r))) {
+        let added = reports
+            .first()
+            .is_some_and(|r| r.outcome == ApplyOutcome::Added);
+        if let Some(dll) = remove
+            .filter(|r| add.is_none_or(|a| !a.eq_ignore_ascii_case(r)))
+            .filter(|r| self.dll_recorded(id, r))
+        {
             match self.apply_launch(
                 id,
                 LaunchChange::RemoveDllOverride {
@@ -2614,7 +2645,7 @@ impl Service {
             ) {
                 Ok(report) => reports.push(report),
                 Err(error) => {
-                    if let Some(added) = add {
+                    if let Some(added) = add.filter(|_| added) {
                         let _ = self.apply_launch(
                             id,
                             LaunchChange::RemoveDllOverride {
@@ -2627,6 +2658,37 @@ impl Service {
             }
         }
         Ok(reports)
+    }
+
+    /// True when this tool's launch record on the game's write target is for `dll` (only what
+    /// this tool added is taken out; an entry the user had stays).
+    fn dll_recorded(&self, id: &GameId, dll: &str) -> bool {
+        let Some(game) = self.game(id) else {
+            return false;
+        };
+        let Some(target) = game.write_target() else {
+            return false;
+        };
+        let Some(stored) = self
+            .state
+            .record_for(game)
+            .and_then(|r| r.launch_for(&target.id))
+            .and_then(|l| l.dll_override.as_ref())
+        else {
+            return false;
+        };
+        let recorded = match stored.kind {
+            RecordKind::SteamOverride => stored
+                .decode::<fgsa_scaler::dlloverride::OverrideRecord>()
+                .ok()
+                .map(|r| r.dll),
+            RecordKind::LauncherEnv => stored
+                .decode::<fgsa_launchers::heroic_write::EnvRecord>()
+                .ok()
+                .map(|r| r.dll),
+            _ => None,
+        };
+        recorded.is_some_and(|r| dlloverride::base(&r) == dlloverride::base(dll))
     }
 
     /// Installs a backend through its engine.
@@ -2781,7 +2843,10 @@ impl Service {
         let (game, layout) = self.work_game(id)?;
         self.ensure_not_running(&game)?;
         let current = current_install(&layout).ok_or(ScalerError::NotInstalled)?;
-        let launch = match current.override_name() {
+        let launch = match current
+            .override_name()
+            .filter(|dll| self.dll_recorded(id, dll))
+        {
             Some(_) => match self.check_launch_writable(id) {
                 Ok(()) => LaunchNeed::Writable,
                 Err(LaunchError::SteamMustClose) => LaunchNeed::SteamMustClose,
@@ -2824,7 +2889,8 @@ impl Service {
             let dll = removed
                 .override_remove
                 .clone()
-                .or_else(|| current.override_name());
+                .or_else(|| current.override_name())
+                .filter(|dll| self.dll_recorded(id, dll));
             let mut reports = Vec::new();
             let mut failure = None;
             if launch != LaunchNeed::None
@@ -4162,7 +4228,44 @@ pub(crate) fn fresh_layout(game: &Game) -> Option<GameLayout> {
         return None;
     }
     let folder = game.folder.as_ref()?;
-    Some(detect_layout(folder, &game.launch_entries))
+    let mut layout = detect_layout(folder, &game.launch_entries);
+    correct_layout(&mut layout);
+    Some(layout)
+}
+
+/// `layout::detect_layout` takes a folder holding `OptiScaler.ini` for the `.exe` folder, also
+/// `fgsa-takeover-backup/` where a takeover moved another tool's `OptiScaler.ini`. That folder
+/// always lies beside the `.exe`: its parent is the real `.exe` folder. True when corrected.
+fn correct_layout(layout: &mut GameLayout) -> bool {
+    let Some(exe_dir) = layout.exe_dir.clone() else {
+        return false;
+    };
+    let Some(at) = exe_dir.ancestors().find(|dir| {
+        dir.file_name()
+            .is_some_and(|n| n == foreign::TAKEOVER_BACKUP_DIR)
+    }) else {
+        return false;
+    };
+    layout.exe_dir = at.parent().map(Path::to_path_buf);
+    if layout.exe.as_deref().is_some_and(|exe| exe.starts_with(at)) {
+        layout.exe = None;
+    }
+    true
+}
+
+/// Corrects the layouts of a scan (see [`correct_layout`]) and finds the other tools' installs
+/// again for the games whose layout changed.
+pub(crate) fn correct_layouts(games: &mut [Game]) {
+    for game in games {
+        let Some(layout) = game.layout.as_mut() else {
+            continue;
+        };
+        if correct_layout(layout)
+            && let (Some(exe), Some(folder)) = (layout.exe_dir.clone(), game.folder.clone())
+        {
+            game.foreign = foreign::detect_foreign(&exe, &folder);
+        }
+    }
 }
 
 /// The last `cap` bytes of a file as text, and whether the file is longer.

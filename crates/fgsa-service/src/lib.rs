@@ -873,6 +873,7 @@ impl Service {
     /// Scans every launcher, updates the layout cache and the scan time, and saves the state.
     pub fn scan(&mut self) -> Result<&ScanResult, ServiceError> {
         let mut result = games::scan(&self.env, &mut self.state, &self.compat);
+        scaler_ops::correct_layouts(&mut result.games);
         result
             .warnings
             .extend(scaler_ops::interrupted_installs(&result.games));
