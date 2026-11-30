@@ -194,7 +194,7 @@ key：`mako-renderer`（含 flatpak bundle、arch pkg）、`optiscaler`、`optis
 | 8a | T78a T80 T81 T82 | ✅ 完成並合併（sonnet×3、haiku×1；合併後 Rust 1306 項、前端 816 項測試通過）|
 | 8b | T78b T84 | 完成（2026-12-01 合併；整合關卡通過：Rust 1308、桌面 536、Decky 150、UI 149、Decky Python 45） |
 
-| 9 | T90 | 待辦 |
+| 9 | T90 T90a | 完成（2026-12-01；協調者 + sonnet×1；整合關卡通過：Rust 1311、桌面 540、Decky 151、UI 150、Decky Python 45） |
 
 G1（UI/UX 設計審核）：**已核准（2026-11-30）**。使用者回覆「設計可以，可以執行」；12 項待決定事項全部採用設計建議的做法。審核頁：https://claude.ai/artifact/RqL8hg4XYD9GmyuXqt93wN
 
@@ -380,3 +380,13 @@ G1（UI/UX 設計審核）：**已核准（2026-11-30）**。使用者回覆「�
 - **「GPU」用語**（協調者）：13 個訊息檔共 43 行，英文統一為 "graphics card"、中文統一為「顯示卡」（含 MAKO 的 "GPU Headroom" → "Graphics card headroom"／「顯示卡餘裕」，與上游名稱不同）。新增 `packages/ui/src/i18n/terms.test.ts` 防止回流。
 - **T85（sonnet，未升級）**：接手安裝、MAKO 啟用、MAKO 匯入的專屬進度文字。這三個是一般 `write` 方法，沒有進度事件通道；改成 `long` 會動到線上參數與十個以上檔案，所以採較小做法：在 `keys.rs` 登記 `progress.<method>.start` 三個鍵，由介面在呼叫時自行顯示。**未涵蓋**：升頻面板、詳細資訊與工具頁裡的同三個呼叫（各有自己的忙碌顯示）、Decky 的 MAKO 頁。
 - 合併後整合關卡通過：Rust 1309、桌面 539、Decky 151、UI 150、Decky Python 45。受用語影響的 6 張成品截圖已重拍。
+
+### 波次 9 最終驗證（2026-12-01）
+- **T90a（sonnet／high，未升級）**：`crates/fgsa-backend/tests/e2e.rs`，只透過 `Backend::call` 在假資料樹上跑完整流程：掃描 → Heroic 遊戲與 Steam 捷徑合併 → MAKO + FSR 4.1 Lite → 換成 OptiScaler+HelixSR → Heroic 遊戲套用 FSR 3（寫入 Heroic 設定，不寫捷徑）→ 全部移除後逐位元組還原。未發現產品缺陷，沒有 `#[ignore]`。
+  - 逐位元組比對排除：工具自己的狀態與資料目錄、設定檔旁的 `.fgsa.bak` 備份、MAKO 的 `profile-metadata.json`（建立第一個設定檔時產生，移除後只剩預設 `mako`）。
+  - 未涵蓋：Steam 執行中（CEF 即時寫入）、Flatpak、Lutris；遊戲在 `localconfig.vdf` 原本沒有項目時，移除後會留下一個空的 `LaunchOptions`（既有行為，非逐位元組還原）。
+- **實機啟動（協調者）**：release 版在 Xvfb、隔離的空白家目錄下啟動成功，真實後端；偵測到顯示卡與系統套件安裝的 MAKO Renderer 4.6.0；首次啟動引導走到第 3 步；X11 視窗類別 `fgsa-desktop` 與 `StartupWMClass` 一致。
+- **啟動時發現並修正**：
+  - 介面語言取自 WebKit 的 `navigator.languages`（跟 `LC_CTYPE`），在 `LANG=zh_TW`、`LC_CTYPE=en_US` 的桌面顯示英文。改為由殼層回報訊息語系（`LANGUAGE`→`LC_ALL`→`LC_MESSAGES`→`LANG`），浮水印視窗經共用儲存取得。
+  - `log.mako.sync.ok` 在沒有變更時仍顯示「已更新」，改為「已檢查 MAKO 設定檔」。
+- **未做**：未以使用者真實家目錄啟動（會觸發一次性舊資料匯入）；未按下載；Wayland 原生、浮水印實際顯示、Decky 實機、AppImage（缺 `squashfs-tools`）皆未驗證。見 `docs/verification-checklist.zh-TW.md`。
