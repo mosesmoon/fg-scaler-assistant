@@ -1227,6 +1227,27 @@ fn detect_anr(ctx: &mut Ctx) -> Vec<ForeignInstall> {
         return Vec::new();
     }
     let value = read_json(&record_path);
+    if dir.join(crate::anrfg::RECORD_FILE).is_file() {
+        // An ANR FG install this tool made (its own record sits beside it).
+        ctx.ours = true;
+        let proxy = read_json(&dir.join(crate::anrfg::RECORD_FILE))
+            .and_then(|v| {
+                v.get("proxy")
+                    .and_then(Value::as_str)
+                    .map(str::to_lowercase)
+            })
+            .or_else(|| {
+                value
+                    .as_ref()
+                    .and_then(|v| v.get("proxy"))
+                    .and_then(Value::as_str)
+                    .map(str::to_lowercase)
+            })
+            .unwrap_or_else(|| "dxgi.dll".to_owned());
+        ctx.explained.insert(proxy.clone());
+        ctx.ours_proxy = Some(proxy);
+        return Vec::new();
+    }
     let proxy = value
         .as_ref()
         .and_then(|v| v.get("proxy"))
@@ -1306,12 +1327,23 @@ fn detect_unexplained(ctx: &Ctx, found: &[ForeignInstall]) -> Vec<ForeignInstall
     }
     // HelixSR's drop-in with no record (a HelixSR DLL where the game's FSR DLL was).
     let covered: BTreeSet<&PathBuf> = found.iter().flat_map(|i| i.markers.iter()).collect();
+    let own_helix_record = [dir.join(HX_MARKER), dir.join(HX_FOLDER).join(HX_MARKER)]
+        .iter()
+        .any(|p| {
+            read_json(p)
+                .and_then(|v| {
+                    v.get("installed_by")
+                        .and_then(Value::as_str)
+                        .map(|by| matches!(owner_of(by), Owner::Ours))
+                })
+                .unwrap_or(false)
+        });
     for name in [
         "amd_fidelityfx_upscaler_dx12.dll",
         "amd_fidelityfx_dx12.dll",
     ] {
         let path = dir.join(name);
-        if !path.is_file() || covered.contains(&path) {
+        if !path.is_file() || covered.contains(&path) || own_helix_record {
             continue;
         }
         let sig = scan_signatures(&path);

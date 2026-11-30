@@ -1570,3 +1570,48 @@ fn a_leftover_that_changed_since_the_scan_is_skipped() {
     assert!(game.join("dxgi.dll.b").is_file());
     assert!(game.join("HelixSR/new.txt").is_file());
 }
+
+#[test]
+fn own_helixsr_dropin_records_are_not_foreign() {
+    for by in ["FG-Scaler Assistant 0.3.0", "Scaler Assistant 1.4"] {
+        let tmp = TestDir::new();
+        let game = tmp.join("Game");
+        write(game.join("game.exe"), b"MZ");
+        write(
+            game.join("amd_fidelityfx_upscaler_dx12.dll"),
+            helixsr_dll("1.9.3", true, b""),
+        );
+        write(
+            game.join("amd_fidelityfx_upscaler_dx12.original.dll"),
+            fake_dll(&["game ffx upscaler"]),
+        );
+        write(
+            game.join("HelixSR/helixsr-install.json"),
+            serde_json::to_string(&json!({
+                "helixsr": "1.9.3", "route": "direct",
+                "files": ["amd_fidelityfx_upscaler_dx12.dll"], "installed_by": by,
+            }))
+            .unwrap(),
+        );
+        assert!(detect_foreign(&game, &game).is_empty(), "{by}");
+    }
+}
+
+#[test]
+fn own_anr_fg_install_is_not_foreign() {
+    let tmp = TestDir::new();
+    let game = tmp.join("Game");
+    write(game.join("game.exe"), b"MZ");
+    write(game.join("dxgi.dll"), opti_dll());
+    write(game.join("OptiScaler.ini"), "[Upscalers]\n");
+    write(
+        game.join("OptiScaler/nr_fg_install.json"),
+        r#"{"originals": {}, "proxy": "dxgi.dll"}"#,
+    );
+    assert_eq!(detect_foreign(&game, &game).len(), 1);
+    write(
+        game.join(fgsa_scaler::anrfg::RECORD_FILE),
+        r#"{"version": 1, "proxy": "dxgi.dll"}"#,
+    );
+    assert!(detect_foreign(&game, &game).is_empty());
+}

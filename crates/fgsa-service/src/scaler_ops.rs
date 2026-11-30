@@ -46,8 +46,8 @@ use fgsa_scaler::anrfg::{self, AnrError, AnrRunner, ModelSize};
 use fgsa_scaler::bridge::Bridge;
 use fgsa_scaler::dlloverride;
 use fgsa_scaler::foreign::{
-    self, Confidence, ForeignError, ForeignInstall, ForeignKind, FragmentKind, IniRestore,
-    TakeoverPlan, TakeoverStep,
+    self, ForeignError, ForeignInstall, ForeignKind, FragmentKind, IniRestore, TakeoverPlan,
+    TakeoverStep,
 };
 use fgsa_scaler::helixsr::{self, HelixSrFolder, Layout as HxLayout, Problem};
 use fgsa_scaler::hx_install::{self, HxInputs, HxInstallError, HxWay};
@@ -1397,35 +1397,10 @@ pub(crate) fn current_install(layout: &GameLayout) -> Option<Installed> {
     }
 }
 
-/// True when a foreign install found by the scan is really one of this tool's (ANR FG with this
-/// tool's record).
-pub(crate) fn foreign_is_ours(found: &ForeignInstall, layout: Option<&GameLayout>) -> bool {
-    let Some(layout) = layout else {
-        return false;
-    };
-    match found.kind {
-        ForeignKind::AnrFg => anrfg::state(layout).is_some_and(|anr| anr.record.is_some()),
-        // `foreign` reports the DLL of a HelixSR install this tool recorded as an unrecorded
-        // drop-in (low confidence); it is this tool's install.
-        ForeignKind::HelixSrDropIn
-        | ForeignKind::HelixSrScaler
-        | ForeignKind::OptiHelix
-        | ForeignKind::OptiScaler => {
-            found.confidence == Confidence::Low && {
-                let hx = hx_install::hx_state(layout, None);
-                hx.way.is_some() && installed_by_us(&hx.installed_by)
-            }
-        }
-        _ => false,
-    }
-}
-
-/// True for an "installed by" text of this tool or the Python tool.
-fn installed_by_us(by: &str) -> bool {
-    let lower = by.to_lowercase();
-    ["scaler assistant", "scaler-assistant", "fg-scaler"]
-        .iter()
-        .any(|name| lower.contains(name))
+/// Kept only for the call in `dto.rs` (outside T54's file list): `detect_foreign` now leaves this
+/// tool's own installs out itself, so nothing found by the scan is ours.
+pub(crate) fn foreign_is_ours(_found: &ForeignInstall, _layout: Option<&GameLayout>) -> bool {
+    false
 }
 
 /// What an engine installed.
@@ -2175,11 +2150,7 @@ impl Service {
             GameAvailability::Unavailable(_) => Some(BackendBlock::GameUnavailable),
         };
         let current = layout.as_ref().and_then(current_install).map(|i| i.backend);
-        let foreign = game
-            .foreign
-            .iter()
-            .find(|f| !foreign_is_ours(f, layout.as_ref()))
-            .map(|f| ForeignToolKind::from(f.tool));
+        let foreign = game.foreign.first().map(|f| ForeignToolKind::from(f.tool));
         let mako = self
             .state
             .record_for(game)
@@ -3890,7 +3861,6 @@ impl Service {
         };
         let (install, plan) = found
             .iter()
-            .filter(|f| !foreign_is_ours(f, Some(&layout)))
             .map(|f| (f, foreign::takeover_plan(f)))
             .find(|(_, plan)| matches!(plan, TakeoverPlan::Steps { .. }))
             .ok_or(ScalerError::NothingToTakeOver)?;
