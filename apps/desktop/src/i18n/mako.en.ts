@@ -5,7 +5,7 @@ export default {
   "mako.loading": "Loading MAKO settings…",
   "mako.profile": "Profile “{name}”",
   "mako.intro":
-    "Most settings apply while the game runs; those tagged Restart apply the next time the game starts. This only changes this game's own profile, never the default profile “{name}”.",
+    "Most settings apply while the game runs; those tagged Restart apply the next time the game starts. This only changes this game's own profile “{name}”, never the default profile “mako”.",
   "mako.older": "Some options need MAKO Renderer 5.0 and are not shown for the installed version.",
 
   "mako.notManaged.title": "Turn on MAKO for this game first",

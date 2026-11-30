@@ -173,7 +173,7 @@ function Content() {
                 description={outdated
                   .slice(0, 4)
                   .map((game) => game.display_title)
-                  .join(", ")}
+                  .join(msg("common.listSeparator"))}
                 actions={
                   <Button variant="update" size="sm" icon="up" disabled={otherBusy} disabledReason={otherBusy ? msg("updates.busy") : undefined} onClick={updateAll.start}>
                     {msg("updates.updateTheseGames", { count: outdated.length })}

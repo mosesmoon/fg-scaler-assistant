@@ -75,12 +75,12 @@ export function FactsSection({ game }: { game: GameDto }) {
   rows.push({ key: msg("details.api"), value: game.api ? msg(`details.apiName.${game.api}`) : msg("details.apiUnknown") });
   rows.push({
     key: msg("details.builtinUpscaler"),
-    value: game.builtin_upscalers.length > 0 ? game.builtin_upscalers.map((name) => UPSCALER_NAMES[name]).join(", ") : msg("common.none"),
+    value: game.builtin_upscalers.length > 0 ? game.builtin_upscalers.map((name) => UPSCALER_NAMES[name]).join(msg("common.listSeparator")) : msg("common.none"),
   });
   rows.push({ key: msg("details.dlssFg"), value: game.dlss_frame_generation ? msg("common.yes") : msg("common.no") });
   rows.push({
     key: msg("details.antiCheat"),
-    value: game.anti_cheat.length > 0 ? game.anti_cheat.map((vendor) => msg(`details.anticheat.${vendor}`)).join(", ") : msg("common.none"),
+    value: game.anti_cheat.length > 0 ? game.anti_cheat.map((vendor) => msg(`details.anticheat.${vendor}`)).join(msg("common.listSeparator")) : msg("common.none"),
   });
   rows.push({ key: msg("details.platform"), value: msg(`details.platformName.${game.platform}`) });
   const makoProfile =

@@ -160,8 +160,8 @@ export function DangerSection({ game, onChanged }: PanelProps) {
           {finished && (failure !== null || stopped) ? (
             <Note tone="error" testId="details-danger-failed">
               {failure !== null ? msg("details.danger.failed") : msg("details.danger.stopped")}{" "}
-              {done.length > 0 ? msg("details.danger.wasDone", { steps: done.map((step) => name(step.id)).join(", ") }) : msg("details.danger.nothingDone")}{" "}
-              {notDone.length > 0 ? msg("details.danger.notDone", { steps: notDone.map((step) => name(step.id)).join(", ") }) : ""}
+              {done.length > 0 ? msg("details.danger.wasDone", { steps: done.map((step) => name(step.id)).join(msg("common.listSeparator")) }) : msg("details.danger.nothingDone")}{" "}
+              {notDone.length > 0 ? msg("details.danger.notDone", { steps: notDone.map((step) => name(step.id)).join(msg("common.listSeparator")) }) : ""}
             </Note>
           ) : null}
         </div>

@@ -199,7 +199,7 @@ export function useUpdateAll({ components, makoUpdate, games, titleOf, onChanged
                 <strong>{msg("updates.all.games", { count: games.length })}</strong>
               </p>
               <p className="fgsa-muted fgsa-small">
-                {names.slice(0, 6).join(", ")}
+                {names.slice(0, 6).join(msg("common.listSeparator"))}
                 {names.length > 6 ? msg("updates.all.more", { count: names.length - 6 }) : ""}
               </p>
             </div>

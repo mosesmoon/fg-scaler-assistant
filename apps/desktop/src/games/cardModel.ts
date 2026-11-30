@@ -195,13 +195,13 @@ export function metaText(game: Game, msg: MessageFunction): string[] {
   if (game.api) parts.push(msg(`games.api.${game.api}`));
   const upscalers = game.builtin_upscalers.map((upscaler) => msg(`games.builtin.${upscaler}`));
   if (game.dlss_frame_generation) upscalers.push(msg("games.builtin.dlssFg"));
-  parts.push(upscalers.length > 0 ? msg("games.builtin.some", { list: upscalers.join(", ") }) : msg("games.builtin.none"));
+  parts.push(upscalers.length > 0 ? msg("games.builtin.some", { list: upscalers.join(msg("common.listSeparator")) }) : msg("games.builtin.none"));
   return parts;
 }
 
 /** The names of the anti-cheat vendors, comma separated. */
 export function antiCheatNames(game: Game, msg: MessageFunction): string {
-  return game.anti_cheat.map((vendor) => msg(`games.ac.${vendor}`)).join(", ");
+  return game.anti_cheat.map((vendor) => msg(`games.ac.${vendor}`)).join(msg("common.listSeparator"));
 }
 
 /** The Steam App ID of a Steam entry (`steam:910001` gives `910001`). */

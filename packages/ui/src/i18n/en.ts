@@ -505,6 +505,7 @@ export const en = {
   "common.no": "No",
   "common.optional": "Optional",
   "common.valueOf": "{label}: {value}",
+  "common.listSeparator": ", ",
   "common.moreInfo": "More information",
   "common.disabledReason": "Unavailable: {reason}",
   "common.toast": "Notification",

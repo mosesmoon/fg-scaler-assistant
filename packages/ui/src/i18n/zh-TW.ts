@@ -499,6 +499,7 @@ export const zhTW: Readonly<Record<keyof typeof en, string>> = {
   "common.no": "否",
   "common.optional": "選用",
   "common.valueOf": "{label}：{value}",
+  "common.listSeparator": "、",
   "common.moreInfo": "更多資訊",
   "common.disabledReason": "無法使用：{reason}",
   "common.toast": "通知",

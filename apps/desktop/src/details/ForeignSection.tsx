@@ -21,7 +21,7 @@ export function ForeignSection({ game, onChanged }: PanelProps) {
   const [result, setResult] = useState<Result | null>(null);
 
   if (game.foreign.length === 0 && result === null) return null;
-  const tools = [...new Set(game.foreign.map((entry) => msg(`foreign.${entry.tool}`)))].join(", ");
+  const tools = [...new Set(game.foreign.map((entry) => msg(`foreign.${entry.tool}`)))].join(msg("common.listSeparator"));
 
   async function takeOver() {
     setAsking(false);

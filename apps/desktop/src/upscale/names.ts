@@ -75,7 +75,7 @@ const ANTI_CHEAT_KEYS: Record<AntiCheatVendor, string> = {
 
 /** The vendors of an anti-cheat list as one text: "Easy Anti-Cheat, BattlEye". */
 export function vendorList(msg: MessageFunction, vendors: ReadonlyArray<AntiCheatVendor>): string {
-  return vendors.map((vendor) => msg(ANTI_CHEAT_KEYS[vendor])).join(", ");
+  return vendors.map((vendor) => msg(ANTI_CHEAT_KEYS[vendor])).join(msg("common.listSeparator"));
 }
 
 const FOREIGN_KEYS: Record<ForeignToolKind, string> = {

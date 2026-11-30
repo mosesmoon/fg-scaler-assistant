@@ -277,7 +277,7 @@ function ScanResult({ summary, canUpscale, gpuName, migration, onRescan }: ScanP
                 : msg("firstrun.scan.imported", { items: migration.imported.length, games: importedGames })}
           </h3>
           <p>
-            {tools.length > 0 ? msg("firstrun.scan.importFrom", { tools: tools.map((tool) => msg(`firstrun.tool.${tool}`)).join(", ") }) : msg("firstrun.scan.noImportHelp")}
+            {tools.length > 0 ? msg("firstrun.scan.importFrom", { tools: tools.map((tool) => msg(`firstrun.tool.${tool}`)).join(msg("common.listSeparator")) }) : msg("firstrun.scan.noImportHelp")}
             {migration && migration.skipped.length > 0 ? ` ${msg("firstrun.scan.skipped", { count: migration.skipped.length })}` : ""}
           </p>
         </div>
