@@ -183,7 +183,8 @@ key：`mako-renderer`（含 flatpak bundle、arch pkg）、`optiscaler`、`optis
 | 4 | T32 T34 T35 T36 T37 T38 T39 T41 T40 T42 T43 | ✅ 完成並合併（opus×1、sonnet×10；合併後 832 項測試通過）|
 | 5a | T50 | ✅ 完成並合併（sonnet；合併後 917 項測試通過）|
 | 5b | T53 | ✅ 完成並合併（sonnet；合併後 925 項測試通過）|
-| 5b | T51 T52 | 進行中（兩度因用量上限中斷，非驗收失敗；worktree 被清除，重新啟動）|
+| 5b | T52 | ✅ 完成並合併（sonnet；合併後 975 項測試通過）|
+| 5b | T51 | 進行中（兩度因用量上限中斷，非驗收失敗；worktree 被清除，重新啟動）|
 | 6 | T60(G1) T61 | 待辦 |
 | 7 | T70 T71 T72 T76 T73 T74 | 待辦 |
 | 8 | T75 T80 T81 T82 T84 | 待辦 |
@@ -254,3 +255,5 @@ G1（UI/UX 設計審核）：**已核准（2026-11-30）**。使用者回覆「�
 - T50：服務層的 MAKO 安裝／移除只測了拒絕路徑，成功路徑的測試在 `fgsa-mako`。
 - 2026-11-30：使用者核准 G1。使用者另提出「從 MAKO Assistant 的 GitHub 改名並發布」，取代原先「新建 `mosesmoon/fg-scaler-assistant`」的決定；執行細節：Rust 當新 `main`、Python 留在 `legacy-python`；現在就改名並推送；`mosesmoon/scaler-assistant` 等 v1 發布後再決定。
 - T53：Steam 捷徑現在可透過 Steam 用戶端即時寫入（`SteamClient.Apps.SetShortcutLaunchOptions`，讀回 `strShortcutLaunchOptions`；呼叫名稱來自 DMFG 與 Heroic 的原始碼，兩處一致）。未對真實 Steam 用戶端驗證（遺留風險，須在遊戲模式實機確認）。
+- T52：錄影開關只能讀不能寫（啟動設定層還沒有「寫入任意啟動選項字串」的函式；T51 接手外部安裝時若也需要，於 5b 之後補一個小任務）。Flatpak bundle 放在元件庫 key `mako-flatpak`。`MakoExtraError`／`MakoError` 沒有 serde 匯出，介面層需自行把變體對應到翻譯文字（T60 處理：統一的錯誤 DTO）。
+- 2026-11-30：GitHub 已改名並推送：https://github.com/mosesmoon/fg-scaler-assistant （`main` = Rust，`legacy-python` = 舊 Python 版，舊 Releases 保留）。首次 CI 通過。
