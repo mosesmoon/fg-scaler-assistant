@@ -179,16 +179,16 @@ key：`mako-renderer`（含 flatpak bundle、arch pkg）、`optiscaler`、`optis
 | 1 | T18 | ✅ 完成並合併（sonnet）|
 | 2 | T20 T21 T22 T25 T26 T27 T28 T17 | ✅ 完成並合併（sonnet×7、haiku×1；合併後 260 項測試通過）|
 | 3 | T23 T29 T30 T31 T33 T83 | ✅ 完成並合併（opus×1、sonnet×5；合併後 476 項測試通過；T30 已由協調者審查交易與回滾核心）|
-| 3 | T16 | 等待 G1 |
+| 3 | T16 | 進行中（G1 已核准）|
 | 4 | T32 T34 T35 T36 T37 T38 T39 T41 T40 T42 T43 | ✅ 完成並合併（opus×1、sonnet×10；合併後 832 項測試通過）|
 | 5a | T50 | ✅ 完成並合併（sonnet；合併後 917 項測試通過）|
-| 5b | T51 T52 T53 | 進行中 |
+| 5b | T51 T52 T53 | 進行中（兩度因用量上限中斷，非驗收失敗；T51、T52 的 worktree 被清除，重新啟動）|
 | 6 | T60(G1) T61 | 待辦 |
 | 7 | T70 T71 T72 T76 T73 T74 | 待辦 |
 | 8 | T75 T80 T81 T82 T84 | 待辦 |
 | 9 | T90 | 待辦 |
 
-G1（UI/UX 設計審核）：已送審（2026-11-28），等待使用者核准。審核頁：https://claude.ai/artifact/RqL8hg4XYD9GmyuXqt93wN
+G1（UI/UX 設計審核）：**已核准（2026-11-30）**。使用者回覆「設計可以，可以執行」；12 項待決定事項全部採用設計建議的做法。審核頁：https://claude.ai/artifact/RqL8hg4XYD9GmyuXqt93wN
 
 ## 升級紀錄
 （無）
@@ -251,3 +251,4 @@ G1（UI/UX 設計審核）：已送審（2026-11-28），等待使用者核准�
 - T50：`fgsa_scaler::dlloverride::remove` 在「MAKO 包裝先被移除」的順序下會留下多餘的 `%command%`；服務層以「移除一個片段時同步改寫另一個片段的紀錄」繞過，四種順序都有測試。底層函式本身未修（遺留）。
 - T50：`update_native` 建立的初始 `conf.toml` 不含 Lossless Scaling 的 DLL 路徑；之後偵測到 Lossless Scaling 時需另行寫入（待 T52 或介面流程處理）。
 - T50：服務層的 MAKO 安裝／移除只測了拒絕路徑，成功路徑的測試在 `fgsa-mako`。
+- 2026-11-30：使用者核准 G1。使用者另提出「從 MAKO Assistant 的 GitHub 改名並發布」，取代原先「新建 `mosesmoon/fg-scaler-assistant`」的決定；執行細節待確認後記錄。
