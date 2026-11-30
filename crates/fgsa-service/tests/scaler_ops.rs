@@ -1428,7 +1428,15 @@ fn leftover_logs_are_listed_and_removed() {
         .unwrap();
     assert_eq!(report.removed, vec![bin.join("OptiScaler.log")]);
     assert_eq!(report.skipped, vec![bin.join("missing.dll")]);
+    assert!(report.too_large.is_empty());
     assert!(!bin.join("OptiScaler.log").exists());
+    // Moved to the trash, not deleted.
+    let trash = fx.env.dirs.data_home.join("Trash");
+    assert_eq!(
+        fs::read_to_string(trash.join("files/OptiScaler.log")).unwrap(),
+        "old log\n"
+    );
+    assert!(trash.join("info/OptiScaler.log.trashinfo").is_file());
 }
 
 #[test]
@@ -1579,4 +1587,33 @@ fn generated_typescript_of_the_upscaler_types_is_current() {
         UpscaleSlot,
         WarningCode,
     );
+}
+
+#[test]
+fn takeover_strips_the_other_tools_wrapper_and_variables_from_steam_options() {
+    let fx = Fx::new();
+    let bin = fx.common("DlssGame").join("bin");
+    write(bin.join("winmm.dll"), fake_dll(&["OptiScaler", "0.7"]));
+    write(
+        bin.join("OptiScaler.ini"),
+        "[Upscalers]\nDx12Upscaler=fsr31\n",
+    );
+    write(
+        bin.join("FRAMEGEN_PATCH"),
+        r#"{"dll_name": "winmm.dll", "original_launch_options": "-dx12 %command% -skipintro"}"#,
+    );
+    fx.set_options(
+        DLSS,
+        "SteamDeck=0 WINEDLLOVERRIDES=\"winmm=n,b\" ~/fgmod/fgmod %command% -skipintro",
+    );
+    let mut service = fx.service(rx7900());
+    let result = service.takeover(&id(DLSS)).unwrap();
+    assert!(result.manual_steps.is_empty(), "{:?}", result.manual_steps);
+    assert!(
+        result.launch_removed.iter().any(|f| f.contains("fgmod")),
+        "{:?}",
+        result.launch_removed
+    );
+    let raw = service.launch_view(&id(DLSS)).unwrap().raw.unwrap();
+    assert_eq!(raw, "%command% -skipintro");
 }

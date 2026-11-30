@@ -336,3 +336,22 @@ fn tree_over_the_directory_limit_terminates() {
     assert_eq!(layout.inputs, [Upscaler::Dlss]);
     assert!(anti_cheat_of(&game).is_empty());
 }
+
+#[test]
+fn backup_and_staging_folders_do_not_decide_the_exe_folder() {
+    let tmp = TestDir::new();
+    let game = tmp.join("G");
+    write(
+        game.join("bin/Cool-Win64-Shipping.exe"),
+        exe(&["d3d12.dll"]),
+    );
+    write(game.join("bin/nvngx_dlss.dll"), fake_dll(&[]));
+    write(game.join("bin/fgsa-takeover-backup/OptiScaler.ini"), "[x]");
+    write(game.join("bin/.fgsa-txn-abc/OptiScaler.ini"), "[x]");
+    let layout = scan(&game);
+    assert_eq!(layout.exe_dir.as_deref(), Some(game.join("bin").as_path()));
+    assert_eq!(
+        layout.exe.as_deref(),
+        Some(game.join("bin/Cool-Win64-Shipping.exe").as_path())
+    );
+}

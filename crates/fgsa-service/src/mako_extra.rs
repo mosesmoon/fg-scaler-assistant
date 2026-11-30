@@ -66,7 +66,8 @@ const FLATPAK_STORE_KEY: &str = "mako-flatpak";
 #[serde(rename_all = "snake_case")]
 #[ts(export, export_to = "../../../packages/ui/src/generated/")]
 pub enum UnsupportedFeature {
-    /// The launch layer has no function that writes an arbitrary launch-options string yet.
+    /// The launch layer cannot write an arbitrary launch-options string. (No longer returned: the
+    /// launch layer has `set_launch_options_raw`; the value stays for the generated types.)
     LaunchLayerCannotWriteRawOptions,
     /// Heroic and Lutris keep no raw launch-options string to read or write.
     LauncherHasNoRawOptions,
@@ -1304,15 +1305,16 @@ impl Service {
         Ok(remote_play::recording_mode(&raw).map(Into::into))
     }
 
-    /// Arms or disarms frame recording for the game. Not supported yet: the launch layer has
-    /// no function that writes an arbitrary options string, so this always returns
-    /// [`MakoExtraError::Unsupported`] (Heroic and Lutris have no such string at all).
+    /// Arms (`Some`) or disarms (`None`) frame recording for the game by editing the launch
+    /// options of its Steam app or shortcut (everything else in the string, MAKO's wrapper
+    /// and a `WINEDLLOVERRIDES` entry included, stays) and writing them through the launch
+    /// layer's raw write (same routes and refusals as every launch change). Heroic and Lutris
+    /// games keep no launch-options string: [`MakoExtraError::Unsupported`].
     pub fn set_recording(
         &mut self,
         id: &GameId,
         mode: Option<RecordingMode>,
     ) -> Result<(), MakoExtraError> {
-        let _ = mode;
         let game = self.extra_game(id)?;
         let steam_options = game.write_target().is_some_and(|target| {
             matches!(
@@ -1321,13 +1323,21 @@ impl Service {
                     | crate::games::LaunchKind::ShortcutLaunchOptions
             )
         });
-        Err(MakoExtraError::Unsupported {
-            reason: if steam_options {
-                UnsupportedFeature::LaunchLayerCannotWriteRawOptions
-            } else {
-                UnsupportedFeature::LauncherHasNoRawOptions
-            },
-        })
+        if !steam_options {
+            return Err(MakoExtraError::Unsupported {
+                reason: UnsupportedFeature::LauncherHasNoRawOptions,
+            });
+        }
+        let raw = self.launch_view(id)?.raw.unwrap_or_default();
+        let mode = mode.map(|mode| match mode {
+            RecordingMode::Burst => RecordMode::Burst,
+            RecordingMode::Ring => RecordMode::Ring,
+        });
+        let options = remote_play::set_recording(&raw, mode);
+        if options != raw {
+            self.set_launch_options_raw(id, &options)?;
+        }
+        Ok(())
     }
 
     // ---- diagnostics -----------------------------------------------------------------------

@@ -46,8 +46,8 @@ use fgsa_scaler::anrfg::{self, AnrError, AnrRunner, ModelSize};
 use fgsa_scaler::bridge::Bridge;
 use fgsa_scaler::dlloverride;
 use fgsa_scaler::foreign::{
-    self, Confidence, ForeignError, ForeignInstall, ForeignKind, FragmentKind, IniRestore,
-    TakeoverPlan, TakeoverStep,
+    self, ForeignError, ForeignInstall, ForeignKind, FragmentKind, IniRestore, TakeoverPlan,
+    TakeoverStep,
 };
 use fgsa_scaler::helixsr::{self, HelixSrFolder, Layout as HxLayout, Problem};
 use fgsa_scaler::hx_install::{self, HxInputs, HxInstallError, HxWay};
@@ -1289,10 +1289,14 @@ pub struct LeftoverDto {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "../../../packages/ui/src/generated/")]
 pub struct LeftoverRemoval {
-    /// Deleted.
+    /// Moved to the trash.
     pub removed: Vec<PathBuf>,
-    /// Not deleted: changed since the scan, not safe, or not listed.
+    /// Not moved: changed since the scan, not safe, or not listed.
     pub skipped: Vec<PathBuf>,
+    /// Not moved because they are on another filesystem than the trash and too large to copy
+    /// into it (64 MiB); they are still in place.
+    #[serde(default)]
+    pub too_large: Vec<PathBuf>,
 }
 
 /// The live upscaler status of one running game (for the poll).
@@ -1397,35 +1401,10 @@ pub(crate) fn current_install(layout: &GameLayout) -> Option<Installed> {
     }
 }
 
-/// True when a foreign install found by the scan is really one of this tool's (ANR FG with this
-/// tool's record).
-pub(crate) fn foreign_is_ours(found: &ForeignInstall, layout: Option<&GameLayout>) -> bool {
-    let Some(layout) = layout else {
-        return false;
-    };
-    match found.kind {
-        ForeignKind::AnrFg => anrfg::state(layout).is_some_and(|anr| anr.record.is_some()),
-        // `foreign` reports the DLL of a HelixSR install this tool recorded as an unrecorded
-        // drop-in (low confidence); it is this tool's install.
-        ForeignKind::HelixSrDropIn
-        | ForeignKind::HelixSrScaler
-        | ForeignKind::OptiHelix
-        | ForeignKind::OptiScaler => {
-            found.confidence == Confidence::Low && {
-                let hx = hx_install::hx_state(layout, None);
-                hx.way.is_some() && installed_by_us(&hx.installed_by)
-            }
-        }
-        _ => false,
-    }
-}
-
-/// True for an "installed by" text of this tool or the Python tool.
-fn installed_by_us(by: &str) -> bool {
-    let lower = by.to_lowercase();
-    ["scaler assistant", "scaler-assistant", "fg-scaler"]
-        .iter()
-        .any(|name| lower.contains(name))
+/// Kept only for the call in `dto.rs` (outside T54's file list): `detect_foreign` now leaves this
+/// tool's own installs out itself, so nothing found by the scan is ours.
+pub(crate) fn foreign_is_ours(_found: &ForeignInstall, _layout: Option<&GameLayout>) -> bool {
+    false
 }
 
 /// What an engine installed.
@@ -2175,11 +2154,7 @@ impl Service {
             GameAvailability::Unavailable(_) => Some(BackendBlock::GameUnavailable),
         };
         let current = layout.as_ref().and_then(current_install).map(|i| i.backend);
-        let foreign = game
-            .foreign
-            .iter()
-            .find(|f| !foreign_is_ours(f, layout.as_ref()))
-            .map(|f| ForeignToolKind::from(f.tool));
+        let foreign = game.foreign.first().map(|f| ForeignToolKind::from(f.tool));
         let mako = self
             .state
             .record_for(game)
@@ -3880,8 +3855,10 @@ impl Service {
     /// Undoes another tool's install so this tool can manage the game: its backups are put back,
     /// its files moved into `fgsa-takeover-backup/`, its `OptiScaler.ini` keys restored and its
     /// `WINEDLLOVERRIDES` entry removed through the launch layer. Other launch fragments (a
-    /// wrapper, an environment variable) come back as [`ManualStep`]s: the launch layer has no
-    /// function to write an exact options string.
+    /// wrapper, an environment variable) are stripped from the Steam or shortcut options with
+    /// [`foreign::strip_fragment`] and the launch layer's raw write; they come back as
+    /// [`ManualStep`]s only for Heroic and Lutris games (no options string) or when the write
+    /// is refused.
     pub fn takeover(&mut self, id: &GameId) -> Result<TakeoverResult, ScalerError> {
         let (game, layout) = self.work_game(id)?;
         let found = match (&layout.exe_dir, &game.folder) {
@@ -3890,7 +3867,6 @@ impl Service {
         };
         let (install, plan) = found
             .iter()
-            .filter(|f| !foreign_is_ours(f, Some(&layout)))
             .map(|f| (f, foreign::takeover_plan(f)))
             .find(|(_, plan)| matches!(plan, TakeoverPlan::Steps { .. }))
             .ok_or(ScalerError::NothingToTakeOver)?;
@@ -3938,6 +3914,7 @@ impl Service {
             }
             let mut launch_removed = Vec::new();
             let mut manual_steps = Vec::new();
+            let mut others: Vec<String> = Vec::new();
             for fragment in &fragments {
                 let is_override = foreign::launch_fragment_in(fragment)
                     .iter()
@@ -3964,10 +3941,46 @@ impl Service {
                     .is_some_and(|r| r.contains(fragment.as_str()));
                 if removed {
                     launch_removed.push(fragment.clone());
-                } else if still_there || raw.is_none() {
+                } else if is_override {
+                    if still_there || raw.is_none() {
+                        manual_steps.push(ManualStep::RemoveLaunchFragment {
+                            text: fragment.clone(),
+                        });
+                    }
+                } else if raw.is_none() {
+                    // Heroic and Lutris: no options string to edit.
                     manual_steps.push(ManualStep::RemoveLaunchFragment {
                         text: fragment.clone(),
                     });
+                } else if still_there {
+                    others.push(fragment.clone());
+                }
+            }
+            // Wrappers and variables of the other tool: stripped from the options as they are
+            // now (the override entry is out already) and written back exactly.
+            if !others.is_empty() {
+                let now = self.launch_view(id).ok().and_then(|v| v.raw);
+                let mut text = now.clone().unwrap_or_default();
+                let mut present = Vec::new();
+                for fragment in &others {
+                    let found = foreign::launch_fragment_in(&text)
+                        .into_iter()
+                        .find(|f| f.text == *fragment);
+                    if let Some(found) = found {
+                        text = foreign::strip_fragment(&text, &found);
+                        present.push(fragment.clone());
+                    }
+                }
+                if !present.is_empty() {
+                    if self.set_launch_options_raw(id, &text).is_ok() {
+                        launch_removed.extend(present);
+                    } else {
+                        manual_steps.extend(
+                            present
+                                .into_iter()
+                                .map(|text| ManualStep::RemoveLaunchFragment { text }),
+                        );
+                    }
                 }
             }
             Ok(TakeoverResult {
@@ -4071,8 +4084,9 @@ impl Service {
         Ok(leftovers::find_leftovers(&folder, &exe, &active))
     }
 
-    /// Deletes the listed leftovers at `paths` that are safe to delete (and unchanged since the
-    /// scan); everything else is reported as skipped.
+    /// Moves the listed leftovers at `paths` that are safe to delete (and unchanged since the
+    /// scan) to the trash; everything else is reported as skipped, and items too large to copy
+    /// across filesystems into the trash as `too_large` (nothing is deleted for good).
     pub fn remove_leftovers(
         &mut self,
         id: &GameId,
@@ -4085,7 +4099,8 @@ impl Service {
             .into_iter()
             .filter(|i| paths.contains(&i.path) && i.safe_to_delete)
             .collect();
-        let report = leftovers::remove_leftovers(&chosen).map_err(|e| {
+        let trash = leftovers::XdgTrash::new(&self.env.dirs.data_home);
+        let report = leftovers::trash_leftovers(&chosen, &trash).map_err(|e| {
             let code = match &e {
                 LeftoverError::PathOutside(_) => EngineCode::FilesMissing,
                 LeftoverError::Io { .. } => EngineCode::Io,
@@ -4096,7 +4111,11 @@ impl Service {
         skipped.extend(
             paths
                 .iter()
-                .filter(|p| !report.removed.contains(p) && !skipped.contains(p))
+                .filter(|p| {
+                    !report.removed.contains(p)
+                        && !report.too_large.contains(p)
+                        && !skipped.contains(p)
+                })
                 .cloned()
                 .collect::<Vec<_>>(),
         );
@@ -4104,6 +4123,7 @@ impl Service {
         Ok(LeftoverRemoval {
             removed: report.removed,
             skipped,
+            too_large: report.too_large,
         })
     }
 
@@ -4252,45 +4272,13 @@ pub(crate) fn fresh_layout(game: &Game) -> Option<GameLayout> {
         return None;
     }
     let folder = game.folder.as_ref()?;
-    let mut layout = detect_layout(folder, &game.launch_entries);
-    correct_layout(&mut layout);
-    Some(layout)
+    Some(detect_layout(folder, &game.launch_entries))
 }
 
-/// `layout::detect_layout` takes a folder holding `OptiScaler.ini` for the `.exe` folder, also
-/// `fgsa-takeover-backup/` where a takeover moved another tool's `OptiScaler.ini`. That folder
-/// always lies beside the `.exe`: its parent is the real `.exe` folder. True when corrected.
-fn correct_layout(layout: &mut GameLayout) -> bool {
-    let Some(exe_dir) = layout.exe_dir.clone() else {
-        return false;
-    };
-    let Some(at) = exe_dir.ancestors().find(|dir| {
-        dir.file_name()
-            .is_some_and(|n| n == foreign::TAKEOVER_BACKUP_DIR)
-    }) else {
-        return false;
-    };
-    layout.exe_dir = at.parent().map(Path::to_path_buf);
-    if layout.exe.as_deref().is_some_and(|exe| exe.starts_with(at)) {
-        layout.exe = None;
-    }
-    true
-}
-
-/// Corrects the layouts of a scan (see [`correct_layout`]) and finds the other tools' installs
-/// again for the games whose layout changed.
-pub(crate) fn correct_layouts(games: &mut [Game]) {
-    for game in games {
-        let Some(layout) = game.layout.as_mut() else {
-            continue;
-        };
-        if correct_layout(layout)
-            && let (Some(exe), Some(folder)) = (layout.exe_dir.clone(), game.folder.clone())
-        {
-            game.foreign = foreign::detect_foreign(&exe, &folder);
-        }
-    }
-}
+/// Formerly corrected layouts whose `.exe` folder was this tool's takeover backup folder;
+/// `layout::detect_layout` now skips that folder itself. Kept as a no-op only because the call in
+/// `lib.rs` (outside T54's file list) still exists.
+pub(crate) fn correct_layouts(_games: &mut [Game]) {}
 
 /// The last `cap` bytes of a file as text, and whether the file is longer.
 fn tail(path: &Path, cap: u64) -> std::io::Result<(String, bool)> {

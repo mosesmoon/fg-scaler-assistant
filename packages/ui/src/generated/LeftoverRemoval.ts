@@ -5,10 +5,15 @@
  */
 export type LeftoverRemoval = { 
 /**
- * Deleted.
+ * Moved to the trash.
  */
 removed: Array<string>, 
 /**
- * Not deleted: changed since the scan, not safe, or not listed.
+ * Not moved: changed since the scan, not safe, or not listed.
  */
-skipped: Array<string>, };
+skipped: Array<string>, 
+/**
+ * Not moved because they are on another filesystem than the trash and too large to copy
+ * into it (64 MiB); they are still in place.
+ */
+too_large: Array<string>, };
