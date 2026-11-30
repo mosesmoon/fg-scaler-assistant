@@ -24,6 +24,7 @@ fn samples(out_dir: &str) -> BTreeMap<&'static str, Value> {
     BTreeMap::from([
         ("app.info", none.clone()),
         ("app.migration", none.clone()),
+        ("app.gpu", none.clone()),
         ("games.scan", task.clone()),
         ("games.summary", none.clone()),
         (

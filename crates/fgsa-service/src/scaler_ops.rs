@@ -4288,6 +4288,9 @@ impl Service {
         if let Some(pack) = patch.fsr4_pack {
             settings.fsr4_pack = pack.into();
         }
+        if let Some(done) = patch.first_run_done {
+            settings.first_run_done = done;
+        }
         if patch
             .helixsr_folder
             .as_ref()

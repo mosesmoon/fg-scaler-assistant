@@ -476,3 +476,106 @@ fn nothing_to_import_still_marks_the_import_done() {
     assert!(service.state().legacy_import.is_some());
     assert!(fx.env.state_path().is_file());
 }
+
+// ---------------------------------------------------------------------------------------------
+// First-run flag
+// ---------------------------------------------------------------------------------------------
+
+/// A state file in the shape before `settings.first_run_done` existed, with the legacy import
+/// marked as done so the old tools' folders are not read.
+fn old_state(fx: &Fixture, games: Value) -> PathBuf {
+    let path = fx.env.state_path();
+    write(
+        &path,
+        serde_json::to_string(&json!({
+            "schema": 1,
+            "settings": { "theme": "dark" },
+            "games": games,
+            "legacy_import": { "at": 1 },
+        }))
+        .unwrap(),
+    );
+    path
+}
+
+#[test]
+fn a_new_state_is_a_first_run_and_the_flag_is_settable() {
+    let fx = Fixture::new();
+    let mut service = Service::open(fx.env.clone()).unwrap();
+    assert!(!service.settings().first_run_done);
+    let after = service
+        .update_settings(fgsa_service::dto::SettingsUpdate {
+            first_run_done: Some(true),
+            ..Default::default()
+        })
+        .unwrap();
+    assert!(after.first_run_done);
+    assert!(
+        Service::open(fx.env.clone())
+            .unwrap()
+            .settings()
+            .first_run_done
+    );
+    // Other settings changes leave it alone.
+    service
+        .update_settings(fgsa_service::dto::SettingsUpdate {
+            overlay: Some(false),
+            ..Default::default()
+        })
+        .unwrap();
+    assert!(service.settings().first_run_done);
+}
+
+#[test]
+fn an_older_state_with_a_game_record_counts_as_done() {
+    for games in [
+        json!({ "steam:1": { "optiscaler_name": "winmm.dll" } }),
+        json!({ "steam:2": { "manual_folder": "/games/two" } }),
+    ] {
+        let fx = Fixture::new();
+        old_state(&fx, games);
+        let service = Service::open(fx.env.clone()).unwrap();
+        assert!(service.settings().first_run_done);
+        // And it is stored, so the answer does not depend on the records later.
+        let stored: Value =
+            serde_json::from_slice(&std::fs::read(fx.env.state_path()).unwrap()).unwrap();
+        assert_eq!(stored["settings"]["first_run_done"], true);
+    }
+}
+
+#[test]
+fn an_older_state_without_games_is_still_a_first_run() {
+    let fx = Fixture::new();
+    old_state(&fx, json!({}));
+    let service = Service::open(fx.env.clone()).unwrap();
+    assert!(!service.settings().first_run_done);
+    // A record that only caches a title is not use of the tool.
+    let fx2 = Fixture::new();
+    old_state(&fx2, json!({ "steam:1": { "title": "Game" } }));
+    assert!(
+        !Service::open(fx2.env.clone())
+            .unwrap()
+            .settings()
+            .first_run_done
+    );
+    // The theme of the old state is kept.
+    assert_eq!(service.state().settings.theme, Theme::Dark);
+}
+
+#[test]
+fn an_explicit_false_is_kept_even_with_records() {
+    let fx = Fixture::new();
+    let path = fx.env.state_path();
+    write(
+        &path,
+        serde_json::to_string(&json!({
+            "schema": 1,
+            "settings": { "first_run_done": false },
+            "games": { "steam:1": { "title": "Game" } },
+            "legacy_import": { "at": 1 },
+        }))
+        .unwrap(),
+    );
+    let service = Service::open(fx.env.clone()).unwrap();
+    assert!(!service.settings().first_run_done);
+}

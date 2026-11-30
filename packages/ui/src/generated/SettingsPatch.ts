@@ -25,4 +25,8 @@ fsr4_pack?: Fsr4PackName,
 /**
  * The HelixSR folder to use (checked like `helixsr.set_folder`); an empty path forgets it.
  */
-helixsr_folder?: string, };
+helixsr_folder?: string, 
+/**
+ * The first-run guide has been finished or skipped.
+ */
+first_run_done?: boolean, };

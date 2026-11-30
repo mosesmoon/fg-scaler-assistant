@@ -341,6 +341,12 @@ table! {
         Ok(svc.migration_report().cloned())
     }
 
+    "app.gpu", read, None, "The GPUs of the machine and the main one: vendor, family, name, APU and the FSR 4 build that fits.",
+    |svc, rep, p: Empty| -> GpuReport {
+        let _ = (&p, rep);
+        Ok(GpuReport::of(&svc.env().gpus()))
+    }
+
     // ---- games -----------------------------------------------------------------------------
     "games.scan", long, Rescan, "Scans Steam, Heroic and Lutris and rebuilds the game list (holds the service for the whole scan).",
     |svc, rep, p: TaskOnly| -> fgsa_service::dto::ScanSummaryDto {
@@ -411,6 +417,7 @@ table! {
             overlay: p.overlay,
             fsr4_pack: p.fsr4_pack,
             helixsr_folder: p.helixsr_folder,
+            first_run_done: p.first_run_done,
         })?)
     }
 

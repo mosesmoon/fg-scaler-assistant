@@ -33,6 +33,7 @@ import type { GameDto } from "../generated/GameDto";
 import type { GameRef } from "../generated/GameRef";
 import type { GameUpdate } from "../generated/GameUpdate";
 import type { GamesListParams } from "../generated/GamesListParams";
+import type { GpuReport } from "../generated/GpuReport";
 import type { HelixSrBuildParams } from "../generated/HelixSrBuildParams";
 import type { HelixSrBuildResult } from "../generated/HelixSrBuildResult";
 import type { HelixSrFolderParams } from "../generated/HelixSrFolderParams";
@@ -119,6 +120,8 @@ export interface Methods {
   "app.info": { params: Empty; result: AppInfo };
   /** What the one-time import of the old tools' state did at start-up. */
   "app.migration": { params: Empty; result: MigrationReport | null };
+  /** The GPUs of the machine and the main one: vendor, family, name, APU and the FSR 4 build that fits. */
+  "app.gpu": { params: Empty; result: GpuReport };
   /** Scans Steam, Heroic and Lutris and rebuilds the game list (holds the service for the whole scan). */
   "games.scan": { params: TaskOnly; result: ScanSummaryDto };
   /** Counts, launcher presence and warnings of the last scan. */
@@ -286,6 +289,7 @@ export interface MethodInfo {
 export const methodInfo: { readonly [M in MethodName]: MethodInfo } = {
   "app.info": { mutates: false, longRunning: false },
   "app.migration": { mutates: false, longRunning: false },
+  "app.gpu": { mutates: false, longRunning: false },
   "games.scan": { mutates: true, longRunning: true },
   "games.summary": { mutates: false, longRunning: false },
   "games.list": { mutates: false, longRunning: false },

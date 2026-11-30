@@ -494,3 +494,60 @@ fn launch_launchers_lists_the_three_launchers() {
     assert_eq!(rows[0]["running"], false);
     assert_eq!(rows[0]["write_mode"], "file");
 }
+
+#[test]
+fn app_gpu_reports_the_gpus_and_the_main_one() {
+    let fx = Fx::new();
+    let (backend, _sink) = fx.backend();
+    let empty = backend.call("app.gpu", json!({})).unwrap();
+    assert_eq!(empty, json!({ "gpus": [], "main": null }));
+
+    let sys = &fx.env.sys_root;
+    // An Intel built-in GPU and an RX 7800 XT (gfx1101).
+    let intel = sys.join("class/drm/card0/device");
+    write(intel.join("vendor"), "0x8086\n");
+    write(intel.join("device"), "0x46a6\n");
+    write(intel.join("uevent"), "PCI_SLOT_NAME=0000:00:02.0\n");
+    let amd = sys.join("class/drm/card1/device");
+    write(amd.join("vendor"), "0x1002\n");
+    write(amd.join("device"), "0x747e\n");
+    write(amd.join("product_name"), "Radeon RX 7800 XT\n");
+    write(
+        sys.join("class/kfd/kfd/topology/nodes/1/properties"),
+        "cpu_cores_count 0\ndevice_id 29822\ngfx_target_version 110001\n",
+    );
+    let report = backend.call("app.gpu", json!({})).unwrap();
+    assert_eq!(report["gpus"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        report["main"],
+        json!({
+            "vendor": "amd", "family": "rdna3", "name": "Radeon RX 7800 XT",
+            "apu": false, "fsr4_pack": "rx7000",
+        })
+    );
+    assert_eq!(report["gpus"][0]["vendor"], "intel");
+    assert_eq!(report["gpus"][0]["family"], Value::Null);
+}
+
+#[test]
+fn settings_carry_the_first_run_flag() {
+    let fx = Fx::new();
+    let (backend, _sink) = fx.backend();
+    assert_eq!(
+        backend.call("settings.get", json!({})).unwrap()["first_run_done"],
+        false
+    );
+    let after = backend
+        .call("settings.set", json!({ "first_run_done": true }))
+        .unwrap();
+    assert_eq!(after["first_run_done"], true);
+    // A patch without the key leaves it as it is.
+    let after = backend
+        .call("settings.set", json!({ "overlay": false }))
+        .unwrap();
+    assert_eq!(after["first_run_done"], true);
+    assert_eq!(
+        backend.call("settings.get", json!({})).unwrap()["first_run_done"],
+        true
+    );
+}

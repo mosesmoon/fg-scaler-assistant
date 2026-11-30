@@ -1672,6 +1672,7 @@ fn settings_are_patched_by_the_service() {
             overlay: Some(false),
             fsr4_pack: Some(Fsr4PackName::Rx7000),
             helixsr_folder: None,
+            first_run_done: None,
         })
         .unwrap();
     assert_eq!(settings.language.as_deref(), Some("zh_TW"));

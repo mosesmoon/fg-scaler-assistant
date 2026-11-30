@@ -37,4 +37,8 @@ component_roots: Array<string>,
 /**
  * Extra HelixSR folders searched.
  */
-helixsr_roots: Array<string>, };
+helixsr_roots: Array<string>, 
+/**
+ * The first-run guide has been finished or skipped.
+ */
+first_run_done: boolean, };

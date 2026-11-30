@@ -989,6 +989,8 @@ pub struct SettingsDto {
     pub component_roots: Vec<PathBuf>,
     /// Extra HelixSR folders searched.
     pub helixsr_roots: Vec<PathBuf>,
+    /// The first-run guide has been finished or skipped.
+    pub first_run_done: bool,
 }
 
 /// A change of the global settings: only the fields that are `Some` are changed
@@ -1007,6 +1009,8 @@ pub struct SettingsUpdate {
     /// [`Service::set_helixsr_folder`](crate::Service::set_helixsr_folder)); an empty path
     /// forgets it.
     pub helixsr_folder: Option<PathBuf>,
+    /// The first-run guide has been finished or skipped.
+    pub first_run_done: Option<bool>,
 }
 
 impl From<ThemeName> for Theme {
@@ -1067,6 +1071,7 @@ impl SettingsDto {
                 .collect(),
             component_roots: state.search_roots.components.clone(),
             helixsr_roots: state.search_roots.helixsr.clone(),
+            first_run_done: s.first_run_done,
         }
     }
 }

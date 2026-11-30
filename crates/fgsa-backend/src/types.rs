@@ -152,6 +152,10 @@ wire! {
         #[serde(default)]
         #[ts(optional)]
         pub helixsr_folder: Option<PathBuf>,
+        /// The first-run guide has been finished or skipped.
+        #[serde(default)]
+        #[ts(optional)]
+        pub first_run_done: Option<bool>,
     }
 }
 
@@ -649,5 +653,104 @@ wire! {
         pub upscaler: Vec<ScalerRuntimeView>,
         /// A long write holds the service: this is the previous answer.
         pub stale: bool,
+    }
+}
+
+wire! {
+    /// A GPU's vendor.
+    #[derive(Copy, Eq)]
+    #[serde(rename_all = "snake_case")]
+    pub enum GpuVendorName {
+        /// AMD.
+        Amd,
+        /// NVIDIA.
+        Nvidia,
+        /// Intel.
+        Intel,
+    }
+}
+
+wire! {
+    /// An AMD GPU generation.
+    #[derive(Copy, Eq)]
+    #[serde(rename_all = "snake_case")]
+    pub enum GpuFamilyName {
+        /// Vega.
+        Vega,
+        /// RDNA 1.
+        Rdna1,
+        /// RDNA 2.
+        Rdna2,
+        /// RDNA 3.
+        Rdna3,
+        /// RDNA 3.5.
+        Rdna35,
+        /// RDNA 4.
+        Rdna4,
+        /// Older.
+        Other,
+    }
+}
+
+wire! {
+    /// One detected GPU.
+    pub struct GpuView {
+        /// The vendor.
+        pub vendor: GpuVendorName,
+        /// The AMD generation; `null` for other vendors or an unknown graphics version.
+        pub family: Option<GpuFamilyName>,
+        /// The product name the driver reports; may be empty.
+        pub name: String,
+        /// Built into the processor.
+        pub apu: bool,
+        /// The FSR 4.1 build that fits this GPU (`rx7000`, `rx6000`, `igpu_rdna2`, `igpu_rdna3`);
+        /// `null` on RDNA 4, where AMD's own FSR 4 runs.
+        pub fsr4_pack: Option<String>,
+    }
+}
+
+wire! {
+    /// `app.gpu`: the GPUs of the machine and the main one.
+    pub struct GpuReport {
+        /// Every GPU found.
+        pub gpus: Vec<GpuView>,
+        /// The GPU games most likely use (a graphics card over built-in graphics, AMD first).
+        pub main: Option<GpuView>,
+    }
+}
+
+impl GpuView {
+    /// The view of one GPU.
+    pub fn of(gpu: &fgsa_core::gpu::Gpu) -> Self {
+        use fgsa_core::gpu::{GpuFamily, Vendor};
+        Self {
+            vendor: match gpu.vendor {
+                Vendor::Amd => GpuVendorName::Amd,
+                Vendor::Nvidia => GpuVendorName::Nvidia,
+                Vendor::Intel => GpuVendorName::Intel,
+            },
+            family: gpu.family().map(|family| match family {
+                GpuFamily::Vega => GpuFamilyName::Vega,
+                GpuFamily::Rdna1 => GpuFamilyName::Rdna1,
+                GpuFamily::Rdna2 => GpuFamilyName::Rdna2,
+                GpuFamily::Rdna3 => GpuFamilyName::Rdna3,
+                GpuFamily::Rdna35 => GpuFamilyName::Rdna35,
+                GpuFamily::Rdna4 => GpuFamilyName::Rdna4,
+                GpuFamily::Other => GpuFamilyName::Other,
+            }),
+            name: gpu.name.clone(),
+            apu: gpu.apu,
+            fsr4_pack: fgsa_core::gpu::fsr4_pack(Some(gpu)).map(|p| p.as_str().to_owned()),
+        }
+    }
+}
+
+impl GpuReport {
+    /// The report for the detected GPUs.
+    pub fn of(gpus: &[fgsa_core::gpu::Gpu]) -> Self {
+        Self {
+            gpus: gpus.iter().map(GpuView::of).collect(),
+            main: fgsa_core::gpu::main_gpu(gpus).map(GpuView::of),
+        }
     }
 }

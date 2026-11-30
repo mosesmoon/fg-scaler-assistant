@@ -206,6 +206,24 @@ where
     Ok(serde_json::from_value(value).unwrap_or_default())
 }
 
+/// True when the state file at `path` has `settings.first_run_done` (a missing or unreadable
+/// file does not).
+fn state_file_has_first_run_flag(path: &Path) -> bool {
+    std::fs::read(path)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+        .is_some_and(|value| value.pointer("/settings/first_run_done").is_some())
+}
+
+/// True when a game is managed or any game has a record: the user has used this tool (or the
+/// old ones, whose state was imported).
+fn state_is_in_use(state: &AppState) -> bool {
+    state
+        .games
+        .values()
+        .any(|record| record.has_managed_content() || !record.is_empty())
+}
+
 /// The application state, persisted at `<config>/fg-scaler-assistant/state.json` through
 /// [`StateStore`].
 ///
@@ -451,6 +469,11 @@ pub struct Settings {
     /// One-time warnings accepted for every game.
     #[serde(default)]
     pub accepted_warnings: BTreeSet<WarningKey>,
+    /// The first-run guide has been finished (or skipped). A state file written before this
+    /// field existed counts as "done" when a game is managed or any game record exists, so
+    /// users of an older state do not see the guide ([`Service::open`]).
+    #[serde(default)]
+    pub first_run_done: bool,
     /// Fields this build does not know.
     #[serde(flatten)]
     pub extra: Map<String, Value>,
@@ -465,6 +488,7 @@ impl Default for Settings {
             helixsr_folder: None,
             fsr4_pack: Fsr4PackSetting::Auto,
             accepted_warnings: BTreeSet::new(),
+            first_run_done: false,
             extra: Map::new(),
         }
     }
@@ -833,8 +857,14 @@ impl Service {
         }
         let mut state = loaded.value;
         let mut migration = None;
+        let had_first_run_field = state_file_has_first_run_flag(store.path());
         if state.legacy_import.is_none() {
             migration = Some(migrate::import_legacy(&env, &mut state));
+            store.save(&state)?;
+        }
+        if !had_first_run_field && !state.settings.first_run_done && state_is_in_use(&state) {
+            // A state from before the flag with a game managed or recorded: not a first run.
+            state.settings.first_run_done = true;
             store.save(&state)?;
         }
         // The bundled manifest and compatibility database are what `refresh_manifests` falls back
