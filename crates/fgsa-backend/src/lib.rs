@@ -20,6 +20,10 @@
 //! its whole run (see [`methods`]). `runtime.poll` never waits for it: it answers from its last
 //! result, marked `stale`.
 
+// `RpcError` carries typed parameters and sits on cold paths only; boxing it would make every
+// `?` in the handlers noisier for no gain.
+#![allow(clippy::result_large_err)]
+
 pub mod errors;
 pub mod events;
 pub mod methods;

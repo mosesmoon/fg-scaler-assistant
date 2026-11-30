@@ -35,7 +35,7 @@ use fgsa_service::{Fsr4PackSetting, Service, Theme};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
-use ts_rs::{Config, Dependency, TS};
+use ts_rs::{Config, TS};
 
 use crate::errors::RpcError;
 use crate::events::{Event, EventHub, EventSink};
@@ -82,20 +82,19 @@ pub fn identifiers(text: &str) -> BTreeSet<String> {
     found
 }
 
-/// The TypeScript name of `T` and the generated types it refers to.
+/// TypeScript built-ins that can appear in a type expression and are not generated files.
+const TS_BUILTINS: &[&str] = &[
+    "Array", "Record", "Partial", "Readonly", "Promise", "Map", "Set",
+];
+
+/// The TypeScript name of `T` and the generated types it refers to. (Every capitalised name in
+/// the expression other than a built-in is a type `ts-rs` exports to `packages/ui/src/generated/`;
+/// `TS::dependencies` is not used because it leaves out the elements of `Vec` and `Option`.)
 pub fn ts_of<T: TS + 'static + ?Sized>() -> TsRef {
-    let cfg = Config::default();
-    let name = T::name(&cfg);
-    let mut known: BTreeSet<String> = T::dependencies(&cfg)
-        .into_iter()
-        .map(|dependency| dependency.ts_name)
-        .collect();
-    if let Some(own) = Dependency::from_ty::<T>(&cfg) {
-        known.insert(own.ts_name);
-    }
+    let name = T::name(&Config::default());
     let imports = identifiers(&name)
         .into_iter()
-        .filter(|ident| known.contains(ident))
+        .filter(|ident| !TS_BUILTINS.contains(&ident.as_str()))
         .collect();
     TsRef { name, imports }
 }
@@ -259,6 +258,8 @@ macro_rules! table {
                     let $p: $P = parse_params(raw)?;
                     let $svc: &mut Service = &mut *ctx.service;
                     let $rep: &Reporter<'_> = &ctx.report;
+                    // The closure gives `$body` its own `?` and `Ok` of the result type.
+                    #[allow(clippy::redundant_closure_call)]
                     let out: Result<$R, RpcError> =
                         (|| -> Result<$R, RpcError> { $body })();
                     encode(out?)
