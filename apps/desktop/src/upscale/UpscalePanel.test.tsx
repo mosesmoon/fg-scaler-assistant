@@ -6,7 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { api } from "@fgsa/ui";
 import { deferred } from "../test/helpers";
-import { fsr3Slot, makoSlot, renderPanel, setup, testGame } from "./testing";
+import { emitEvent, fsr3Slot, makoSlot, renderPanel, setup, testGame } from "./testing";
 
 type User = ReturnType<typeof userEvent.setup>;
 
@@ -483,7 +483,7 @@ describe("while the game runs", () => {
     const state = setup(testGame({ upscaling: fsr3Slot }));
     renderPanel(state);
     await screen.findByRole("radio", { name: /^None/ });
-    state.transport.emit({
+    emitEvent(state, {
       type: "runtime",
       mako: [],
       upscaler: [

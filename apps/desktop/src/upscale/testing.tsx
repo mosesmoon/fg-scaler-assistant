@@ -1,7 +1,7 @@
 // Helpers for the tests of the upscaling panel (not part of the app).
 
 import type { ReactNode } from "react";
-import { render } from "@testing-library/react";
+import { act, render } from "@testing-library/react";
 import { vi, type Mock } from "vitest";
 import { api, I18nProvider, ThemeProvider } from "@fgsa/ui";
 import { ClientProvider } from "../client";
@@ -48,6 +48,11 @@ export function setup(game: api.GameDto = testGame(), options: FakeUpscaleOption
   const fake = createFakeUpscale({ transport, games: [game] }, options);
   Object.assign(transport.handlers, fake.handlers, fake.support);
   return { transport, fake, game, onChanged: vi.fn(), called: (method) => transport.calls.filter((call) => call.method === method) };
+}
+
+/** Sends an event of the backend (a `runtime` event, say) the way the transport does, inside `act`. */
+export function emitEvent(state: Setup, event: api.Event): void {
+  act(() => state.transport.emit(event));
 }
 
 /** Renders the panel inside the providers it needs. */

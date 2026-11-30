@@ -4,7 +4,7 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fsr3Slot, makoSlot, renderPanel, setup, testGame, type Language } from "./testing";
+import { emitEvent, fsr3Slot, makoSlot, renderPanel, setup, testGame, type Language } from "./testing";
 
 const KEY_LIKE = /\b(?:upscale|mako|reason|dialog|action|plan|work|issue|banner|tag|concept|power|status|slot|common|foreign|launcher|setting|helixsr|hx_fg|progress|error)\.[A-Za-z_][A-Za-z0-9_]*/;
 
@@ -67,7 +67,7 @@ describe.each(["en", "zh-TW"] as const)("in %s", (language: Language) => {
     renderPanel(state, language);
     await screen.findByTestId("upscale-running");
     await screen.findByRole("radio", { name: /ANR FG/ });
-    state.transport.emit({
+    emitEvent(state, {
       type: "runtime",
       mako: [],
       upscaler: [

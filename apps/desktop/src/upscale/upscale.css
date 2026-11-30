@@ -81,6 +81,7 @@
   min-width: 0;
 }
 .upscale-hxfg { border-style: dashed; }
+.upscale-installed .fgsa-select { max-width: 320px; }
 .upscale-subtitle {
   display: flex;
   align-items: center;
