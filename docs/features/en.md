@@ -139,6 +139,8 @@ In the **Details** tab, HelixSR installs have a form for `helixsr.ini`: Sharpeni
 
 ### MAKO settings
 
+![The MAKO settings tab of a game: frame generation, adaptive mode, pacing and limits, shaders](../design/implemented/final/mako-en-dark.png)
+
 The **MAKO settings** tab edits this game's own MAKO profile (never the default profile). It needs MAKO turned on for the game first. The options are those of MAKO's own app; each has a one-line help. Settings tagged **Restart** apply the next time the game starts, the others apply while it runs.
 
 - **Frame generation**: Enable frame generation, model, mode, multiplier, MAKO FG mode (Quality, Balanced, Performance, Extra performance), Flow scale, Ultra performance, GPU headroom (5 to 20%, AMD GPUs).
@@ -151,7 +153,7 @@ If the profile has separate battery and AC sets (MAKO Renderer 4.5 and newer), c
 
 ### Shaders
 
-The **Shaders (vkBasalt)** section lists 20 bundled effects: HDR look, Clarity, Levels, Vibrance, Colourfulness, Curves, Deband, Technicolor 2, DPX film look, Bleach bypass, Noir, Technicolor, Monochrome, Sepia, Film grain, Vignette, Cartoon, Nostalgia (retro), Chromatic aberration, Crop and stretch. Tick the ones you want, set each one's parameters, and put them in order with the up and down buttons; effects run in that order. They are applied with the other settings and take effect the next time the game starts. The shader list is stored in the profile's vkBasalt `.conf`, not in `conf.toml`. Custom shaders and dragging to reorder are not available. The parameter names the app writes are inferred and **Unverified**.
+The **Shaders (vkBasalt)** section lists 20 bundled effects: HDR look, Clarity, Levels, Vibrance, Colourfulness, Curves, Deband, Technicolor 2, DPX film look, Bleach bypass, Noir, Technicolor, Monochrome, Sepia, Film grain, Vignette, Cartoon, Nostalgia (retro), Chromatic aberration, Crop and stretch. Tick the ones you want, set each one's parameters (**Reset to defaults** per effect), and put them in order with the up and down buttons; effects run in that order. They are applied with the other settings and take effect the next time the game starts. The shader list is stored in the profile's vkBasalt `.conf`, not in `conf.toml`. Custom shaders and dragging to reorder are not available. The parameter names the app writes are inferred and **Unverified**.
 
 ## Updates
 
