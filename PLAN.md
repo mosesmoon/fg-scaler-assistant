@@ -25,7 +25,7 @@
 | 延到 v1.1 | FSR4 Injector；另外 8 種介面語言；manifest 數位簽章 |
 | 授權 | **GPL-3.0-or-later**（可移植 MAKO Decky 與 DMFG 的邏輯，附 CREDITS） |
 | 發布格式 | 單一 .bin 安裝檔、AppImage、Decky ZIP、Flatpak、AUR |
-| Git | 本機 `git init`，並建立 GitHub repo `mosesmoon/fg-scaler-assistant`（建立前會再確認一次） |
+| Git | 本機 `git init`。GitHub：把 `mosesmoon/mako-assistant` **改名**為 `mosesmoon/fg-scaler-assistant`（2026-11-30 使用者決定，取代原本的新建 repo）；Rust 程式碼為新的 `main`，舊 Python 版保留在 `legacy-python` 分支，舊的 Releases 與標籤保留；每波完成後推送；正式 Release 等 v1 完成並實機驗證後再發 |
 
 ### 模糊處與預設假設（若不同意請指出）
 1. **MAKO 安裝細節**：DMFG 的 `assets/mako/renderer.json` 已列出 5.0.0 的 tarball、Flatpak bundle、Arch 套件與 SHA-256。實際的安裝邏輯（約 2000 行：layer manifest、guarded manifest、vkBasalt、gamescope WSI、移除）以 **MAKO 上游的 Decky 外掛原始碼**為準來移植。T18 會先整理成規格文件。
@@ -182,7 +182,8 @@ key：`mako-renderer`（含 flatpak bundle、arch pkg）、`optiscaler`、`optis
 | 3 | T16 | 進行中（G1 已核准）|
 | 4 | T32 T34 T35 T36 T37 T38 T39 T41 T40 T42 T43 | ✅ 完成並合併（opus×1、sonnet×10；合併後 832 項測試通過）|
 | 5a | T50 | ✅ 完成並合併（sonnet；合併後 917 項測試通過）|
-| 5b | T51 T52 T53 | 進行中（兩度因用量上限中斷，非驗收失敗；T51、T52 的 worktree 被清除，重新啟動）|
+| 5b | T53 | ✅ 完成並合併（sonnet；合併後 925 項測試通過）|
+| 5b | T51 T52 | 進行中（兩度因用量上限中斷，非驗收失敗；worktree 被清除，重新啟動）|
 | 6 | T60(G1) T61 | 待辦 |
 | 7 | T70 T71 T72 T76 T73 T74 | 待辦 |
 | 8 | T75 T80 T81 T82 T84 | 待辦 |
@@ -251,4 +252,5 @@ G1（UI/UX 設計審核）：**已核准（2026-11-30）**。使用者回覆「�
 - T50：`fgsa_scaler::dlloverride::remove` 在「MAKO 包裝先被移除」的順序下會留下多餘的 `%command%`；服務層以「移除一個片段時同步改寫另一個片段的紀錄」繞過，四種順序都有測試。底層函式本身未修（遺留）。
 - T50：`update_native` 建立的初始 `conf.toml` 不含 Lossless Scaling 的 DLL 路徑；之後偵測到 Lossless Scaling 時需另行寫入（待 T52 或介面流程處理）。
 - T50：服務層的 MAKO 安裝／移除只測了拒絕路徑，成功路徑的測試在 `fgsa-mako`。
-- 2026-11-30：使用者核准 G1。使用者另提出「從 MAKO Assistant 的 GitHub 改名並發布」，取代原先「新建 `mosesmoon/fg-scaler-assistant`」的決定；執行細節待確認後記錄。
+- 2026-11-30：使用者核准 G1。使用者另提出「從 MAKO Assistant 的 GitHub 改名並發布」，取代原先「新建 `mosesmoon/fg-scaler-assistant`」的決定；執行細節：Rust 當新 `main`、Python 留在 `legacy-python`；現在就改名並推送；`mosesmoon/scaler-assistant` 等 v1 發布後再決定。
+- T53：Steam 捷徑現在可透過 Steam 用戶端即時寫入（`SteamClient.Apps.SetShortcutLaunchOptions`，讀回 `strShortcutLaunchOptions`；呼叫名稱來自 DMFG 與 Heroic 的原始碼，兩處一致）。未對真實 Steam 用戶端驗證（遺留風險，須在遊戲模式實機確認）。
