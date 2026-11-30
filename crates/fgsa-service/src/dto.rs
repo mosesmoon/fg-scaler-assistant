@@ -15,9 +15,12 @@ use fgsa_core::procscan::{self, ProcessInfo};
 use fgsa_launchers::model::Store;
 use fgsa_mako::config::{DEFAULT_PROFILE_NAME, MakoConfig, PowerSet};
 use fgsa_mako::settings::{self as mako_settings, SettingValue};
+use fgsa_scaler::anrfg;
 use fgsa_scaler::anticheat::AntiCheat;
 use fgsa_scaler::dlloverride;
 use fgsa_scaler::foreign::{Confidence, ForeignInstall, ForeignKind, ForeignTool};
+use fgsa_scaler::helixsr::HelixSrFolder;
+use fgsa_scaler::hx_install;
 use fgsa_scaler::issues::{self, HelixSrKind, InstallState, Issue};
 use fgsa_scaler::layout::{Api, GameLayout, Platform as LayoutPlatform, Upscaler};
 use fgsa_scaler::records::{Fsr4Variant, ScalerUpscaler};
@@ -527,6 +530,11 @@ pub enum UpscaleSlot {
         /// Why.
         reason: UpscaleBlock,
     },
+    /// ANR FG (experimental frame generation in the upscaling slot), installed by this tool.
+    AnrFg {
+        /// Its proxy DLL.
+        proxy_dll: String,
+    },
 }
 
 /// A problem with an install.
@@ -830,6 +838,9 @@ pub enum WarningCode {
     WriteTargetMissing,
     /// The state file was unreadable and was moved aside; settings were reset.
     StateWasReset,
+    /// An install was interrupted: its staging folder (`path`) is still in the game folder.
+    /// Nothing was lost (the replaced files are in it); it was not deleted.
+    InterruptedInstall,
 }
 
 /// A problem to show (banner or activity log).
@@ -1024,6 +1035,16 @@ pub struct DtoContext {
     launch: LaunchReader,
     live: BTreeMap<u32, String>,
     language: Option<String>,
+    scaler: Option<ScalerDtoData>,
+}
+
+/// What the cards need from the upscaler side (see `Service::scaler_dto_data`).
+#[derive(Debug, Clone, Default)]
+pub struct ScalerDtoData {
+    /// OptiScaler choice (`fsr4:exact`, ...) to the `<key>-<version>` it installs now.
+    pub expected_sources: BTreeMap<String, String>,
+    /// The HelixSR folder in use (an install of another build is outdated).
+    pub helixsr: Option<HelixSrFolder>,
 }
 
 impl DtoContext {
@@ -1039,7 +1060,15 @@ impl DtoContext {
             launch: LaunchReader::new(env, games),
             live: BTreeMap::new(),
             language: state.settings.language.clone(),
+            scaler: None,
         }
+    }
+
+    /// The expected component sources and the HelixSR folder, for "update available" and the
+    /// issues of HelixSR installs.
+    pub fn with_scaler(mut self, scaler: ScalerDtoData) -> Self {
+        self.scaler = Some(scaler);
+        self
     }
 
     /// Launch options of Steam apps that the running client holds and `localconfig.vdf` does
@@ -1246,11 +1275,25 @@ pub fn game_dto(
 
     // Upscaling.
     let layout = game.layout.as_ref();
+    let foreign: Vec<&ForeignInstall> = game
+        .foreign
+        .iter()
+        .filter(|f| !crate::scaler_ops::foreign_is_ours(f, layout))
+        .collect();
+    let scaler = ctx.scaler.as_ref();
+    let target = snapshots.iter().find(|(s, _)| s.write_target);
+    let launch_missing = |dll: &str| target.is_some_and(|(_, snap)| !snap.has_dll_override(dll));
     let mut issue_list: Vec<IssueKind> = Vec::new();
     let mut legacy = false;
     let install = layout
         .map(issues::state)
         .unwrap_or(InstallState::NotInstalled);
+    let anr = match (&install, layout) {
+        (InstallState::NotInstalled, Some(layout)) => {
+            anrfg::state(layout).filter(|a| a.record.is_some())
+        }
+        _ => None,
+    };
     let upscaling = match (&install, layout) {
         (
             InstallState::Scaler {
@@ -1263,15 +1306,15 @@ pub fn game_dto(
             Some(layout),
         ) => {
             legacy = *legacy_variant;
+            let expected = install
+                .choice()
+                .and_then(|c| scaler.and_then(|s| s.expected_sources.get(c.as_str())));
             issue_list.extend(
-                issues::issues(&install, layout, None)
+                issues::issues(&install, layout, expected.map(String::as_str))
                     .into_iter()
                     .map(IssueKind::from),
             );
-            let target = snapshots.iter().find(|(s, _)| s.write_target);
-            if dlloverride::needs_override(optiscaler_name)
-                && target.is_some_and(|(_, snap)| !snap.has_dll_override(optiscaler_name))
-            {
+            if dlloverride::needs_override(optiscaler_name) && launch_missing(optiscaler_name) {
                 issue_list.push(IssueKind::LaunchOptionMissing);
             }
             UpscaleSlot::OptiScaler {
@@ -1286,26 +1329,44 @@ pub fn game_dto(
             }
         }
         (InstallState::HelixSrPresent { kind }, Some(layout)) => {
-            issue_list.extend(
-                issues::issues(&install, layout, None)
-                    .into_iter()
-                    .map(IssueKind::from),
-            );
+            let hx = hx_install::hx_state(layout, scaler.and_then(|s| s.helixsr.as_ref()));
+            for issue in hx.issues.iter().map(|i| IssueKind::from(i.to_issue())) {
+                if !issue_list.contains(&issue) {
+                    issue_list.push(issue);
+                }
+            }
+            if let Some(name) = hx
+                .optiscaler_name
+                .as_deref()
+                .filter(|_| hx.way.is_some_and(hx_install::HxWay::uses_optiscaler_name))
+                && dlloverride::needs_override(name)
+                && launch_missing(name)
+            {
+                issue_list.push(IssueKind::LaunchOptionMissing);
+            }
             UpscaleSlot::HelixSr {
                 install: (*kind).into(),
             }
         }
-        _ => match game.foreign.first() {
-            Some(found) => UpscaleSlot::Foreign {
+        _ => match (&anr, foreign.first()) {
+            (Some(anr), _) => {
+                if launch_missing(&anr.proxy) {
+                    issue_list.push(IssueKind::LaunchOptionMissing);
+                }
+                UpscaleSlot::AnrFg {
+                    proxy_dll: anr.proxy.clone(),
+                }
+            }
+            (None, Some(found)) => UpscaleSlot::Foreign {
                 tool: found.tool.into(),
                 install: found.kind.into(),
             },
-            None if layout.is_some_and(|l| can_upscale(l, game.platform))
-                && game.is_available() =>
+            (None, None)
+                if layout.is_some_and(|l| can_upscale(l, game.platform)) && game.is_available() =>
             {
                 UpscaleSlot::None
             }
-            None => UpscaleSlot::Unavailable {
+            (None, None) => UpscaleSlot::Unavailable {
                 reason: upscale_block(game, layout),
             },
         },
@@ -1317,7 +1378,10 @@ pub fn game_dto(
         FgSlot::Mako { .. } | FgSlot::WrapperWithoutProfile
     ) || matches!(
         upscaling,
-        UpscaleSlot::OptiScaler { .. } | UpscaleSlot::HelixSr { .. } | UpscaleSlot::Foreign { .. }
+        UpscaleSlot::OptiScaler { .. }
+            | UpscaleSlot::HelixSr { .. }
+            | UpscaleSlot::Foreign { .. }
+            | UpscaleSlot::AnrFg { .. }
     );
     let status = if let Some(work) = working {
         CardStatus::Working {
@@ -1326,7 +1390,7 @@ pub fn game_dto(
         }
     } else if issue_list.iter().any(|i| i.needs_repair()) {
         CardStatus::NeedsRepair
-    } else if let Some(found) = game.foreign.first() {
+    } else if let Some(found) = foreign.first() {
         CardStatus::ForeignInstall {
             tool: found.tool.into(),
         }
@@ -1402,7 +1466,7 @@ pub fn game_dto(
         status,
         running: is_running(game, &ctx.processes, &ctx.running_ids),
         issues: issue_list,
-        foreign: game.foreign.iter().map(ForeignSummary::from).collect(),
+        foreign: foreign.iter().copied().map(ForeignSummary::from).collect(),
         write_target,
         optiscaler_name: record.and_then(|r| r.optiscaler_name.clone()),
         compat: game.compat.as_ref().map(|c| CompatInfo {

@@ -14,7 +14,12 @@
 //! * [`launch_apply`]: the launch-settings layer (MAKO wrapper and `WINEDLLOVERRIDES` entry on
 //!   Steam, shortcut, Heroic and Lutris targets) and the machine actions behind it;
 //! * [`mako_ops`]: the MAKO operations of the service (status, install, enable, disable, import,
-//!   path sync, settings, live state, game start).
+//!   path sync, settings, live state, game start);
+//! * [`combo`]: the combination rules of frame generation and upscaling and the options offered
+//!   for a game;
+//! * [`confirm`]: the plan → confirm → apply flow of an upscaling choice;
+//! * [`scaler_ops`]: the upscaler operations (apply, remove, repair, update, downloads, HelixSR
+//!   build, takeover, leftovers, live status).
 
 pub mod combo;
 pub mod confirm;
@@ -784,6 +789,7 @@ pub struct Service {
     actions: Arc<dyn launch_apply::SystemActions>,
     mako_backends: mako_ops::MakoBackends,
     mako_component: Option<ComponentEntry>,
+    scaler: scaler_ops::ScalerState,
 }
 
 impl Service {
@@ -806,6 +812,7 @@ impl Service {
             actions: Arc::new(launch_apply::RealActions::new(&env)),
             mako_backends: mako_ops::MakoBackends::system(&env),
             mako_component: None,
+            scaler: scaler_ops::ScalerState::system(&env),
             env,
             store,
             state,
@@ -865,7 +872,11 @@ impl Service {
 
     /// Scans every launcher, updates the layout cache and the scan time, and saves the state.
     pub fn scan(&mut self) -> Result<&ScanResult, ServiceError> {
-        let result = games::scan(&self.env, &mut self.state, &self.compat);
+        let mut result = games::scan(&self.env, &mut self.state, &self.compat);
+        scaler_ops::correct_layouts(&mut result.games);
+        result
+            .warnings
+            .extend(scaler_ops::interrupted_installs(&result.games));
         self.save()?;
         Ok(self.scan.insert(result))
     }
@@ -888,7 +899,8 @@ impl Service {
             return Vec::new();
         };
         let ctx = dto::DtoContext::gather(&self.env, &self.state, &scan.games)
-            .with_live_options(self.live_launch_options());
+            .with_live_options(self.live_launch_options())
+            .with_scaler(self.scaler_dto_data());
         let mut list: Vec<GameDto> = scan
             .games
             .iter()
@@ -902,7 +914,8 @@ impl Service {
     pub fn game_dto(&self, id: &GameId) -> Option<GameDto> {
         let game = self.game(id)?;
         let ctx = dto::DtoContext::gather(&self.env, &self.state, std::slice::from_ref(game))
-            .with_live_options(self.live_launch_options());
+            .with_live_options(self.live_launch_options())
+            .with_scaler(self.scaler_dto_data());
         Some(dto::game_dto(game, &ctx, &self.state, self.working.get(id)))
     }
 
