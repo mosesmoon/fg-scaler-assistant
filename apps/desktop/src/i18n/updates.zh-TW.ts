@@ -11,6 +11,7 @@ export default {
   "updates.group.housekeeping": "清理",
   "updates.notInstalled": "未安裝",
   "updates.versionUnknown": "版本不明",
+  "updates.size": "下載約 {size}。",
   "updates.sizeUnknown": "大小尚不明",
   "updates.unverified": "未驗證",
   "updates.upstreamInfo": "僅供參考：清單驗證過之前不會使用較新的版本。",

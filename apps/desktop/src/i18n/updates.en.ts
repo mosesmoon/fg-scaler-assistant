@@ -11,6 +11,7 @@ export default {
   "updates.group.housekeeping": "Housekeeping",
   "updates.notInstalled": "Not installed",
   "updates.versionUnknown": "version unknown",
+  "updates.size": "Download: about {size}.",
   "updates.sizeUnknown": "size not known yet",
   "updates.unverified": "Unverified",
   "updates.upstreamInfo": "Information only: the newer version is not used until the list is verified.",

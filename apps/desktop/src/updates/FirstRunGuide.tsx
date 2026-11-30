@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { api, Banner, Button, Checkbox, DownloadTable, EmptyState, Icon, PickRow, ProgressBar, Spinner, StatusChip, Switch, Tag, Wizard, WizardStep, type WizardStepInfo } from "@fgsa/ui";
 import { useClient } from "../client";
 import { useErrorMessage } from "../errors";
@@ -7,7 +7,7 @@ import { useMessages } from "../messages";
 import { useRouter } from "../router";
 import { useShell } from "../shell/ShellContext";
 import { totalText } from "./DownloadConsent";
-import { consentRows, planItems, totalSize, type ItemId, type PlanItem } from "./firstRunPlan";
+import { consentRows, planItems, type ItemId, type PlanItem } from "./firstRunPlan";
 import { formatSize } from "./format";
 import { UnverifiedDialog } from "./UnverifiedDialog";
 import type { UnverifiedFile } from "./useDownloads";
@@ -97,7 +97,7 @@ export function FirstRunGuide() {
       .catch(() => settle?.(false));
   };
 
-  const install = useCallback(async () => {
+  const install = async () => {
     const todo = selected;
     setRun({ status: "running", order: todo.map((item) => item.id), entries: Object.fromEntries(todo.map((item) => [item.id, { state: "waiting", percent: undefined, error: null } satisfies Entry])) });
     // A failure does not stop the rest: it is listed with "retry later on the components page".
@@ -122,20 +122,19 @@ export function FirstRunGuide() {
     }
     setRun((current) => (current ? { ...current, status: "finished" } : current));
     await Promise.all([mako.refetch(), components.refetch()]);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [client, selected, mako, components]);
+  };
 
   const toggle = (id: ItemId, checked: boolean) => setOverrides((current) => ({ ...current, [id]: checked }));
 
   // ---- the main button and the Back / Later buttons per step ----
-  const total = totalSize(selected);
+  const total = selected.length > 0 ? totalText(consentRows(selected, components.data ?? [], msg), msg) : null;
   let nextLabel = msg("action.next");
   let nextDisabled = false;
   let onNext: () => void = () => setStep(STEPS[Math.min(index + 1, STEPS.length - 1)] ?? "done");
   if (step === "missing" && components.loading) nextDisabled = true;
   if (step === "install") {
     if (run === null && selected.length > 0) {
-      nextLabel = msg("action.downloadAndInstall", { size: total ?? msg("updates.sizeUnknown") });
+      nextLabel = msg("action.downloadAndInstall", { size: total ?? "" });
       nextDisabled = needsLicense && !licenseAccepted;
       onNext = () => void install();
     }
@@ -144,7 +143,7 @@ export function FirstRunGuide() {
     nextLabel = msg("action.getStarted");
     onNext = finish;
   }
-  const canGoBack = index > 0 && !running && !(step === "done" && false);
+  const canGoBack = index > 0 && !running;
 
   return (
     <div className="upd-guide" data-testid="first-run-guide">

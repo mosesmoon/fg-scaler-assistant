@@ -141,12 +141,13 @@ export function useComponentRows({ settings, gpu, onChanged }: RowContext) {
           <>
             {meta.desc ? msg(meta.desc) : null}
             {forThisPc ? ` ${msg(pack.reason === "settings" ? "updates.pack.becauseSettings" : "updates.pack.becauseGpu", { gpu: gpu?.main?.name || msg("updates.pack.yourGpu") })}` : null}
+            {component.state !== "ready" && size ? ` ${msg("updates.size", { size })}` : null}
             {component.state === "update_available" && installed ? ` ${msg("updates.keepsCopies")}` : null}
           </>
         }
         usedBy={component.used_by > 0 ? msg("updates.usedBy", { count: component.used_by }) : undefined}
         installed={installed ?? msg("updates.notInstalled")}
-        latest={[component.manifest_version, component.state !== "ready" && size ? `≈ ${size}` : null].filter(Boolean).join(" · ")}
+        latest={component.manifest_version ?? ""}
         hasUpdate={component.state === "update_available"}
         status={status}
         actions={actions.length > 0 ? actions : undefined}
