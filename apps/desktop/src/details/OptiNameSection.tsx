@@ -8,7 +8,7 @@ import { useRpc } from "../hooks";
 import { useMessages } from "../messages";
 import type { PanelProps } from "../panels/types";
 import { gameTriggers, Help, Note, useDetailsError, useHas } from "./common";
-import { useChangeFlow } from "./flow";
+import { useChangeFlow } from "../changeFlow";
 import { proxyKey } from "./format";
 
 const AUTO = "";

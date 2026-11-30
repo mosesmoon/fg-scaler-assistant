@@ -1,8 +1,8 @@
-// The facts of the game as a key/value list, and the current launch settings.
+// The facts of the game as a key/value list, and the current launch options.
 
-import { Button, KeyValueList, LauncherBadge, Panel, type KeyValueRow } from "@fgsa/ui";
+import { api, Button, KeyValueList, LauncherBadge, Panel, type KeyValueRow } from "@fgsa/ui";
 import { useRpc } from "../hooks";
-import { useMessages } from "../messages";
+import { useMessages, type MessageFunction } from "../messages";
 import { openPath } from "../platform";
 import type { GameDto } from "../panels/types";
 import { gameTriggers, Actions, Note, useDetailsError } from "./common";
@@ -16,9 +16,21 @@ const UPSCALER_NAMES: Record<GameDto["builtin_upscalers"][number], string> = {
   fsr31: "FSR 3.1",
 };
 
-/** What the game's own record says: sources, folder, API, built-in upscalers, anti-cheat, platform, installer. */
+type Details = api.ResultOf<"games.details">;
+type Source = Details["sources"][number];
+
+/** The details the card does not carry (`games.details`): executable, Wine prefix, sources, MAKO profile. */
+function useGameDetails(game: GameDto) {
+  return useRpc("games.details", { id: game.id }, { refetchOn: gameTriggers(game.id) });
+}
+
+/**
+ * What the game's own record says: sources, folder, executable, Wine prefix, API, built-in
+ * upscalers, anti-cheat, platform, MAKO profile, installer.
+ */
 export function FactsSection({ game }: { game: GameDto }) {
   const msg = useMessages();
+  const details = useGameDetails(game).data;
   const rows: KeyValueRow[] = [];
 
   rows.push({ key: msg("details.gameId"), value: game.id, mono: true, copy: true });
@@ -43,21 +55,42 @@ export function FactsSection({ game }: { game: GameDto }) {
     copy: game.folder !== null,
   });
   rows.push({ key: msg("details.folderOrigin"), value: msg(`details.folderOrigin.${game.folder_origin}`) });
+  if (details) {
+    rows.push({
+      key: msg("details.exeDir"),
+      value: details.exe_dir ?? msg("details.exeUnknown"),
+      mono: details.exe_dir !== null,
+      copy: details.exe_dir !== null,
+    });
+    if (details.exe) rows.push({ key: msg("details.exe"), value: details.exe, mono: true, copy: true });
+    if (game.platform === "windows") {
+      rows.push({
+        key: msg("details.winePrefix"),
+        value: details.wine_prefix ?? msg("details.winePrefixUnknown"),
+        mono: details.wine_prefix !== null,
+        copy: details.wine_prefix !== null,
+      });
+    }
+  }
   rows.push({ key: msg("details.api"), value: game.api ? msg(`details.apiName.${game.api}`) : msg("details.apiUnknown") });
   rows.push({
     key: msg("details.builtinUpscaler"),
-    value: game.builtin_upscalers.length > 0 ? game.builtin_upscalers.map((name) => UPSCALER_NAMES[name]).join(", ") : msg("common.none"),
+    value: game.builtin_upscalers.length > 0 ? game.builtin_upscalers.map((name) => UPSCALER_NAMES[name]).join(msg("common.listSeparator")) : msg("common.none"),
   });
   rows.push({ key: msg("details.dlssFg"), value: game.dlss_frame_generation ? msg("common.yes") : msg("common.no") });
   rows.push({
     key: msg("details.antiCheat"),
-    value: game.anti_cheat.length > 0 ? game.anti_cheat.map((vendor) => msg(`details.anticheat.${vendor}`)).join(", ") : msg("common.none"),
+    value: game.anti_cheat.length > 0 ? game.anti_cheat.map((vendor) => msg(`details.anticheat.${vendor}`)).join(msg("common.listSeparator")) : msg("common.none"),
   });
   rows.push({ key: msg("details.platform"), value: msg(`details.platformName.${game.platform}`) });
   const makoProfile =
-    game.frame_generation.kind === "mako" || game.frame_generation.kind === "profile_only" ? game.frame_generation.profile : null;
+    details?.mako?.profile ??
+    (game.frame_generation.kind === "mako" || game.frame_generation.kind === "profile_only" ? game.frame_generation.profile : null);
   if (makoProfile !== null) {
     rows.push({ key: msg("details.makoProfile"), value: makoProfile, mono: true, copy: true });
+  }
+  if (details?.mako && details.mako.executables.length > 0) {
+    rows.push({ key: msg("details.makoMatches"), value: details.mako.executables.join(", "), mono: true });
   }
   const foreignTool =
     game.status.kind === "foreign_install" ? game.status.tool : game.upscaling.kind === "foreign" ? game.upscaling.tool : null;
@@ -84,10 +117,54 @@ export function FactsSection({ game }: { game: GameDto }) {
   );
 }
 
-/** The launch settings of the write target as they are now (`launch.view`). */
+/** The launch options of one launcher entry as key/value rows (Steam: the raw options; Heroic, Lutris: the entries of this tool). */
+function launchRows(msg: MessageFunction, raw: boolean, view: Source["launch"]): KeyValueRow[] {
+  if (raw) {
+    const text = view.raw && view.raw.trim() !== "" ? view.raw : null;
+    return [{ key: msg("details.launchOptions"), value: text ?? msg("details.launchEmpty"), mono: text !== null, copy: text !== null, copyText: view.raw ?? "" }];
+  }
+  const overrides = overridesText(view.dll_overrides);
+  return [
+    { key: msg("details.launchMakoWrapper"), value: view.has_mako_wrapper ? msg("common.yes") : msg("common.no") },
+    { key: msg("details.launchOverrides"), value: overrides === "" ? msg("common.none") : overrides, mono: overrides !== "", copy: overrides !== "", copyText: overrides },
+  ];
+}
+
+const RAW_BADGES = new Set<string>(["steam", "shortcut"]);
+
+/** Each entry of a merged game: its folder and its own launch options, the one written to marked. */
+function SourcesList({ sources }: { sources: ReadonlyArray<Source> }) {
+  const msg = useMessages();
+  return (
+    <ul className="fgsa-det-sources" aria-label={msg("details.sources")} data-testid="details-sources">
+      {sources.map((source) => (
+        <li key={source.id} className="fgsa-det-source">
+          <div className="fgsa-det-entry">
+            <LauncherBadge kind={source.badge} writeTarget={source.write_target} />
+            <span className="fgsa-mono">{source.id}</span>
+            {source.flatpak ? <span className="fgsa-det-muted">{msg("details.flatpak")}</span> : null}
+          </div>
+          <KeyValueList
+            rows={[
+              { key: msg("details.sourceFolder"), value: source.folder ?? msg("details.folderUnknown"), mono: source.folder !== null, copy: source.folder !== null },
+              ...launchRows(msg, RAW_BADGES.has(source.badge), source.launch),
+            ]}
+          />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * The launch options of the write target as they are now (`launch.view`); for a merged game
+ * every entry with its folder and its own launch options (`games.details`).
+ */
 export function LaunchSection({ game }: { game: GameDto }) {
   const msg = useMessages();
   const errorText = useDetailsError();
+  const details = useGameDetails(game).data;
+  const merged = details !== undefined && details.sources.length > 1;
   const view = useRpc("launch.view", { id: game.id }, { enabled: game.write_target !== null, refetchOn: gameTriggers(game.id) });
   const target = game.write_target;
 
@@ -95,27 +172,9 @@ export function LaunchSection({ game }: { game: GameDto }) {
   if (target) {
     rows.push({ key: msg("details.launchWrittenTo"), value: msg(`details.launchKind.${target.launch}`) });
   }
-  if (view.data) {
+  if (view.data && !merged) {
     const steam = target?.launch === "steam_launch_options" || target?.launch === "shortcut_launch_options";
-    if (steam) {
-      rows.push({
-        key: msg("details.launchOptions"),
-        value: view.data.raw && view.data.raw.trim() !== "" ? view.data.raw : msg("details.launchEmpty"),
-        mono: Boolean(view.data.raw && view.data.raw.trim() !== ""),
-        copy: Boolean(view.data.raw && view.data.raw.trim() !== ""),
-        copyText: view.data.raw ?? "",
-      });
-    } else {
-      rows.push({ key: msg("details.launchMakoWrapper"), value: view.data.has_mako_wrapper ? msg("common.yes") : msg("common.no") });
-      const overrides = overridesText(view.data.dll_overrides);
-      rows.push({
-        key: msg("details.launchOverrides"),
-        value: overrides === "" ? msg("common.none") : overrides,
-        mono: overrides !== "",
-        copy: overrides !== "",
-        copyText: overrides,
-      });
-    }
+    rows.push(...launchRows(msg, steam, view.data));
   }
 
   return (
@@ -129,6 +188,7 @@ export function LaunchSection({ game }: { game: GameDto }) {
       ) : (
         <>
           <KeyValueList rows={rows} />
+          {merged ? <SourcesList sources={details.sources} /> : null}
           {target.launch === "heroic_config" || target.launch === "lutris_config" ? (
             <p className="fgsa-det-help">{msg("details.launchEntriesOnly")}</p>
           ) : null}

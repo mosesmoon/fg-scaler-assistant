@@ -205,7 +205,7 @@ export function LeftoversSection() {
       description={msg("tools.leftovers.desc")}
     >
       <div className="fgsa-tools-toolbar">
-        <Button variant="primary" icon="search" loading={scanning} onClick={() => void scan()}>
+        <Button variant="neutral" icon="search" loading={scanning} onClick={() => void scan()}>
           {groups ? msg("tools.leftovers.scanAgain") : msg("tools.leftovers.scan")}
         </Button>
         {scanning && progress ? (

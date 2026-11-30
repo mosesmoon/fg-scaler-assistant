@@ -3,7 +3,7 @@ import { isShortcutAppId, languageFromSteam, normalizeAppId, readLibraryAppId, r
 
 describe("Steam app ids", () => {
   it("maps ordinary apps to steam:<id> and shortcuts (top bit set) to shortcut:<id>", () => {
-    expect(steamGameId(1245620)).toBe("steam:1245620");
+    expect(steamGameId(910001)).toBe("steam:910001");
     expect(steamGameId(0x80000001)).toBe("shortcut:2147483649");
     expect(isShortcutAppId(0x7fffffff)).toBe(false);
     expect(isShortcutAppId(0x80000000)).toBe(true);
@@ -30,8 +30,8 @@ describe("what is read from Steam's router", () => {
 
   it("reads the app whose library page is open", () => {
     const at = (pathname: string) => ({ WindowStore: { GamepadUIMainWindowInstance: { m_history: { location: { pathname } } } } });
-    expect(readLibraryAppId(at("/library/app/1245620"))).toBe(1245620);
-    expect(readLibraryAppId(at("/library/app/1245620/achievements"))).toBe(1245620);
+    expect(readLibraryAppId(at("/library/app/910001"))).toBe(910001);
+    expect(readLibraryAppId(at("/library/app/910001/achievements"))).toBe(910001);
     expect(readLibraryAppId(at("/library/home"))).toBeNull();
     expect(readLibraryAppId({})).toBeNull();
   });

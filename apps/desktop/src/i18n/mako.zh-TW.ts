@@ -4,7 +4,7 @@ export default {
   "mako.panel.name": "MAKO 設定",
   "mako.loading": "正在讀取 MAKO 設定…",
   "mako.profile": "設定檔「{name}」",
-  "mako.intro": "大部分設定在遊戲執行中就會生效；標示「需重啟」的項目下次啟動遊戲才生效。這裡只會改這款遊戲自己的設定檔，不會改預設設定檔「{name}」。",
+  "mako.intro": "大部分設定在遊戲執行中就會生效；標示「需重啟」的項目下次啟動遊戲才生效。這裡只會改這款遊戲自己的設定檔「{name}」，不會改預設設定檔「mako」。",
   "mako.older": "部分選項需要 MAKO Renderer 5.0，目前安裝的版本不會顯示這些選項。",
 
   "mako.notManaged.title": "請先為這款遊戲啟用 MAKO",
@@ -54,5 +54,4 @@ export default {
   "mako.error.config.reserved_key": "其中一個值由 MAKO 保留，無法在這裡修改。",
   "mako.error.config.io": "無法寫入 MAKO 設定檔案。",
   "mako.error.config.metadata": "無法檢查 MAKO 設定檔案。",
-  "mako.error.shader": "無法儲存著色器變更（{reason}）。",
 } satisfies Record<string, string>;

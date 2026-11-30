@@ -18,9 +18,23 @@ const mako = (summary: Partial<Extract<Game["frame_generation"], { kind: "mako" 
   summary: { model: "mako_fg", adaptive: false, multiplier: 2, max_multiplier: 3, target_fps: null, paused: false, ...summary },
 });
 
+/** Where each game's launch options are written: its write-target badge, as the backend reports it. */
+function withWriteTargets(list: Game[]): Game[] {
+  const launchOf = (kind: Game["badges"][number]["kind"]): NonNullable<Game["write_target"]>["launch"] =>
+    kind === "steam" ? "steam_launch_options" : kind === "shortcut" ? "shortcut_launch_options" : kind === "lutris" ? "lutris_config" : "heroic_config";
+  return list.map((game) => {
+    const target = game.badges.find((badge) => badge.write_target) ?? game.badges[0];
+    if (!target || game.write_target) return game;
+    return {
+      ...game,
+      write_target: { source: target.source, launch: launchOf(target.kind), user_chosen: false, default_source: target.source, choices: game.badges.map((badge) => badge.source) },
+    };
+  });
+}
+
 /** The extra games of the dev page: one per card state. */
 export function extraGames(): Game[] {
-  return [
+  return withWriteTargets([
     fixtureGame("steam:900001", "Neon Harbor Nights", {
       names: { tchinese: "霓虹港之夜" },
       api: "dx12",
@@ -108,7 +122,7 @@ export function extraGames(): Game[] {
       status: { kind: "configured" },
       running: true,
     }),
-  ];
+  ]);
 }
 
 const hasConfirmation = (given: ReadonlyArray<api.Confirmation>, kind: api.Confirmation["kind"]) => given.some((entry) => entry.kind === kind);
@@ -133,7 +147,9 @@ const fixture: DevFixture = ({ transport, games }) => {
   async function work(id: string, taskId: string, operation: Extract<Game["status"], { kind: "working" }>["operation"], finish: Partial<Game>) {
     for (const percent of [5, 35, 70, 95]) {
       replace(id, { status: { kind: "working", operation, progress: percent } });
-      progress(taskId, percent < 50 ? "download" : "install", percent, `progress.scaler.${operation}`);
+      const start = operation === "repairing" ? "progress.scaler.repair.start" : operation === "updating" ? "progress.scaler.update.start" : operation === "removing" ? "progress.scaler.uninstall.start" : "progress.scaler.apply.start";
+      if (percent < 50) transport.emit({ type: "progress", task_id: taskId, stage: "download", done: percent, total: 100, text_key: "progress.download", item: "optiscaler" });
+      else progress(taskId, "install", percent, start);
       await wait(250);
     }
     replace(id, finish);
@@ -204,9 +220,9 @@ const fixture: DevFixture = ({ transport, games }) => {
       return { game: game.id, tool, moved: [["dxgi.dll", "fgsa-takeover-backup/dxgi.dll"]], ini_restored: [], launch_removed: [], manual_steps: [], left_in_place: [], suggested: "fsr4:lite_lossy" };
     },
     "launch.close_steam_and_retry": async (params) => {
-      progress(params.task_id, "close", 30, "progress.launch.close_steam");
+      progress(params.task_id, "start", 30, "progress.launch.close_steam_and_retry.start");
       await wait(300);
-      progress(params.task_id, "write", 80, "progress.launch.write");
+      progress(params.task_id, "write", 80, "progress.launch.close_steam_and_retry.start");
       await wait(200);
       return { target: params.id, launch: "steam_launch_options", outcome: "added", route: null, options: null };
     },

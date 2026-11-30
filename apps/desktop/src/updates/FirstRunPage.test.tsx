@@ -65,19 +65,22 @@ describe("the first-run guide", () => {
     expect(screen.getByText(/Only detected, never downloaded/)).toBeInTheDocument();
     await next(user);
 
-    // 4 ONE consent for the batch: names, sizes and a total; nothing has been downloaded yet
+    // 4 ONE consent for the batch: names, sizes and a total (the Renderer's size from mako.status); nothing has been downloaded yet
     const table = await screen.findByRole("table", { name: "Files to download" });
     expect(within(table).getByText("MAKO Renderer")).toBeInTheDocument();
     expect(within(table).getByText(/FSR 4\.1 DLL/)).toBeInTheDocument();
-    expect(within(table).getByRole("row", { name: /Total/ })).toHaveTextContent("9 MB and more of unknown size");
+    expect(within(table).getByRole("row", { name: /Total/ })).toHaveTextContent("51 MB");
     expect(methodsCalled(transport)).not.toContain("components.download");
     expect(methodsCalled(transport)).not.toContain("mako.install");
-    await user.click(screen.getByRole("button", { name: /Download and install \(9 MB and more of unknown size\)/ }));
+    await user.click(screen.getByRole("button", { name: /Download and install \(51 MB\)/ }));
 
     // the installs run in sequence with per-item results
     const list = await screen.findByRole("list", { name: "Progress per component" });
     await waitFor(() => expect(within(list).getAllByText("done")).toHaveLength(2));
     expect(screen.getByText("Everything you selected is installed")).toBeInTheDocument();
+    // the finished rows keep the names of what was installed (not the ids)
+    expect(within(list).getByText("MAKO Renderer")).toBeInTheDocument();
+    expect(within(list).queryByText("mako")).toBeNull();
     const methods = methodsCalled(transport);
     expect(methods.filter((method) => method === "mako.install")).toHaveLength(1);
     expect(transport.calls.filter((entry) => entry.method === "components.download").map((entry) => (entry.params as { keys: string[] }).keys)).toEqual([["fsr4-rx7000"]]);
@@ -192,8 +195,8 @@ describe("the first-run guide", () => {
       sources: [{ tool: "mako_assistant", path: "/home/user/.config/mako-assistant/state.json", status: "imported" as never }],
       imported: [
         { tool: "mako_assistant", item: { kind: "language" } },
-        { tool: "mako_assistant", item: { kind: "mako_game", game: "steam:1245620" } },
-        { tool: "mako_assistant", item: { kind: "mako_game", game: "steam:1091500" } },
+        { tool: "mako_assistant", item: { kind: "mako_game", game: "steam:910001" } },
+        { tool: "mako_assistant", item: { kind: "mako_game", game: "steam:910002" } },
       ],
       skipped: [{ tool: "scaler_assistant", item: { kind: "theme" }, reason: { kind: "already_set" } }],
     });
@@ -203,7 +206,7 @@ describe("the first-run guide", () => {
     const card = await screen.findByTestId("scan-migration");
     await waitFor(() => expect(card).toHaveTextContent("Imported 3 items (2 games)"));
     expect(card).toHaveTextContent("From MAKO Assistant");
-    expect(card).toHaveTextContent("1 items were not imported");
+    expect(card).toHaveTextContent("1 item was not imported");
   });
 
   it("says so when the scan found no launcher and offers a rescan", async () => {

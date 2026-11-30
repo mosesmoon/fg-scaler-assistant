@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { baseName, formatSize, logLines, problemOf, proxyKey, summarizeHelixLog, textKiB } from "./format";
+import { baseName, formatSize, logLines, problemOf, proxyKey, textKiB } from "./format";
 
 describe("formatSize and names", () => {
   it("writes sizes with binary units", () => {
@@ -27,21 +27,9 @@ describe("log lines", () => {
     expect(lines.map((line) => line.problem)).toEqual([null, "error", null]);
   });
 
-  it("summarises a helixsr.log: version, wave size and the last four distinct problems", () => {
-    const text = [
-      "HelixSR 3.4.1 starting",
-      "wave size: network kernels wave32",
-      "error one",
-      "error one",
-      "error two",
-      "failed three",
-      "failed four",
-      "failed five",
-    ].join("\n");
-    const summary = summarizeHelixLog(text);
-    expect(summary.version).toBe("3.4.1");
-    expect(summary.wave).toBe(32);
-    expect(summary.problems.map((problem) => problem.line)).toEqual(["error two", "failed three", "failed four", "failed five"]);
-    expect(summarizeHelixLog("nothing here").wave).toBeNull();
+  it("marks exactly the backend's problem lines when it summarised the log", () => {
+    const text = ["HelixSR 3.4.1 starting", "error one", "  failed three  ", "all fine"].join("\n");
+    const lines = logLines(text, ["failed three"]);
+    expect(lines.map((line) => line.problem)).toEqual([null, null, "failed", null]);
   });
 });

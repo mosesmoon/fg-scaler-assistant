@@ -10,6 +10,18 @@ import type { DevFixture } from "../dev-fixture";
 type Game = api.GameDto;
 type HxField = api.ResultOf<"scaler.hx_settings">["fields"][number];
 
+/** What the backend's `scaler.log` says about HELIX_LOG (its typed summary). */
+const HELIX_SUMMARY: NonNullable<NonNullable<api.ResultOf<"scaler.log">>["summary"]> = {
+  version: "3.4.1",
+  wave_size: 32,
+  wave_line: "wave size: network kernels wave32",
+  problems: [
+    { kind: "error", line: "Error: network is not running for the first frames" },
+    { kind: "red_frame", line: "Presenting the upscaled picture, red frame while the network warms up" },
+    { kind: "failed", line: "Network failed to bind output texture 2, retrying" },
+  ],
+};
+
 const OPTI_OPTIONS = ["dxgi.dll", "winmm.dll", "version.dll", "dbghelp.dll", "winhttp.dll", "wininet.dll", "OptiScaler.asi"];
 
 /** The settings HelixSR documents, as the backend's form lists them (`hxsettings.rs`). */
@@ -85,7 +97,50 @@ const fixture: DevFixture = ({ transport, games }) => {
     };
   };
 
+  /** The launch settings of one source of a game, as `launch.view` answers for a write target. */
+  const launchOf = (game: Game, badge: Game["badges"][number]): api.ResultOf<"launch.view"> => {
+    const writes = badge.write_target;
+    const proxy = game.upscaling.kind === "opti_scaler" ? game.upscaling.proxy_dll.replace(/\.dll$/, "") : null;
+    if (badge.kind === "steam" || badge.kind === "shortcut") {
+      const wrapper = writes && game.mako_managed ? "mako-launch " : "";
+      const opti = writes && proxy ? `WINEDLLOVERRIDES="${proxy}=n,b" ` : "";
+      return { has_mako_wrapper: writes && game.mako_managed, dll_overrides: {}, raw: wrapper || opti ? `${opti}${wrapper}%command%` : "%command% -windowed" };
+    }
+    return { has_mako_wrapper: writes && game.mako_managed, dll_overrides: writes && proxy ? { [proxy]: "n,b" } : {}, raw: null };
+  };
+  const slug = (title: string) => title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+
   return {
+    "games.details": ({ id }) => {
+      const game = find(id);
+      const steam = game.badges.find((badge) => badge.kind === "steam");
+      const prefix =
+        game.platform !== "windows"
+          ? null
+          : steam
+            ? `/home/player/.local/share/Steam/steamapps/compatdata/${steam.source.replace(/^steam:/, "")}/pfx`
+            : `/home/player/Games/Prefixes/${slug(game.display_title)}`;
+      const exe = game.folder === null ? null : `${game.display_title.replace(/[^A-Za-z0-9]/g, "")}.exe`;
+      return {
+        id: game.id,
+        exe_dir: game.folder === null ? null : `${game.folder}/Binaries/Win64`,
+        exe,
+        wine_prefix: prefix,
+        sources: game.badges.map((badge) => ({
+          id: badge.source,
+          badge: badge.kind,
+          folder: badge.kind === "shortcut" ? game.folder && `${game.folder}/Binaries/Win64` : game.folder,
+          write_target: badge.write_target,
+          flatpak: badge.flatpak,
+          launch: launchOf(game, badge),
+        })),
+        mako:
+          game.frame_generation.kind === "mako" || game.frame_generation.kind === "profile_only"
+            ? { profile: game.frame_generation.profile, executables: exe ? [exe] : [] }
+            : null,
+      };
+    },
+
     "launch.view": ({ id }) => {
       const game = find(id);
       const kind = game.write_target?.launch;
@@ -156,7 +211,7 @@ const fixture: DevFixture = ({ transport, games }) => {
     "scaler.set_opti_name": async ({ id, name, task_id }) => {
       const game = find(id);
       const emit = (done: number) =>
-        transport.emit({ type: "progress", task_id, stage: "install", done, total: 100, text_key: "progress.scaler.apply.install" });
+        transport.emit({ type: "progress", task_id, stage: "install", done, total: 100, text_key: "progress.scaler.set_opti_name.start" });
       emit(0);
       await new Promise((resolve) => setTimeout(resolve, 0));
       emit(60);
@@ -231,7 +286,7 @@ const fixture: DevFixture = ({ transport, games }) => {
         const reads = (logReads.get(`${id}:helix`) ?? 0) + 1;
         logReads.set(`${id}:helix`, reads);
         const extra = game.running ? `frame ${1200 + reads * 60}: ${(6.8 + (reads % 4) / 10).toFixed(1)} ms\n` : "";
-        return { path: `${game.folder ?? "/games"}/helixsr/helixsr.log`, text: HELIX_LOG + extra, truncated: true };
+        return { path: `${game.folder ?? "/games"}/helixsr/helixsr.log`, text: HELIX_LOG + extra, truncated: true, summary: HELIX_SUMMARY };
       }
       return null;
     },

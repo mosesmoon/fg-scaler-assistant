@@ -1,0 +1,10 @@
+/* The dialogs of the confirmation questions and the close flows (ConfirmationDialog.tsx, changeFlow.tsx). */
+.fgsa-confirm-list { margin: 0; padding-left: 18px; color: var(--text-muted); font-size: var(--text-small); line-height: var(--lh-small); }
+.fgsa-confirm-list li + li { margin-top: 2px; }
+.fgsa-confirm-waiting { display: flex; align-items: center; gap: var(--space-2); margin: 0; color: var(--text-muted); font-size: var(--text-small); }
+.fgsa-confirm-source { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); margin: 0; }
+.fgsa-confirm-source--column { flex-direction: column; align-items: stretch; gap: 6px; }
+.fgsa-confirm-path { font-family: var(--font-mono); font-size: var(--text-small); color: var(--text-muted); overflow-wrap: anywhere; }
+.fgsa-confirm-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px var(--space-3); margin: 0; font-size: var(--text-small); }
+.fgsa-confirm-facts dt { color: var(--text-muted); }
+.fgsa-confirm-facts dd { margin: 0; }

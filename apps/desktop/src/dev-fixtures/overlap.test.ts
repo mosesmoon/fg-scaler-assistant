@@ -4,7 +4,7 @@ import { api } from "@fgsa/ui";
 import type { DevFixture, DevFixtureContext } from "../dev-fixture";
 import { fixtureGame } from "../dev-fixture";
 
-const modules = import.meta.glob<{ default: DevFixture }>("./*.ts", { eager: true });
+const modules = import.meta.glob<{ default: DevFixture }>(["./*.ts", "!./*.test.ts"], { eager: true });
 
 describe("area fixtures of the fake backend", () => {
   it("never define the same method in two areas", () => {

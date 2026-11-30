@@ -6,7 +6,7 @@ import { useClient } from "../client";
 import { useMessages } from "../messages";
 import type { PanelProps } from "../panels/types";
 import { Note, useDetailsError } from "./common";
-import { useChangeFlow } from "./flow";
+import { useChangeFlow } from "../changeFlow";
 
 type Change = api.ResultOf<"games.change_write_target">;
 
@@ -68,7 +68,8 @@ export function WriteTargetSection({ game, onChanged }: PanelProps) {
     <Panel title={msg("details.section.writeTarget")} icon="swap" data-testid="details-write-target">
       <ExplainBox icon="info">{msg("details.writeTarget.explain")}</ExplainBox>
       <p className="fgsa-det-line">
-        {msg("details.writeTarget.now")}: <strong>{labelOf(target.source)}</strong>{" "}
+        {msg("common.valueOf", { label: msg("details.writeTarget.now"), value: "" })}
+        <strong>{labelOf(target.source)}</strong>{" "}
         <span className="fgsa-det-muted">
           {target.user_chosen ? msg("details.writeTarget.chosenByYou") : msg("details.writeTarget.chosenAutomatically")}
         </span>

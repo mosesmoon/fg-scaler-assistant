@@ -172,7 +172,7 @@ describe("choosing an upscaler: plan, confirmations in the backend's order, appl
     });
     const done = chooseUpscaler(makeGame(), "fsr4:exact");
     await press("Install FSR 4.1 Exact");
-    expect(await screen.findByText("The change failed and was undone")).toBeInTheDocument();
+    expect(await screen.findByText("The change failed and was undone. The game is as it was.")).toBeInTheDocument();
     await press("OK");
     expect(await done).toBe("failed");
   });

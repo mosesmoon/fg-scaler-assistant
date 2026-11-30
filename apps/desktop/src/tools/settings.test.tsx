@@ -12,9 +12,11 @@ import { SHOW_UNAVAILABLE_KEY, resetShowUnavailable, useShowUnavailable } from "
 
 const openPath = vi.hoisted(() => vi.fn(async () => undefined));
 const overlayTest = vi.hoisted(() => vi.fn(async () => ({ shown: true, reason: null as string | null })));
-vi.mock("../platform", async (importOriginal) => ({ ...(await importOriginal<typeof import("../platform")>()), openPath, overlayTest }));
+const pickFolder = vi.hoisted(() => vi.fn(async (): Promise<string | null> => null));
+vi.mock("../platform", async (importOriginal) => ({ ...(await importOriginal<typeof import("../platform")>()), openPath, overlayTest, pickFolder }));
 
 beforeEach(() => {
+  pickFolder.mockReset().mockResolvedValue(null);
   openPath.mockClear();
   overlayTest.mockClear();
   window.localStorage.clear();
@@ -60,7 +62,7 @@ describe("language and theme", () => {
     renderPage(<SettingsPage />, { transport });
     const theme = await card("appearance").findByRole("radiogroup", { name: "Theme" });
     await user.click(within(theme).getByRole("radio", { name: "Light" }));
-    expect(await card("appearance").findByText("The saved state could not be read or written")).toBeInTheDocument();
+    expect(await card("appearance").findByText("The saved state could not be read or written.")).toBeInTheDocument();
   });
 });
 
@@ -189,6 +191,24 @@ describe("HelixSR folder", () => {
     await waitFor(() => expect(setCalls(transport)).toContainEqual({ helixsr_folder: "" }));
   });
 
+  it("chooses the folder with the system folder picker", async () => {
+    const user = userEvent.setup();
+    pickFolder.mockResolvedValueOnce(null).mockResolvedValueOnce("/srv/HelixSR-3.4.1");
+    const transport = transportWith({
+      "helixsr.status": () => ({ folder: null, version: null, problem: null }) as never,
+      "helixsr.set_folder": (params) => ({ folder: params.path, version: "3.4.1", problem: null }) as never,
+    });
+    renderPage(<SettingsPage />, { transport });
+    const helix = card("helixsr");
+    expect(await helix.findByText("No HelixSR folder found")).toBeInTheDocument();
+    // cancelled: nothing is sent
+    await user.click(helix.getByRole("button", { name: "Browse…" }));
+    expect(pickFolder).toHaveBeenCalledWith(expect.objectContaining({ title: "Choose an existing HelixSR folder" }));
+    expect(transport.calls.some((call) => call.method === "helixsr.set_folder")).toBe(false);
+    await user.click(helix.getByRole("button", { name: "Browse…" }));
+    await waitFor(() => expect(transport.calls.find((call) => call.method === "helixsr.set_folder")?.params).toEqual({ path: "/srv/HelixSR-3.4.1" }));
+  });
+
   it("shows a refusal and links to the components page", async () => {
     const user = userEvent.setup();
     const transport = transportWith({
@@ -200,7 +220,7 @@ describe("HelixSR folder", () => {
     renderPage(<SettingsPage />, { transport });
     const helix = card("helixsr");
     await user.type(await helix.findByRole("textbox", { name: "HelixSR folder path" }), "/nope{Enter}");
-    expect(await helix.findByText("The request was not valid")).toBeInTheDocument();
+    expect(await helix.findByText("The request was not valid.")).toBeInTheDocument();
     await user.click(helix.getByRole("button", { name: "Download and build HelixSR" }));
     expect(window.location.hash).toBe("#/updates");
   });

@@ -3,6 +3,7 @@
 export * from "./client";
 export { createLineTransport, type LineTransport } from "./jsonrpc";
 export { methodInfo, type MethodInfo } from "./methods.generated";
+export { LOG_KEYS, PROGRESS_KEYS, type LogKey, type ProgressKey } from "./message-keys.generated";
 export type * from "./runtime-types";
 
 // Types of the generated bindings that the methods use are re-exported from here so apps do not

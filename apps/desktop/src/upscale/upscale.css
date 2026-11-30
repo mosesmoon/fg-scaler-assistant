@@ -114,3 +114,4 @@
 .upscale-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px var(--space-3); margin: 0; font-size: var(--text-small); }
 .upscale-facts dt { color: var(--text-muted); }
 .upscale-facts dd { margin: 0; }
+.upscale-hidden { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); margin: 0; color: var(--text-muted); font-size: var(--text-small); }

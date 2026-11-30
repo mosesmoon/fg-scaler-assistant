@@ -6,10 +6,10 @@ import { Router } from "./test/fake-decky-ui";
 const alpha = makeGame({ id: "steam:100", display_title: "Alpha" });
 const beta = makeGame({ id: "steam:200", display_title: "Beta" });
 const mergedHeroic = makeGame({
-  id: "heroic:legendary:Fortnite",
+  id: "heroic:legendary:Emberdeep",
   display_title: "Merged",
   badges: [
-    { kind: "heroic_epic", source: "heroic:legendary:Fortnite", write_target: false, flatpak: false },
+    { kind: "heroic_epic", source: "heroic:legendary:Emberdeep", write_target: false, flatpak: false },
     { kind: "shortcut", source: "shortcut:2147483650", write_target: true, flatpak: false },
   ],
 });
@@ -55,7 +55,7 @@ describe("which game the panel is about", () => {
   it("maps a Steam shortcut id to the merged game that has it as an entry point", () => {
     expect(resolveSelection(input({ running: { appId: 2147483650, name: "Merged" } }))).toMatchObject({ source: "running", game: mergedHeroic });
     expect(findGame(games, "shortcut:2147483650")).toBe(mergedHeroic);
-    expect(findGame(games, "heroic:legendary:Fortnite")).toBe(mergedHeroic);
+    expect(findGame(games, "heroic:legendary:Emberdeep")).toBe(mergedHeroic);
   });
 });
 

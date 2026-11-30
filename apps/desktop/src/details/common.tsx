@@ -82,32 +82,9 @@ export function useHas(): (key: string) => boolean {
   return useCallback((key: string) => msg(key) !== key, [msg]);
 }
 
-function scalarParams(params: Record<string, unknown>): Record<string, string | number | boolean> {
-  const flat: Record<string, string | number | boolean> = {};
-  for (const [key, value] of Object.entries(params)) {
-    if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") flat[key] = value;
-    else if (Array.isArray(value) && value.every((item) => typeof item === "string" || typeof item === "number")) flat[key] = value.join(", ");
-  }
-  return flat;
-}
-
-/**
- * An error as text: the shared texts of `error.*` first; for a code the shared files do not know
- * yet, this area's own `details.error.<code>`; at last the generic "Something went wrong (code)".
- */
+/** An error as text: the shared texts of `error.*` (every code the backend has is there). */
 export function useDetailsError(): (error: unknown) => string {
-  const msg = useMessages();
-  const shared = useErrorMessage();
-  return useCallback(
-    (error: unknown) => {
-      const rpc = error instanceof api.RpcCallError ? error : api.toRpcError(error);
-      const params = scalarParams(rpc.params);
-      if (msg(rpc.message_key, params) !== rpc.message_key) return shared(error);
-      const own = `details.error.${rpc.code}`;
-      return msg(own, params) !== own ? msg(own, params) : shared(error);
-    },
-    [msg, shared],
-  );
+  return useErrorMessage();
 }
 
 /** Refetch triggers for `useRpc`: this game changed, or the list was scanned again. */

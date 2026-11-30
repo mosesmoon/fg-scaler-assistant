@@ -43,21 +43,21 @@ export function fixtureGame(id: string, title: string, overrides: Partial<Game> 
 
 /** The games of the dev fixture. */
 export const fixtureGames: Game[] = [
-  fixtureGame("steam:1245620", "Elden Ring", {
+  fixtureGame("steam:910001", "Thornveil Crown", {
     frame_generation: {
       kind: "mako",
-      profile: "elden-ring",
+      profile: "thornveil-crown",
       summary: { model: "mako_fg", adaptive: true, multiplier: 2, max_multiplier: 3, target_fps: 120, paused: false },
     } as Game["frame_generation"],
     status: { kind: "configured" },
     mako_managed: true,
     running: true,
   }),
-  fixtureGame("steam:1091500", "Cyberpunk 2077", { status: { kind: "update_available", reason: "newer_component" } as Game["status"] }),
-  fixtureGame("heroic:epic:fortnite", "Hades II", {
-    badges: [{ kind: "heroic_epic", source: "heroic:epic:fortnite", write_target: true, flatpak: false }],
+  fixtureGame("steam:910002", "Chromeline 2099", { status: { kind: "update_available", reason: "newer_component" } as Game["status"] }),
+  fixtureGame("heroic:epic:emberdeep", "Emberdeep Descent", {
+    badges: [{ kind: "heroic_epic", source: "heroic:epic:emberdeep", write_target: true, flatpak: false }],
   }),
-  fixtureGame("lutris:12", "Baldur's Gate 3", {
+  fixtureGame("lutris:12", "Quillmoor Saga", {
     badges: [{ kind: "lutris", source: "lutris:12", write_target: true, flatpak: false }],
     status: { kind: "needs_repair" },
   }),
@@ -234,4 +234,4 @@ export interface DevFixtureContext {
 /** An area's fixture file default-exports this. */
 export type DevFixture = (context: DevFixtureContext) => Partial<api.MockTransport["handlers"]>;
 
-const areaFixtures = import.meta.glob<{ default: DevFixture }>("./dev-fixtures/*.ts", { eager: true });
+const areaFixtures = import.meta.glob<{ default: DevFixture }>(["./dev-fixtures/*.ts", "!./dev-fixtures/*.test.ts"], { eager: true });

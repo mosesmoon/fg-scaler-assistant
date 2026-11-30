@@ -63,7 +63,7 @@ describe("layout and setting sets", () => {
     const switcher = screen.getByRole("radiogroup", { name: "Settings set being edited" });
     expect(within(switcher).getByRole("radio", { name: /Docked/ })).toBeChecked();
     expect(screen.getByText("MAKO is using: Docked (AC)")).toBeInTheDocument();
-    expect(screen.getByText("Profile “elden-ring”")).toBeInTheDocument();
+    expect(screen.getByText("Profile “thornveil-crown”")).toBeInTheDocument();
     expect(screen.queryByTestId("mako-running")).not.toBeInTheDocument();
   });
 
@@ -250,7 +250,7 @@ describe("staging", () => {
     await user.click(screen.getByRole("switch", { name: "Smooth cadence" }));
     expect(bar()).toBeInTheDocument();
     const Wrapper = clientWrapper(transport, "en");
-    const other: GameDto = { ...idle, id: "steam:1091500", mako_managed: false };
+    const other: GameDto = { ...idle, id: "steam:910002", mako_managed: false };
     view.rerender(
       <Wrapper>
         <RouterProvider firstRun={false}>
@@ -324,7 +324,7 @@ describe("backend errors", () => {
     await loaded();
     await user.click(screen.getByRole("switch", { name: "Smooth cadence" }));
     await user.click(screen.getByRole("button", { name: "Apply" }));
-    expect(await screen.findByText("game gone was not found")).toBeInTheDocument();
+    expect(await screen.findByText("game gone was not found.")).toBeInTheDocument();
   });
 });
 
@@ -345,7 +345,7 @@ describe("switching the setting set", () => {
     expect(screen.getByText("Apply or discard your changes before switching to another set.")).toBeInTheDocument();
     await user.click(screen.getByRole("radio", { name: /Handheld/ }));
     const dialog = await screen.findByRole("alertdialog", { name: "Apply or discard your changes?" }).catch(() => screen.findByRole("dialog", { name: "Apply or discard your changes?" }));
-    expect(dialog).toHaveTextContent("1 changes are not applied yet");
+    expect(dialog).toHaveTextContent("1 change is not applied yet");
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(screen.queryByText("Apply or discard your changes?")).not.toBeInTheDocument();
     expect(screen.getByRole("radio", { name: /Docked/ })).toBeChecked();
@@ -428,7 +428,7 @@ describe("states", () => {
   it("shows other load errors with a retry", async () => {
     setup({ game: idle, handlers: { "mako.settings": () => Promise.reject(api.makeRpcError("internal", {})) } });
     const state = await screen.findByTestId("mako-error");
-    expect(state).toHaveTextContent("An internal error occurred");
+    expect(state).toHaveTextContent("An internal error occurred.");
     expect(within(state).getByRole("button", { name: "Retry" })).toBeInTheDocument();
   });
 

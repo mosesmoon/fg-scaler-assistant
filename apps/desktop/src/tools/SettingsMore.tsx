@@ -132,7 +132,8 @@ export function LaunchersCard() {
       <ul className="fgsa-settings-legend" aria-label={msg("settings.launchers.legend")}>
         {(["live", "file", "must_close"] as const).map((mode) => (
           <li key={mode} className="fgsa-tools-small">
-            <strong>{msg(MODE_LABELS[mode])}</strong>: {msg(`settings.launchers.explain.${mode}`)}
+            <strong>{msg("common.valueOf", { label: msg(MODE_LABELS[mode]), value: "" })}</strong>
+            {msg(`settings.launchers.explain.${mode}`)}
           </li>
         ))}
       </ul>
@@ -205,7 +206,8 @@ export function DataAboutCard() {
           <ul className="fgsa-tools-list">
             {report.sources.map((source) => (
               <li key={source.path} className="fgsa-tools-small">
-                {msg(`settings.migration.tool.${source.tool}`)}: <span className="fgsa-tools-mono">{source.path}</span> ({msg(`settings.migration.status.${source.status}`)})
+                {msg("common.valueOf", { label: msg(`settings.migration.tool.${source.tool}`), value: "" })}
+                <span className="fgsa-tools-mono">{source.path}</span> ({msg(`settings.migration.status.${source.status}`)})
               </li>
             ))}
           </ul>

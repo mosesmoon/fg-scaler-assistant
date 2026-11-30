@@ -5,7 +5,7 @@ export default {
   "mako.loading": "Loading MAKO settings…",
   "mako.profile": "Profile “{name}”",
   "mako.intro":
-    "Most settings apply while the game runs; those tagged Restart apply the next time the game starts. This only changes this game's own profile, never the default profile “{name}”.",
+    "Most settings apply while the game runs; those tagged Restart apply the next time the game starts. This only changes this game's own profile “{name}”, never the default profile “mako”.",
   "mako.older": "Some options need MAKO Renderer 5.0 and are not shown for the installed version.",
 
   "mako.notManaged.title": "Turn on MAKO for this game first",
@@ -31,7 +31,7 @@ export default {
   "mako.form.times": "{n}x",
 
   "mako.switch.title": "Apply or discard your changes?",
-  "mako.switch.body": "{count} changes are not applied yet. Apply or discard them before you switch to {target}.",
+  "mako.switch.body": "{count, plural, one {# change is} other {# changes are}} not applied yet. Apply or discard them before you switch to {target}.",
   "mako.switch.apply": "Apply and switch",
   "mako.switch.discard": "Discard and switch",
 
@@ -55,5 +55,4 @@ export default {
   "mako.error.config.reserved_key": "One of the values is reserved by MAKO and cannot be changed here.",
   "mako.error.config.io": "The MAKO configuration file could not be written.",
   "mako.error.config.metadata": "The MAKO configuration file could not be checked.",
-  "mako.error.shader": "The shader changes could not be saved ({reason}).",
 } satisfies Record<string, string>;

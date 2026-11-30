@@ -7,7 +7,7 @@ import { useRpc } from "../hooks";
 import { useMessages } from "../messages";
 import type { PanelProps } from "../panels/types";
 import { gameTriggers, Help, Note, useDetailsError } from "./common";
-import { useChangeFlow } from "./flow";
+import { useChangeFlow } from "../changeFlow";
 
 type Mode = "off" | "burst" | "ring";
 

@@ -8,9 +8,11 @@ import { deferred, methodsCalled } from "../test/helpers";
 import { foreignGame, renderPage, transportWith } from "./testUtils";
 
 const openPath = vi.hoisted(() => vi.fn(async () => undefined));
-vi.mock("../platform", async (importOriginal) => ({ ...(await importOriginal<typeof import("../platform")>()), openPath }));
+const pickFolder = vi.hoisted(() => vi.fn(async (): Promise<string | null> => null));
+vi.mock("../platform", async (importOriginal) => ({ ...(await importOriginal<typeof import("../platform")>()), openPath, pickFolder }));
 
 beforeEach(() => {
+  pickFolder.mockReset().mockResolvedValue(null);
   openPath.mockClear();
   window.location.hash = "";
 });
@@ -71,7 +73,7 @@ describe("Flatpak apps", () => {
     const row = await screen.findByTestId("flatpak-app-net.example.Gamehub");
     await user.click(within(row).getByRole("button", { name: "Set up" }));
     expect(await within(row).findByRole("progressbar")).toHaveAttribute("aria-valuenow", "30");
-    expect(within(row).getByRole("status")).toHaveTextContent("Downloading the MAKO Flatpak files…");
+    expect(within(row).getByRole("status")).toHaveTextContent("Downloading MAKO's Flatpak files…");
     gate.resolve();
     expect(await within(row).findByText("Set up for branch 24.08")).toBeInTheDocument();
     expect(transport.calls.find((call) => call.method === "flatpak.setup")?.params).toMatchObject({ app_id: "net.example.Gamehub" });
@@ -198,6 +200,24 @@ describe("diagnostics", () => {
     expect(transport.calls.find((call) => call.method === "diagnostics.run")?.params).toMatchObject({ out_dir: "/dev/null/diagnostics" });
   });
 
+  it("writes the report to a folder chosen with the system folder picker or typed", async () => {
+    const user = userEvent.setup();
+    pickFolder.mockResolvedValueOnce("/home/player/reports");
+    const { transport } = renderPage(<ToolsPage />);
+    const box = within(await screen.findByTestId("section-diagnostics"));
+    await user.click(await box.findByRole("button", { name: "Browse…" }));
+    expect(pickFolder).toHaveBeenCalledWith({ title: "Choose where the diagnostics report is written", startPath: "/dev/null/diagnostics" });
+    const field = box.getByRole("textbox", { name: "Report folder (leave empty for the default)" });
+    await waitFor(() => expect(field).toHaveValue("/home/player/reports"));
+    await user.click(box.getByRole("button", { name: "Create report" }));
+    await waitFor(() => expect(transport.calls.find((call) => call.method === "diagnostics.run")?.params).toMatchObject({ out_dir: "/home/player/reports" }));
+    // a relative path is refused before anything runs
+    await user.clear(field);
+    await user.type(field, "reports");
+    expect(box.getByRole("alert")).toHaveTextContent("Enter a full path that starts with /.");
+    expect(await box.findByRole("button", { name: "Create a new report" })).toBeDisabled();
+  });
+
   it("shows no notice when the report cannot contain paths, and words a failure", async () => {
     const user = userEvent.setup();
     const { transport } = renderPage(<ToolsPage />);
@@ -293,19 +313,19 @@ describe("leftover files", () => {
     const { transport } = renderPage(<ToolsPage />);
     const box = within(await screen.findByTestId("section-leftovers"));
     await user.click(box.getByRole("button", { name: "Scan games" }));
-    const elden = await screen.findByTestId("leftovers-steam:1245620");
-    expect(within(elden).getByText("Old backup of a file that is back in place (Scaler Assistant), backup of /games/Elden Ring/dxgi.dll")).toBeInTheDocument();
-    expect(within(elden).getByText("Check by hand")).toBeInTheDocument();
-    expect(within(elden).getAllByRole("checkbox")).toHaveLength(2);
-    await user.click(within(elden).getByRole("checkbox", { name: /OptiScaler\.log/ }));
-    await user.click(within(elden).getByRole("button", { name: "Move 1 to the trash" }));
+    const thornveil = await screen.findByTestId("leftovers-steam:910001");
+    expect(within(thornveil).getByText("Old backup of a file that is back in place (Scaler Assistant), backup of /games/Thornveil Crown/dxgi.dll")).toBeInTheDocument();
+    expect(within(thornveil).getByText("Check by hand")).toBeInTheDocument();
+    expect(within(thornveil).getAllByRole("checkbox")).toHaveLength(2);
+    await user.click(within(thornveil).getByRole("checkbox", { name: /OptiScaler\.log/ }));
+    await user.click(within(thornveil).getByRole("button", { name: "Move 1 to the trash" }));
     expect(transport.calls.find((call) => call.method === "tools.remove_leftovers")?.params).toEqual({
-      id: "steam:1245620",
-      paths: ["/games/Elden Ring/dxgi.dll.bak"],
+      id: "steam:910001",
+      paths: ["/games/Thornveil Crown/dxgi.dll.bak"],
     });
-    const report = await screen.findByTestId("leftovers-report-steam:1245620");
-    expect(within(report).getByText("1 file moved to the trash (Elden Ring)")).toBeInTheDocument();
-    expect(screen.getByTestId("leftovers-steam:1245620")).toBeInTheDocument();
+    const report = await screen.findByTestId("leftovers-report-steam:910001");
+    expect(within(report).getByText("1 file moved to the trash (Thornveil Crown)")).toBeInTheDocument();
+    expect(screen.getByTestId("leftovers-steam:910001")).toBeInTheDocument();
   });
 
   it("reports items left in place because they were too large", async () => {
@@ -313,13 +333,13 @@ describe("leftover files", () => {
     renderPage(<ToolsPage />);
     const box = within(await screen.findByTestId("section-leftovers"));
     await user.click(box.getByRole("button", { name: "Scan games" }));
-    const baldur = await screen.findByTestId("leftovers-lutris:12");
-    await user.click(within(baldur).getByRole("button", { name: "Move 1 to the trash" }));
+    const quillmoor = await screen.findByTestId("leftovers-lutris:12");
+    await user.click(within(quillmoor).getByRole("button", { name: "Move 1 to the trash" }));
     const report = await screen.findByTestId("leftovers-report-lutris:12");
     expect(within(report).getByText("1 item was left in place because it is too large to trash")).toBeInTheDocument();
-    expect(within(report).getByText("/games/Baldur's Gate 3/old-state.tar")).toBeInTheDocument();
+    expect(within(report).getByText("/games/Quillmoor Saga/old-state.tar")).toBeInTheDocument();
     await user.click(within(report).getByRole("button", { name: "Open location" }));
-    expect(openPath).toHaveBeenCalledWith("/games/Baldur's Gate 3");
+    expect(openPath).toHaveBeenCalledWith("/games/Quillmoor Saga");
   });
 
   it("shows progress while scanning and an empty result", async () => {
@@ -344,7 +364,7 @@ describe("leftover files", () => {
     };
     const box = within(await screen.findByTestId("section-leftovers"));
     await user.click(box.getByRole("button", { name: "Scan games" }));
-    expect(await box.findByText("An internal error occurred")).toBeInTheDocument();
+    expect(await box.findByText("An internal error occurred.")).toBeInTheDocument();
   });
 });
 
@@ -354,17 +374,17 @@ describe("interrupted installs", () => {
     const summary: api.ScanSummaryDto = {
       ...fixtureSummary(),
       warnings: [
-        { code: "interrupted_install", launcher: "steam", game: "steam:1091500", path: "/games/Cyberpunk 2077", detail: null },
+        { code: "interrupted_install", launcher: "steam", game: "steam:910002", path: "/games/Chromeline 2099", detail: null },
         { code: "state_was_reset", launcher: null, game: null, path: null, detail: null },
       ],
     };
     const { transport } = renderPage(<ToolsPage />, { summary });
     const rows = await screen.findAllByTestId("interrupted-row");
     expect(rows).toHaveLength(1);
-    expect(within(rows[0] as HTMLElement).getByText("Cyberpunk 2077")).toBeInTheDocument();
+    expect(within(rows[0] as HTMLElement).getByText("Chromeline 2099")).toBeInTheDocument();
     expect(within(rows[0] as HTMLElement).getByText(/A change to this game's files did not finish/)).toBeInTheDocument();
     await user.click(within(rows[0] as HTMLElement).getByRole("button", { name: "Open location" }));
-    expect(openPath).toHaveBeenCalledWith("/games/Cyberpunk 2077");
+    expect(openPath).toHaveBeenCalledWith("/games/Chromeline 2099");
     expect(methodsCalled(transport).some((method) => /remove|delete/.test(method))).toBe(false);
   });
 

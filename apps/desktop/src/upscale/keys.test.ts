@@ -24,8 +24,8 @@ describe("message keys of the upscaling panel", () => {
 
   it.each(["en", "zh-TW"] as const)("every key the code names has a text in %s", (language) => {
     const missing = [...used].filter((key) => !(key in own[language]) && !(key in ui[language]));
-    // `error.*` keys the code names belong to the shell's files.
-    expect(missing.filter((key) => !key.startsWith("error."))).toEqual([]);
+    // `error.*` and the other keys the backend sends have their texts in `@fgsa/ui`.
+    expect(missing).toEqual([]);
   });
 
   it("defines no key of its own that @fgsa/ui already has, and none the code never names", () => {

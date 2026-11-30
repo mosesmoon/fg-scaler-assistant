@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Banner, Button, ConfirmDialog, StatusChip, api } from "@fgsa/ui";
+import { Banner, backendLabel, Button, ConfirmDialog, StatusChip, api, useI18n } from "@fgsa/ui";
 import { useClient, useRpc } from "../hooks";
 import { useMessages } from "../messages";
 import { useRouter } from "../router";
@@ -24,6 +24,7 @@ export function foreignEntries(games: ReadonlyArray<api.GameDto>): ForeignEntry[
 
 function TakeoverResultView({ result, title }: { result: TakeoverResult; title: string }) {
   const msg = useMessages();
+  const i18n = useI18n();
   const { navigate } = useRouter();
   const moved = result.moved.length;
   return (
@@ -55,7 +56,7 @@ function TakeoverResultView({ result, title }: { result: TakeoverResult; title: 
       ) : null}
       {result.suggested ? (
         <div className="fgsa-tools-toolbar">
-          <span>{msg("tools.foreign.suggested", { backend: result.suggested })}</span>
+          <span>{msg("tools.foreign.suggested", { backend: backendLabel(i18n.td, i18n.has, result.suggested) })}</span>
           <Button size="sm" variant="primary" onClick={() => navigate("games", { game: result.game, tab: "upscale" })}>
             {msg("tools.foreign.openCard")}
           </Button>

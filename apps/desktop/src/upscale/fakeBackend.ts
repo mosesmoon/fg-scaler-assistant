@@ -364,7 +364,7 @@ export function createFakeUpscale(context: Pick<DevFixtureContext, "transport" |
         }
       }
       await sleep(STEP_MS);
-      progress(task_id, "install", 0, 0, "progress.scaler.apply.install");
+      progress(task_id, "install", 0, 0, "progress.scaler.apply.start");
       await sleep(STEP_MS);
       return finishApply(game, backend);
     },
@@ -405,6 +405,14 @@ export function createFakeUpscale(context: Pick<DevFixtureContext, "transport" |
       stateOf(id).anr = size;
       return null;
     },
+    // The upstream WARNING.txt of a Lossy build (invented text: the fake has no upstream files).
+    "scaler.warning_text": ({ key }) =>
+      Object.values(WARNINGS).includes(key) && downloaded.has(FSR4_DLL.key)
+        ? {
+            text: "LOSSY BUILD - READ ME FIRST\n\nThis build trades a little picture quality for speed.\nIt is not the same as the original network.\nUse the exact build if you compare screenshots.\n",
+            source: "/home/player/.local/share/fg-scaler-assistant/components/fsr4-rx7000/WARNING.txt",
+          }
+        : { text: null, source: null },
     "lossless.status": () => ({ found: options.lossless ? "/home/player/.steam/steamapps/common/Lossless Scaling/Lossless.dll" : null, configured_in_mako: Boolean(options.lossless) }),
     "mako.status": () => ({
       installed: options.makoInstalled ?? true,

@@ -4,7 +4,7 @@
 // verified carries the label too. Values are checked by the backend; its range errors appear on
 // the field they belong to.
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { api, Banner, Button, NumberField, Select, Switch, Tag } from "@fgsa/ui";
 import { useClient } from "../client";
 import { useRpc } from "../hooks";
@@ -37,26 +37,9 @@ const SETTING_IDS = {
 
 type FieldName = keyof typeof SETTING_IDS;
 
-/** The release notes' known issues, by the key the backend sends. */
-const KNOWN_ISSUES: Record<string, string> = {
-  "helixsr.known_issue.menu_interpolated": "upscale.hxfg.issue.menu_interpolated",
-  "helixsr.known_issue.fast_camera_halo": "upscale.hxfg.issue.fast_camera_halo",
-  "helixsr.known_issue.preset_k_overlay_freeze": "upscale.hxfg.issue.preset_k_overlay_freeze",
-  "helixsr.known_issue.preset_k_deepreuse_hang": "upscale.hxfg.issue.preset_k_deepreuse_hang",
-  "helixsr.known_issue.fsr4_full_deepreuse_ghosting": "upscale.hxfg.issue.fsr4_full_deepreuse_ghosting",
-  "helixsr.known_issue.preset_k_foliage_sparkle": "upscale.hxfg.issue.preset_k_foliage_sparkle",
-  "helixsr.known_issue.hlx_dlss_crash_3_4_0": "upscale.hxfg.issue.hlx_dlss_crash_3_4_0",
-};
-
-const FIELD_LABELS: Record<FieldName, string> = {
-  multiplier: "upscale.hxfg.field.multiplier",
-  dynamic: "upscale.hxfg.field.dynamic",
-  target_fps: "upscale.hxfg.field.target_fps",
-  max_generated_frames: "upscale.hxfg.field.max_generated_frames",
-  scene_change: "upscale.hxfg.field.scene_change",
-  latency_pacing: "upscale.hxfg.field.latency_pacing",
-  pause_in_menu: "upscale.hxfg.field.pause_in_menu",
-};
+// The labels of the fields and the known issues are the backend's keys (`hx_fg.setting.<name>.label`,
+// `helixsr.known_issue.*`), with their texts in `@fgsa/ui`.
+const fieldLabel = (name: FieldName) => `hx_fg.setting.${name}.label`;
 
 const FIELD_HELP: Record<FieldName, string> = {
   multiplier: "upscale.hxfg.help.multiplier",
@@ -79,7 +62,7 @@ function Row(props: { name: FieldName; settings: ReadonlyArray<HxFgSetting>; err
     <div className="upscale-row" data-field={props.name}>
       <div className="upscale-row__label">
         <span>
-          {msg(FIELD_LABELS[props.name])}
+          {msg(setting?.label_key ?? fieldLabel(props.name))}
           {setting && !setting.verified ? (
             <>
               {" "}
@@ -113,13 +96,19 @@ export function HxFrameGeneration({ game, available, lockedReason, onChanged, on
   const [busy, setBusy] = useState(false);
 
   const savedConfig = dto?.config ?? null;
-  useEffect(() => {
+  // A new saved config (the first answer, or one after Apply) replaces the draft. This is decided
+  // while rendering, not in an effect: an effect runs after the commit, possibly late, so the
+  // fields would first appear without a draft and a late reset could overwrite what was typed.
+  const savedKey = JSON.stringify(savedConfig);
+  const [draftOf, setDraftOf] = useState<string | null>(null);
+  if (draftOf !== savedKey) {
+    setDraftOf(savedKey);
     setDraft(savedConfig);
     setFieldErrors({});
-  }, [JSON.stringify(savedConfig)]); // eslint-disable-line react-hooks/exhaustive-deps
+  }
 
   const dirty = draft !== null && savedConfig !== null && !same(draft, savedConfig);
-  const knownIssues = useMemo(() => (dto?.known_issue_keys ?? []).map((key) => msg(KNOWN_ISSUES[key] ?? key)), [dto, msg]);
+  const knownIssues = useMemo(() => (dto?.known_issue_keys ?? []).map((key) => msg(key)), [dto, msg]);
 
   if (!available || !dto || dto.kind === "none") return null;
   const on = dto.state === "on";
@@ -214,7 +203,7 @@ export function HxFrameGeneration({ game, available, lockedReason, onChanged, on
             <Row name="multiplier" settings={settings} error={fieldErrors.multiplier}>
               <Select
                 size="sm"
-                label={msg(FIELD_LABELS.multiplier)}
+                label={msg(fieldLabel("multiplier"))}
                 options={[
                   { value: "auto", label: msg("upscale.hxfg.auto") },
                   ...multipliers.map((value) => ({ value: String(value), label: msg("upscale.hxfg.times", { n: value }) })),
@@ -226,7 +215,7 @@ export function HxFrameGeneration({ game, available, lockedReason, onChanged, on
           ) : null}
           {present("dynamic") && dto.dynamic_supported ? (
             <Row name="dynamic" settings={settings}>
-              <Switch label={msg(FIELD_LABELS.dynamic)} checked={draft.dynamic} onChange={(value) => patch({ dynamic: value })} />
+              <Switch label={msg(fieldLabel("dynamic"))} checked={draft.dynamic} onChange={(value) => patch({ dynamic: value })} />
             </Row>
           ) : null}
           {present("target_fps") && draft.dynamic ? (
@@ -239,7 +228,7 @@ export function HxFrameGeneration({ game, available, lockedReason, onChanged, on
               <span className="upscale-row__inline-text">{msg("upscale.hxfg.autoFps")}</span>
               {draft.target_fps !== null ? (
                 <NumberField
-                  label={msg(FIELD_LABELS.target_fps)}
+                  label={msg(fieldLabel("target_fps"))}
                   value={draft.target_fps}
                   min={10}
                   max={600}
@@ -252,7 +241,7 @@ export function HxFrameGeneration({ game, available, lockedReason, onChanged, on
           {present("max_generated_frames") ? (
             <Row name="max_generated_frames" settings={settings} error={fieldErrors.max_generated_frames}>
               <NumberField
-                label={msg(FIELD_LABELS.max_generated_frames)}
+                label={msg(fieldLabel("max_generated_frames"))}
                 value={draft.max_generated_frames}
                 min={1}
                 max={5}
@@ -262,17 +251,17 @@ export function HxFrameGeneration({ game, available, lockedReason, onChanged, on
           ) : null}
           {present("scene_change") ? (
             <Row name="scene_change" settings={settings}>
-              <Switch label={msg(FIELD_LABELS.scene_change)} checked={draft.scene_change} onChange={(value) => patch({ scene_change: value })} />
+              <Switch label={msg(fieldLabel("scene_change"))} checked={draft.scene_change} onChange={(value) => patch({ scene_change: value })} />
             </Row>
           ) : null}
           {present("latency_pacing") ? (
             <Row name="latency_pacing" settings={settings}>
-              <Switch label={msg(FIELD_LABELS.latency_pacing)} checked={draft.latency_pacing} onChange={(value) => patch({ latency_pacing: value })} />
+              <Switch label={msg(fieldLabel("latency_pacing"))} checked={draft.latency_pacing} onChange={(value) => patch({ latency_pacing: value })} />
             </Row>
           ) : null}
           {present("pause_in_menu") ? (
             <Row name="pause_in_menu" settings={settings}>
-              <Switch label={msg(FIELD_LABELS.pause_in_menu)} checked={draft.pause_in_menu} onChange={(value) => patch({ pause_in_menu: value })} />
+              <Switch label={msg(fieldLabel("pause_in_menu"))} checked={draft.pause_in_menu} onChange={(value) => patch({ pause_in_menu: value })} />
             </Row>
           ) : null}
           {dirty ? (

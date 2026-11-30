@@ -4,11 +4,11 @@
 // running game has loaded. Nothing is applied by selecting; the plan bar says what will happen first.
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Banner, Button, Checkbox, ConceptPanel, ConfirmDialog, EmptyState, PlanBar, RadioCardList, Spinner, type api } from "@fgsa/ui";
+import { Banner, Button, Checkbox, ConceptPanel, ConfirmDialog, EmptyState, PlanBar, RadioCardList, Spinner, progressText, useI18n, type api } from "@fgsa/ui";
 import { useClient } from "../client";
 import { useRuntime, type RpcState } from "../hooks";
 import { useMessages } from "../messages";
-import { ConfirmationDialog } from "./ConfirmationDialog";
+import { ConfirmationDialog } from "../ConfirmationDialog";
 import { useUpscaleError } from "./errors";
 import { HxFrameGeneration } from "./HxFrameGeneration";
 import { InstalledBlock } from "./InstalledBlock";
@@ -17,6 +17,7 @@ import { backendName, foreignName, NONE, reasonOf, vendorList } from "./names";
 import { buildOptions } from "./options";
 import { launchLinesOf, planLines, PlanSummary } from "./plan";
 import { useOperation, type OpKind } from "./useOperation";
+import { useShowUnavailable } from "../tools/useShowUnavailable";
 import type { HxFgCarryOver, LaunchFailure } from "./types";
 
 export interface UpscaleColumnProps {
@@ -59,18 +60,19 @@ const CARRY_OVER: Record<HxFgCarryOver["kind"], string> = {
 };
 
 const LAUNCH_FAILURES: Record<LaunchFailure["kind"], string> = {
-  no_write_target: "upscale.err.no_write_target",
-  steam_not_found: "upscale.err.steam_not_found",
+  no_write_target: "error.no_write_target",
+  steam_not_found: "error.steam_not_found",
   steam_must_close: "error.steam_must_close",
-  steam_did_not_close: "upscale.err.steam_did_not_close",
+  steam_did_not_close: "error.steam_did_not_close",
   launcher_must_close: "error.launcher_must_close",
-  dll_conflict: "upscale.err.dll_conflict",
-  write_failed: "upscale.err.launch_write_failed",
+  dll_conflict: "error.dll_conflict",
+  write_failed: "error.launch_write_failed",
 };
 
 /** The upscaling column. */
 export function UpscaleColumn({ game, options, info, onChanged, onOpenUpdates, onViewLog }: UpscaleColumnProps) {
   const msg = useMessages();
+  const i18n = useI18n();
   const client = useClient();
   const runtime = useRuntime();
   const errorText = useUpscaleError();
@@ -87,6 +89,7 @@ export function UpscaleColumn({ game, options, info, onChanged, onOpenUpdates, o
 
   const running = game.running || runtime.isRunning(game.id);
   const busy = operation.op !== null;
+  const [showUnavailable, setShowUnavailable] = useShowUnavailable();
   const lockedReason = running ? msg("reason.gameRunning") : busy ? msg("upscale.busy") : undefined;
 
   const model = options.data
@@ -97,6 +100,7 @@ export function UpscaleColumn({ game, options, info, onChanged, onOpenUpdates, o
         selectedId: selection,
         installedVersion: info.data?.version ?? null,
         onOpenUpdates,
+        hideUnavailable: !showUnavailable,
       })
     : null;
   const currentId = model?.currentId ?? NONE;
@@ -224,7 +228,9 @@ export function UpscaleColumn({ game, options, info, onChanged, onOpenUpdates, o
         </>
       );
     } else {
-      const label = op.stage === "download" ? msg("upscale.progress.download", { item: op.item ?? "" }) : msg(OP_LABELS[op.kind]);
+      // The step the backend reports ("Downloading OptiScaler…", "Repairing…"); before the first
+      // event, what is being done.
+      const label = op.textKey && i18n.has(op.textKey) ? progressText(i18n.td, i18n.has, { text_key: op.textKey, item: op.item }) : msg(OP_LABELS[op.kind]);
       bar = (
         <PlanBar summary={null} primaryLabel="" onConfirm={() => undefined} onCancel={() => undefined} progress={op.percent} progressLabel={label} />
       );
@@ -314,6 +320,14 @@ export function UpscaleColumn({ game, options, info, onChanged, onOpenUpdates, o
         ) : (
           <EmptyState icon="sr" title={msg("upscale.sr.empty")} />
         )}
+        {model && model.hidden > 0 ? (
+          <p className="upscale-hidden" data-testid="upscale-hidden">
+            <span>{msg("upscale.hidden", { count: model.hidden })}</span>
+            <Button size="sm" variant="ghost" onClick={() => setShowUnavailable(true)}>
+              {msg("upscale.hiddenShow")}
+            </Button>
+          </p>
+        ) : null}
 
         {bar}
         {done && !op ? (
@@ -347,9 +361,10 @@ export function UpscaleColumn({ game, options, info, onChanged, onOpenUpdates, o
         />
       </div>
 
+      {operation.closeDialog}
       <ConfirmationDialog
         confirmation={operation.pending}
-        game={game}
+        gameName={game.display_title}
         backend={selection ?? ""}
         launchLines={launchLinesOf(msg, readyPlan)}
         onAnswer={operation.answer}

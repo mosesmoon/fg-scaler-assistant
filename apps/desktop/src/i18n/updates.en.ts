@@ -62,7 +62,6 @@ export default {
   "updates.action.removeName": "Remove the download of {name}",
   "updates.action.removeDownload": "Remove download",
   "updates.action.review": "Review file",
-  "updates.progress.download": "Downloading {name}",
   "updates.progress.bytes": "{done} / {total} · verified after the download",
   "updates.progress.waiting": "Starting the download…",
   "updates.download.failed": "The download failed. Nothing was installed.",
@@ -89,7 +88,7 @@ export default {
   "updates.unverified.accept": "I trust it, keep the file",
 
   // ---- MAKO block ----
-  "updates.mako.found": "Found",
+  "updates.mako.found": "Found: {what}",
   "updates.mako.kind.native": "installed by this tool",
   "updates.mako.kind.system_package": "system package",
   "updates.mako.kind.decky_mako": "Decky plugin MAKO",
@@ -108,7 +107,7 @@ export default {
   "updates.mako.unknownOwner": "Install of unknown origin",
   "updates.mako.unknownOwnerBody": "An install exists that this tool did not make and cannot tell who manages. It is only used, never changed.",
   "updates.mako.noBuild": "The version list has no build of MAKO Renderer this tool can install.",
-  "updates.mako.config": "Configuration",
+  "updates.mako.config": "Configuration: {state}",
   "updates.mako.config.missing": "not created yet (conf.toml is missing)",
   "updates.mako.config.default_profile_present": "ready (default profile found)",
   "updates.mako.config.default_profile_absent": "no default profile in conf.toml; MAKO's own app creates one",

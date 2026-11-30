@@ -1,4 +1,7 @@
 import { enBackend } from "./backend.en";
+import { enErrors } from "./errors.en";
+import { enLabels } from "./labels.en";
+import { enTasks } from "./tasks.en";
 
 /**
  * English dictionary. The keys of this object are the typed keys of `t()`. Wording follows
@@ -8,7 +11,9 @@ import { enBackend } from "./backend.en";
  * Organised by area: app, nav, topbar, launcher, status, work, slot, concept, action, tag, filter, banner,
  * empty, card, live, plan, pending, power, mako, shaders, upscale, reason, dialog, wizard, updates, tools,
  * settings, details, activity, overlay, issue, unavailable, upscaleBlock, foreign, updateReason, warning,
- * theme, common, then the backend-supplied `setting.*` and `shader.*` keys (backend.en.ts).
+ * theme, common, then the backend-supplied keys: `setting.*` and `shader.*` (backend.en.ts), `error.*`
+ * (errors.en.ts), `progress.*` and `log.*` (tasks.en.ts), `backend.*`, `component.*`, `helixsr.*`, `hx_fg.*`
+ * (labels.en.ts).
  */
 export const en = {
   // ---- app ----
@@ -48,6 +53,7 @@ export const en = {
   "launcher.mode.live": "live writes",
   "launcher.mode.file": "file writes",
   "launcher.mode.mustClose": "must be closed to write",
+  "launcher.pill.entry": "{launcher}: {mode}",
   "launcher.state.running": "running",
   "launcher.state.notRunning": "not running",
   "launcher.pill.label": "Launcher write status",
@@ -150,6 +156,7 @@ export const en = {
   "action.chooseFolder": "Choose game folder…",
   "action.openFolder": "Open game folder",
   "action.addFolder": "Add game folder…",
+  "action.browse": "Browse…",
   "action.showAll": "Show all",
   "action.hide": "Hide",
   "action.skip": "Skip",
@@ -348,7 +355,7 @@ export const en = {
   // ---- updates page ----
   "updates.title": "Components & updates",
   "updates.lastChecked": "Last checked {time}",
-  "updates.updateAll": "Update all ({components} components, {games} games)",
+  "updates.updateAll": "Update all ({components, plural, one {# component} other {# components}}, {games, plural, one {# game} other {# games}})",
   "updates.col.component": "Component",
   "updates.col.installed": "Installed",
   "updates.col.latest": "Latest",
@@ -498,6 +505,7 @@ export const en = {
   "common.no": "No",
   "common.optional": "Optional",
   "common.valueOf": "{label}: {value}",
+  "common.listSeparator": ", ",
   "common.moreInfo": "More information",
   "common.disabledReason": "Unavailable: {reason}",
   "common.toast": "Notification",
@@ -506,4 +514,7 @@ export const en = {
   "common.log": "Log",
 
   ...enBackend,
+  ...enErrors,
+  ...enTasks,
+  ...enLabels,
 } as const;

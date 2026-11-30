@@ -3,23 +3,28 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@fgsa/ui";
 import { DetailsPanel } from "../panels/DetailsPanel";
-import { flowTiming } from "./flow";
+import { flowTiming } from "../changeFlow";
 import { foreignGame, helixGame, heroicGame, mergedGame, noFolderGame, plainGame } from "./devGames";
 import { gameOf, handle, paramsOf, renderPanel, transportFor } from "./testkit";
 
 const user = () => userEvent.setup();
+
+const picker = vi.hoisted(() => ({ pickFolder: vi.fn(async (): Promise<string | null> => null), canPickFolder: vi.fn(() => false) }));
+vi.mock("../platform", async (importOriginal) => ({ ...(await importOriginal<typeof import("../platform")>()), ...picker }));
 
 beforeEach(() => {
   flowTiming.pollMs = 10;
 });
 afterEach(() => {
   vi.restoreAllMocks();
+  picker.pickFolder.mockReset().mockResolvedValue(null);
+  picker.canPickFolder.mockReset().mockReturnValue(false);
 });
 
 const has = (id: string) => screen.queryByTestId(id) !== null;
 
 describe("which blocks appear", () => {
-  it("shows facts, launch settings, folder, OptiScaler name and recording for a plain Steam game, and nothing that does not apply", async () => {
+  it("shows facts, launch options, folder, OptiScaler name and recording for a plain Steam game, and nothing that does not apply", async () => {
     renderPanel(DetailsPanel, gameOf(plainGame.id));
     expect(await screen.findByTestId("details-facts")).toBeInTheDocument();
     expect(await screen.findByText(/WINEDLLOVERRIDES/)).toBeInTheDocument();
@@ -41,6 +46,36 @@ describe("which blocks appear", () => {
     expect(within(facts).getByText(/writes here/)).toBeInTheDocument();
     expect(within(facts).getAllByRole("button", { name: "Copy" }).length).toBeGreaterThanOrEqual(3);
     expect(within(facts).getByRole("button", { name: "Open game folder" })).toBeInTheDocument();
+  });
+
+  it("shows the executable folder, the Wine prefix and what MAKO matches (games.details)", async () => {
+    const transport = transportFor();
+    handle(transport, "games.details", ({ id }) => ({
+      id,
+      exe_dir: "/g/lantern/Binaries/Win64",
+      exe: "LanternDrift-Win64-Shipping.exe",
+      wine_prefix: "/home/player/.local/share/Steam/steamapps/compatdata/9100001/pfx",
+      sources: [],
+      mako: { profile: "lantern-drift", executables: ["LanternDrift-Win64-Shipping.exe"] },
+    }));
+    renderPanel(DetailsPanel, gameOf(plainGame.id), { transport });
+    const facts = await screen.findByTestId("details-facts");
+    expect(await within(facts).findByText("/g/lantern/Binaries/Win64")).toBeInTheDocument();
+    expect(within(facts).getByText("/home/player/.local/share/Steam/steamapps/compatdata/9100001/pfx")).toBeInTheDocument();
+    expect(within(facts).getByText("MAKO matches")).toBeInTheDocument();
+    expect(within(facts).getAllByText("LanternDrift-Win64-Shipping.exe")).toHaveLength(2);
+  });
+
+  it("lists each entry of a merged game with its folder and its own launch options", async () => {
+    renderPanel(DetailsPanel, gameOf(mergedGame.id));
+    const sources = await screen.findByTestId("details-sources");
+    const entries = within(sources).getAllByRole("listitem");
+    expect(entries).toHaveLength(2);
+    expect(entries[0]).toHaveTextContent("heroic:epic:moss-harbor");
+    expect(entries[0]).toHaveTextContent("DLL overrides");
+    expect(entries[1]).toHaveTextContent("steam:shortcut:3000001");
+    expect(entries[1]).toHaveTextContent("Current launch options");
+    expect(entries[1]).toHaveTextContent(/writes here/);
   });
 
   it("shows the write target selector only for a game with more than one source", async () => {
@@ -75,7 +110,7 @@ describe("which blocks appear", () => {
     expect(within(section).queryByRole("radio")).toBeNull();
   });
 
-  it("lists the entries a Heroic game's launch settings hold", async () => {
+  it("lists the entries a Heroic game's launch options hold", async () => {
     renderPanel(DetailsPanel, gameOf(heroicGame.id));
     expect(await screen.findByText("MAKO wrapper")).toBeInTheDocument();
     expect(screen.getByText(/Only the entries this tool added/)).toBeInTheDocument();
@@ -85,12 +120,12 @@ describe("which blocks appear", () => {
 describe("write target", () => {
   async function chooseHeroic() {
     const u = user();
-    await u.click(await screen.findByRole("button", { name: /Entry that receives launch settings/ }));
+    await u.click(await screen.findByRole("button", { name: /Entry that receives launch options/ }));
     await u.click(await screen.findByRole("option", { name: /heroic:epic:moss-harbor/ }));
     return u;
   }
 
-  it("changes where launch settings are written and shows what was moved", async () => {
+  it("changes where launch options are written and shows what was moved", async () => {
     const { transport, onChanged } = renderPanel(DetailsPanel, gameOf(mergedGame.id));
     const u = await chooseHeroic();
     await u.click(screen.getByRole("button", { name: "Write here instead" }));
@@ -125,7 +160,7 @@ describe("write target", () => {
     const { onChanged } = renderPanel(DetailsPanel, gameOf(mergedGame.id), { transport });
     const u = await chooseHeroic();
     await u.click(screen.getByRole("button", { name: "Write here instead" }));
-    expect(await screen.findByText("That entry cannot receive launch settings for this game.")).toBeInTheDocument();
+    expect(await screen.findByText("That launcher entry cannot receive this game's launch options.")).toBeInTheDocument();
     expect(onChanged).not.toHaveBeenCalled();
   });
 
@@ -221,6 +256,29 @@ describe("game folder", () => {
     expect(onChanged).not.toHaveBeenCalled();
   });
 
+  it("opens the system folder picker and uses the chosen folder", async () => {
+    picker.canPickFolder.mockReturnValue(true);
+    picker.pickFolder.mockResolvedValueOnce("/home/player/Games/orchard");
+    const { transport, onChanged } = renderPanel(DetailsPanel, gameOf(noFolderGame.id));
+    await user().click(await screen.findByRole("button", { name: "Choose game folder…" }));
+    expect(await screen.findByText("The folder was saved and the games were scanned again.")).toBeInTheDocument();
+    expect(picker.pickFolder).toHaveBeenCalledWith(expect.objectContaining({ title: `Choose the folder of ${noFolderGame.display_title}` }));
+    expect(paramsOf(transport, "games.set_manual_folder")).toEqual([{ id: noFolderGame.id, folder: "/home/player/Games/orchard" }]);
+    expect(onChanged).toHaveBeenCalled();
+  });
+
+  it("keeps the typed field when the picker is cancelled, and Browse… opens it again", async () => {
+    picker.canPickFolder.mockReturnValue(true);
+    picker.pickFolder.mockResolvedValueOnce(null).mockResolvedValueOnce("/srv/games/orchard");
+    const { transport } = renderPanel(DetailsPanel, gameOf(noFolderGame.id));
+    const u = user();
+    await u.click(await screen.findByRole("button", { name: "Choose game folder…" }));
+    expect(await screen.findByRole("textbox", { name: "Game folder" })).toHaveValue("");
+    expect(paramsOf(transport, "games.set_manual_folder")).toHaveLength(0);
+    await u.click(screen.getByRole("button", { name: "Browse…" }));
+    await waitFor(() => expect(paramsOf(transport, "games.set_manual_folder")).toEqual([{ id: noFolderGame.id, folder: "/srv/games/orchard" }]));
+  });
+
   it("can forget a folder that was chosen by hand", async () => {
     const game = gameOf(plainGame.id);
     game.folder_origin = "manual";
@@ -267,7 +325,7 @@ describe("OptiScaler file name", () => {
     const u = await pick(/winmm.dll/);
     await u.click(screen.getByRole("button", { name: "Use this name" }));
     const dialog = await screen.findByRole("dialog", { name: "Need to download 1 file" });
-    expect(dialog).toHaveTextContent("9.0 MiB");
+    expect(dialog).toHaveTextContent("9 MB");
     await u.click(within(dialog).getByRole("button", { name: "Download and continue" }));
     expect(await screen.findByTestId("details-opti-done")).toHaveTextContent("OptiScaler is now installed as winmm.dll.");
     expect(seen).toHaveLength(2);

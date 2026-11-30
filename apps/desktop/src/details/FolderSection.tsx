@@ -1,11 +1,13 @@
-// The game folder: choose it when it could not be determined, or correct it.
-// `platform.ts` has no native folder dialog yet, so the path is typed and the backend checks it.
+// The game folder: choose it when it could not be determined, or correct it. "Choose game
+// folder…" opens the system's folder picker (inside the desktop shell); the typed path field stays
+// as the fallback and for pasting, and the backend checks whatever is chosen.
 
 import { useState } from "react";
 import { api, Button, Panel, ProgressBar } from "@fgsa/ui";
 import { useClient } from "../client";
 import { useMessages } from "../messages";
 import type { PanelProps } from "../panels/types";
+import { canPickFolder, pickFolder } from "../platform";
 import { Actions, Help, Note, TextInput, useDetailsError } from "./common";
 
 export function FolderSection({ game, onChanged }: PanelProps) {
@@ -21,6 +23,19 @@ export function FolderSection({ game, onChanged }: PanelProps) {
 
   const unknown = game.folder === null;
   const manual = game.folder_origin === "manual";
+
+  async function browse() {
+    setError(null);
+    const picked = await pickFolder({ title: msg("details.folder.pickTitle", { game: game.display_title }), startPath: game.folder ?? path });
+    if (picked === null) return;
+    setPath(picked);
+    await apply(picked);
+  }
+
+  function choose() {
+    setEditing(true);
+    if (canPickFolder()) void browse();
+  }
 
   async function apply(folder: string | null) {
     const kind = folder === null ? "forget" : "set";
@@ -43,11 +58,7 @@ export function FolderSection({ game, onChanged }: PanelProps) {
       setDone(kind);
       onChanged();
     } catch (failure) {
-      setError(
-        api.isErrorCode(failure, "folder_missing")
-          ? msg("details.error.folder_missing", { path: failure.params.path })
-          : errorText(failure),
-      );
+      setError(errorText(failure));
     } finally {
       setBusy(null);
     }
@@ -90,6 +101,9 @@ export function FolderSection({ game, onChanged }: PanelProps) {
             <Button type="submit" variant="install" size="sm" loading={busy === "set"}>
               {msg("details.folder.use")}
             </Button>
+            <Button size="sm" icon="folder" disabled={busy !== null} onClick={() => void browse()}>
+              {msg("action.browse")}
+            </Button>
             <Button
               size="sm"
               disabled={busy !== null}
@@ -106,7 +120,7 @@ export function FolderSection({ game, onChanged }: PanelProps) {
         <>
           {error ? <Note tone="error">{error}</Note> : null}
           <Actions>
-            <Button size="sm" icon="folder" variant={unknown ? "install" : "neutral"} onClick={() => setEditing(true)}>
+            <Button size="sm" icon="folder" variant={unknown ? "install" : "neutral"} onClick={choose}>
               {msg("action.chooseFolder")}
             </Button>
             {manual ? (

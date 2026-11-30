@@ -58,6 +58,8 @@ export interface OptionModel {
   byId: ReadonlyMap<string, BackendOption>;
   /** The backend a card id stands for: a group's card means its best child. */
   resolve: (id: string) => string;
+  /** How many options are left out because they cannot be used (`hideUnavailable`). */
+  hidden: number;
 }
 
 export interface BuildOptionsInput {
@@ -72,6 +74,34 @@ export interface BuildOptionsInput {
   installedVersion: string | null;
   /** Opens the components page (the link of a reason). */
   onOpenUpdates: () => void;
+  /**
+   * Leave out the options this PC cannot use (the "show unavailable options" setting is off). The
+   * option in use and the selected one always stay.
+   */
+  hideUnavailable?: boolean;
+}
+
+/** Leaves out the unavailable cards (and group children) that are neither in use nor selected; counts them. */
+function withoutUnavailable(cards: RadioCardOption[], keep: ReadonlySet<string>): { cards: RadioCardOption[]; hidden: number } {
+  let hidden = 0;
+  const out: RadioCardOption[] = [];
+  for (const card of cards) {
+    if (card.children) {
+      const children = card.children.filter((child) => {
+        const drop = child.availability === "unavailable" && !keep.has(child.id);
+        if (drop) hidden += 1;
+        return !drop;
+      });
+      if (children.length > 0) out.push({ ...card, children });
+      continue;
+    }
+    if (card.availability === "unavailable" && !keep.has(card.id)) {
+      hidden += 1;
+      continue;
+    }
+    out.push(card);
+  }
+  return { cards: out, hidden };
 }
 
 function isAllowed(option: BackendOption): boolean {
@@ -209,5 +239,9 @@ export function buildOptions(input: BuildOptionsInput): OptionModel {
     return (picked ?? leaves[0])?.id ?? id;
   };
 
-  return { cards, currentId, recommendedId: recommended?.id ?? null, byId, resolve };
+  if (input.hideUnavailable) {
+    const shown = withoutUnavailable(cards, new Set([currentId, selected]));
+    return { cards: shown.cards, currentId, recommendedId: recommended?.id ?? null, byId, resolve, hidden: shown.hidden };
+  }
+  return { cards, currentId, recommendedId: recommended?.id ?? null, byId, resolve, hidden: 0 };
 }

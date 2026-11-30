@@ -55,13 +55,13 @@ const fixture: DevFixture = ({ transport, games }) => {
   };
   let lossless: LosslessScalingStatus = { found: "/games/steamapps/common/Lossless Scaling/Lossless.dll", configured_in_mako: false };
   let leftovers: Record<string, LeftoverDto[]> = {
-    [games[0]?.id ?? "steam:1245620"]: [
-      { path: "/games/Elden Ring/dxgi.dll.bak", tool: "scaler_assistant", safe_to_delete: true, kind: "stale_backup", original: "/games/Elden Ring/dxgi.dll" },
-      { path: "/games/Elden Ring/OptiScaler.log", tool: "scaler_assistant", safe_to_delete: true, kind: "log", original: null },
-      { path: "/games/Elden Ring/fgmod/uninstall.sh", tool: "decky_framegen", safe_to_delete: false, kind: "tool_script", original: null },
+    [games[0]?.id ?? "steam:910001"]: [
+      { path: "/games/Thornveil Crown/dxgi.dll.bak", tool: "scaler_assistant", safe_to_delete: true, kind: "stale_backup", original: "/games/Thornveil Crown/dxgi.dll" },
+      { path: "/games/Thornveil Crown/OptiScaler.log", tool: "scaler_assistant", safe_to_delete: true, kind: "log", original: null },
+      { path: "/games/Thornveil Crown/fgmod/uninstall.sh", tool: "decky_framegen", safe_to_delete: false, kind: "tool_script", original: null },
     ],
     [games[3]?.id ?? "lutris:12"]: [
-      { path: "/games/Baldur's Gate 3/old-state.tar", tool: "helix_sr_manager", safe_to_delete: true, kind: "previous_state_archive", original: null },
+      { path: "/games/Quillmoor Saga/old-state.tar", tool: "helix_sr_manager", safe_to_delete: true, kind: "previous_state_archive", original: null },
     ],
   };
 
@@ -78,7 +78,7 @@ const fixture: DevFixture = ({ transport, games }) => {
       imported: [
         { tool: "mako_assistant", item: { kind: "theme" } },
         { tool: "mako_assistant", item: { kind: "language" } },
-        { tool: "mako_assistant", item: { kind: "mako_game", game: "steam:1245620" } },
+        { tool: "mako_assistant", item: { kind: "mako_game", game: "steam:910001" } },
       ],
       skipped: [{ tool: "mako_assistant", item: { kind: "helix_sr_folder" }, reason: { kind: "path_missing" } }],
     }),
@@ -132,9 +132,9 @@ const fixture: DevFixture = ({ transport, games }) => {
     },
 
     "diagnostics.run": async (params) => {
-      emit(params.task_id, "start", 0, 100, "progress.diagnostics.start");
+      emit(params.task_id, "start", 0, 100, "progress.diagnostics.run.start");
       await sleep(300);
-      emit(params.task_id, "run", 60, 100, "progress.diagnostics.run");
+      emit(params.task_id, "run", 60, 100, "progress.diagnostics.run.start");
       await sleep(300);
       return {
         source: "helper",

@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { api } from "@fgsa/ui";
 import { deferred } from "../test/helpers";
 import { emitEvent, fsr3Slot, makoSlot, renderPanel, setup, testGame } from "./testing";
+import { resetShowUnavailable, SHOW_UNAVAILABLE_KEY } from "../tools/useShowUnavailable";
 
 type User = ReturnType<typeof userEvent.setup>;
 
@@ -56,6 +57,27 @@ describe("the list of upscalers", () => {
     const liteLossy = screen.getByRole("radio", { name: "Lite Lossy" }).closest("[data-option]") as HTMLElement;
     expect(within(liteLossy).getByText("Single-player only")).toBeInTheDocument();
     expect(within(liteLossy).getByText("Needs a 9 MB download")).toBeInTheDocument();
+  });
+
+  it("hides the options this PC cannot use when the setting says so, says how many, and shows them on request", async () => {
+    const user = userEvent.setup();
+    window.localStorage.setItem(SHOW_UNAVAILABLE_KEY, "false");
+    resetShowUnavailable();
+    try {
+      const state = setup();
+      renderPanel(state);
+      const line = await screen.findByTestId("upscale-hidden");
+      expect(line).toHaveTextContent(/options this PC cannot use are hidden/);
+      expect(screen.queryByRole("radio", { name: "HelixSR" })).toBeNull();
+      await choose(user, /^FSR 4\.1 \(via OptiScaler\)/);
+      expect(screen.queryByRole("radio", { name: "AMD native FSR 4.1" })).toBeNull();
+      await user.click(within(screen.getByTestId("upscale-hidden")).getByRole("button", { name: "Show them" }));
+      expect(await screen.findByRole("radio", { name: "AMD native FSR 4.1" })).toHaveAttribute("aria-disabled", "true");
+      expect(screen.queryByTestId("upscale-hidden")).toBeNull();
+    } finally {
+      window.localStorage.clear();
+      resetShowUnavailable();
+    }
   });
 
   it("keeps an unavailable option visible and focusable with its reason, but cannot select it", async () => {
@@ -134,7 +156,11 @@ describe("plan, confirm and apply", () => {
     const bar = await chooseFsr4(user, "Lossy");
     await user.click(within(bar).getByRole("button", { name: "Switch to FSR 4.1 Lossy" }));
     const dialog = await screen.findByRole("dialog", { name: "Before you use FSR 4.1 Lossy" });
-    expect(within(dialog).getByText(/fsr4-rx7000\/WARNING\.txt/)).toBeInTheDocument();
+    // the upstream text itself, scrollable, with the file it came from as secondary information
+    const text = await within(dialog).findByRole("region", { name: "WARNING.txt, as its author wrote it" });
+    expect(text).toHaveTextContent("LOSSY BUILD - READ ME FIRST");
+    expect(text).toHaveAttribute("tabindex", "0");
+    expect(within(dialog).getByText(/From .*fsr4-rx7000\/WARNING\.txt/)).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Show file" })).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Use Exact instead" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -158,7 +184,7 @@ describe("plan, confirm and apply", () => {
     await user.click(await screen.findByRole("button", { name: "Repair" }));
     const bar = await screen.findByRole("region", { name: "Planned change" });
     await waitFor(() => expect(within(bar).getByRole("progressbar")).toHaveAttribute("aria-valuenow", "50"));
-    expect(within(bar).getAllByText("Downloading fsr4-rx7000…").length).toBeGreaterThan(0);
+    expect(within(bar).getAllByText("Downloading FSR 4.1 DLL (RX 7000)…").length).toBeGreaterThan(0);
     expect(within(bar).queryByRole("button")).toBeNull();
     gate.resolve();
     expect(await screen.findByTestId("upscale-done")).toHaveTextContent("FSR 3 was repaired.");
@@ -296,23 +322,30 @@ describe("Steam and the launchers", () => {
     expect(state.fake.stateOf(state.game.id).backend).toBe("fsr3");
   });
 
-  it("turns a steam_must_close error into the same question and tries again", async () => {
+  it("closes Steam through the shared flow after a steam_must_close error and tries again with the answers given", async () => {
     const user = userEvent.setup();
     const state = setup();
+    let steamClosed = false;
     const original = state.transport.handlers["scaler.apply"] as NonNullable<(typeof state.transport.handlers)["scaler.apply"]>;
     state.transport.handlers["scaler.apply"] = (params) => {
-      const closed = params.confirmations.some((c) => c.kind === "close_steam");
       const downloaded = params.confirmations.some((c) => c.kind === "download");
-      if (downloaded && !closed) throw api.makeRpcError("steam_must_close", {});
+      if (downloaded && !steamClosed) throw api.makeRpcError("steam_must_close", { can_close: true });
       return original(params);
     };
+    state.transport.handlers["steam.shutdown"] = () => {
+      steamClosed = true;
+      return true;
+    };
+    state.transport.handlers["steam.start"] = () => null;
     renderPanel(state);
     await choose(user, /^FSR 3/);
     await user.click(await screen.findByRole("button", { name: "Install FSR 3" }));
     await user.click(within(await screen.findByRole("dialog", { name: "Need to download 1 file" })).getByRole("button", { name: "Download and continue" }));
     await user.click(within(await screen.findByRole("dialog", { name: "Steam has to close to apply this" })).getByRole("button", { name: "Close Steam and apply" }));
     expect(await screen.findByTestId("upscale-done")).toBeInTheDocument();
-    expect(confirmationsOf(state.called("scaler.apply").at(-1))).toContain("close_steam");
+    // the download was not asked again, and Steam is started again afterwards
+    expect(confirmationsOf(state.called("scaler.apply").at(-1))).toContain("download");
+    expect(state.called("steam.start").length).toBe(1);
   });
 
   it("waits for Heroic to be closed by the user and continues by itself", async () => {
@@ -546,7 +579,7 @@ describe("loading, empty and error states", () => {
       return original(params);
     };
     renderPanel(state);
-    expect(await screen.findByText("The saved state could not be read or written")).toBeInTheDocument();
+    expect(await screen.findByText("The saved state could not be read or written.")).toBeInTheDocument();
     fail = false;
     await user.click(screen.getByRole("button", { name: "Retry" }));
     expect(await screen.findByRole("radio", { name: /^None/ })).toBeInTheDocument();

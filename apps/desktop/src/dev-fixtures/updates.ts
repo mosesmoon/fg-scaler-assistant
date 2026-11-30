@@ -101,6 +101,7 @@ export function makoStatusFor(scenario: MakoScenario, config: MakoStatus["config
     launcher: "/home/user/.local/bin/mako-launch",
     cli: "/home/user/.local/bin/mako-cli",
     lossless_scaling: null,
+    download_size: 41_943_040,
   };
   switch (scenario) {
     case "can_install":
@@ -207,8 +208,15 @@ const fixture: DevFixture = ({ transport, games }) => {
   let helixVersion = "3.3.0";
   let generated = "2026-11-27";
   let pending: { key: string; sha256: string } | null = null;
-  const emit = (task_id: string, stage: string, done: number, total: number, item?: string) =>
-    transport.emit({ type: "progress", task_id, stage, done, total, text_key: `progress.${stage}`, ...(item === undefined ? {} : { item }) });
+  // The `text_key`s the real backend sends (PROGRESS_KEYS), by stage unless given.
+  const STAGE_KEYS: Record<string, string> = {
+    download: "progress.download",
+    build: "progress.helixsr.build",
+    uninstall: "progress.mako.uninstall.start",
+    games: "progress.scaler.update_all.start",
+  };
+  const emit = (task_id: string, stage: string, done: number, total: number, item?: string, key?: string) =>
+    transport.emit({ type: "progress", task_id, stage, done, total, text_key: key ?? STAGE_KEYS[stage] ?? "progress.generic", ...(item === undefined ? {} : { item }) });
   const find = (key: string) => dev.components.find((component) => component.key === key);
   const settle = (key: string, patch: Partial<ComponentDto>) => {
     const index = dev.components.findIndex((component) => component.key === key);
@@ -219,10 +227,10 @@ const fixture: DevFixture = ({ transport, games }) => {
   return {
     "components.manifest_status": () => ({ manifest: dev.manifestSource, generated, compat: dev.manifestSource }),
     "components.refresh_manifests": async ({ task_id }) => {
-      emit(task_id, "download", 0, 100);
+      emit(task_id, "download", 0, 100, undefined, "progress.components.refresh_manifests.start");
       await sleep(dev.stepMs);
       if (dev.refreshFails) throw api.makeRpcError("download_failed", {});
-      emit(task_id, "download", 100, 100);
+      emit(task_id, "download", 100, 100, undefined, "progress.components.refresh_manifests.start");
       dev.manifestSource = "remote";
       generated = "2026-11-30";
       return { manifest: "remote", generated, compat: "remote" };
@@ -278,7 +286,7 @@ const fixture: DevFixture = ({ transport, games }) => {
       const from = dev.mako === "can_install" ? null : "4.6.2";
       for (const [stage, steps] of [["download", 4], ["install", 1], ["configure", 1]] as const) {
         for (let step = 0; step <= steps; step += 1) {
-          emit(task_id, stage, Math.round((step / steps) * 100), 100, "mako-renderer");
+          emit(task_id, stage, Math.round((step / steps) * 100), 100, "mako-renderer", `progress.mako.${stage}`);
           await sleep(dev.stepMs);
         }
       }
@@ -303,13 +311,13 @@ const fixture: DevFixture = ({ transport, games }) => {
     "helixsr.build": async ({ request, confirmations, task_id }) => {
       const version = request.version ?? "3.4.1";
       for (const step of [1, 2]) {
-        emit(task_id, "download", step, 2);
+        emit(task_id, "download", step, 2, undefined, "progress.helixsr.release");
         await sleep(dev.stepMs);
       }
       if (!confirmations.some((given) => given.kind === "third_party_downloads")) {
         throw api.makeRpcError("needs_confirmation", { next: { kind: "third_party_downloads", downloads: dev.helix.downloads } });
       }
-      emit(task_id, "download", 1, 3);
+      emit(task_id, "download", 1, 3, undefined, "progress.helixsr.dxc");
       await sleep(dev.stepMs);
       const lines = ["[1/4] Preparing Python with numpy", "[2/4] Preparing the DirectX shader compiler (DXC through Proton)", "[3/4] Building the HLX DLSS network", "[4/4] Done"];
       for (const [index, line] of lines.entries()) {

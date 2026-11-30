@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { api, useI18n, type LogEntry, type Translator } from "@fgsa/ui";
 import { useClient } from "../client";
 import { errorMessage } from "../errors";
-import { lookupMessage } from "../messages";
 
 type LogEvent = api.EventOf<"log">;
 
@@ -24,8 +23,9 @@ function methodOf(key: string): string {
 }
 
 /**
- * The drawer entry for a `log` event. The text is the translation of the event's key with its
- * params; keys the dictionaries do not have yet read "<method> done" / "<method> failed (<code>)".
+ * The drawer entry for a `log` event. The text is the translation of the event's key (`@fgsa/ui`
+ * has one for every key of `LOG_KEYS`) with its params; a key of a newer backend reads
+ * "<method> done" / "<method> failed (<code>)".
  * `titleOf` turns a game id into its name.
  */
 export function formatLogEntry(
@@ -42,9 +42,7 @@ export function formatLogEntry(
   let message: string;
   if (i18n.has(event.key)) message = i18n.td(event.key, params as Record<string, string>);
   else {
-    message =
-      lookupMessage(i18n.language, failed ? "log.generic.failed" : "log.generic.ok", { method: methodOf(event.key), code: code ?? "" }) ??
-      event.key;
+    message = i18n.td(failed ? "log.generic.failed" : "log.generic.ok", { method: methodOf(event.key), code: code ?? "" });
   }
   return {
     id,

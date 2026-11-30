@@ -2,6 +2,8 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { api } from "@fgsa/ui";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { flowTiming } from "../changeFlow";
+import { closeTiming } from "../ConfirmationDialog";
 import { App } from "../App";
 import { fixtureGame, fixtureSummary } from "../dev-fixture";
 import { testStatus, testTransport } from "../test/helpers";
@@ -17,7 +19,7 @@ function library(): Game[] {
     fixtureGame("steam:1", "Zeta Run", { status: { kind: "configured" } }),
     fixtureGame("steam:2", "Alpha Trail", { status: { kind: "needs_repair" }, issues: ["files_replaced"], upscaling: { kind: "opti_scaler", upscaler: "fsr4", variant: "lite_lossy", proxy_dll: "dxgi.dll", legacy_variant: false } }),
     fixtureGame("heroic:epic:3", "Mid Harbor", { badges: [{ kind: "heroic_epic", source: "heroic:epic:3", write_target: true, flatpak: false }], status: { kind: "update_available", reason: "newer_component" } }),
-    fixtureGame("lutris:4", "Hades Clone", { badges: [{ kind: "lutris", source: "lutris:4", write_target: true, flatpak: false }] }),
+    fixtureGame("lutris:4", "Kestrel Clone", { badges: [{ kind: "lutris", source: "lutris:4", write_target: true, flatpak: false }] }),
     fixtureGame("steam:5", "Foreign Gate", { status: { kind: "foreign_install", tool: "decky_framegen" }, upscaling: { kind: "foreign", tool: "decky_framegen", install: "opti_scaler" }, foreign: [{ tool: "decky_framegen", install: "opti_scaler", confidence: "high", proxy_dll: "dxgi.dll", dir: "/g" } as Game["foreign"][number]] }),
     fixtureGame("steam:6", "Runner Up", { running: true, status: { kind: "configured" }, frame_generation: { kind: "mako", profile: "p", summary: { model: "mako_fg", adaptive: true, multiplier: 2, max_multiplier: 3, target_fps: 120, paused: false } } }),
   ];
@@ -42,6 +44,8 @@ const card = (title: string) => screen.getByRole("article", { name: title });
 const titles = () => screen.queryAllByRole("article").map((article) => within(article).getByRole("heading", { level: 3 }).textContent);
 
 beforeEach(() => {
+  flowTiming.pollMs = 10;
+  closeTiming.pollMs = 10;
   window.localStorage.clear();
   window.location.hash = "";
 });
@@ -51,7 +55,7 @@ describe("the list", () => {
   it("sorts needs attention first, then running, set up, the rest by name, and shows chip counts", async () => {
     await open();
     await waitFor(() => expect(titles()).toHaveLength(6));
-    expect(titles()).toEqual(["Alpha Trail", "Foreign Gate", "Mid Harbor", "Runner Up", "Zeta Run", "Hades Clone"]);
+    expect(titles()).toEqual(["Alpha Trail", "Foreign Gate", "Mid Harbor", "Runner Up", "Zeta Run", "Kestrel Clone"]);
     expect(screen.getByRole("button", { name: /^All\s*6$/ })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: /Needs attention\s*3/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Running\s*1/ })).toBeInTheDocument();
@@ -77,7 +81,7 @@ describe("the list", () => {
     const running = within(card("Runner Up"));
     expect(running.getByRole("button", { name: "Running: Runner Up" })).toBeDisabled();
     expect(running.getByRole("button", { name: /Frame gen: MAKO FG · Adaptive 120 FPS/ })).toBeInTheDocument();
-    expect(within(card("Hades Clone")).getByRole("button", { name: "Set up: Hades Clone" })).toBeInTheDocument();
+    expect(within(card("Kestrel Clone")).getByRole("button", { name: "Set up: Kestrel Clone" })).toBeInTheDocument();
   });
 
   it("shows the update's from and to versions from scaler.info", async () => {
@@ -108,8 +112,8 @@ describe("search and filters", () => {
   it("searches by title or id, and offers to clear when nothing matches", async () => {
     const { user } = await open();
     await waitFor(() => expect(titles()).toHaveLength(6));
-    await user.type(screen.getByRole("searchbox"), "hades");
-    await waitFor(() => expect(titles()).toEqual(["Hades Clone"]));
+    await user.type(screen.getByRole("searchbox"), "kestrel");
+    await waitFor(() => expect(titles()).toEqual(["Kestrel Clone"]));
     await user.clear(screen.getByRole("searchbox"));
     await user.type(screen.getByRole("searchbox"), "zzzz");
     expect(await screen.findByText("No matching games")).toBeInTheDocument();
@@ -126,7 +130,7 @@ describe("search and filters", () => {
     await user.click(screen.getByRole("button", { name: /^All/ }));
     await user.click(screen.getByRole("button", { name: /^Steam/ }));
     await user.click(screen.getByRole("button", { name: /^Heroic/ }));
-    await waitFor(() => expect(titles()).toEqual(["Hades Clone"]));
+    await waitFor(() => expect(titles()).toEqual(["Kestrel Clone"]));
   });
 
   it("focuses the search with Ctrl+F and /", async () => {
@@ -228,8 +232,8 @@ describe("actions", () => {
       },
     });
     await user.click(await screen.findByRole("button", { name: "Repair: Alpha Trail" }));
-    const dialog = await screen.findByRole("dialog");
-    expect(dialog).toHaveTextContent("uses anti-cheat (EAC)");
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("uses anti-cheat (Easy Anti-Cheat)");
     expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus();
     await user.click(within(dialog).getByRole("button", { name: "I understand the risk, install anyway" }));
     await waitFor(() => expect(calls).toBe(2));
@@ -255,30 +259,47 @@ describe("actions", () => {
     expect(calls).toBe(1);
   });
 
-  it("offers to close Steam and retry when Steam must close", async () => {
+  it("offers to close Steam and retry when Steam must close (the shared flow), and starts Steam again", async () => {
     let attempts = 0;
-    const closed = vi.fn(async (_params: unknown) => ({ target: "steam:2", launch: "steam_launch_options", outcome: "added", route: null, options: null }));
+    const shutdown = vi.fn(async () => true);
+    const started = vi.fn(async () => null);
     const { user } = await open(library(), {
       setup: (t) => {
         t.handlers["scaler.repair"] = async () => {
           attempts += 1;
-          if (attempts === 1) throw ok("steam_must_close", {});
+          if (attempts === 1) throw ok("steam_must_close", { can_close: true });
           return applied as never;
         };
-        t.handlers["launch.close_steam_and_retry"] = closed as never;
+        t.handlers["steam.shutdown"] = shutdown as never;
+        t.handlers["steam.start"] = started as never;
       },
     });
     await user.click(await screen.findByRole("button", { name: "Repair: Alpha Trail" }));
     const dialog = await screen.findByRole("dialog", { name: "Steam has to close to apply this" });
-    await user.click(within(dialog).getByRole("button", { name: "Close Steam and retry" }));
-    await waitFor(() => expect(closed).toHaveBeenCalled());
-    expect(closed.mock.calls[0]?.[0]).toMatchObject({ id: "steam:2", change: { kind: "add_dll_override", dll: "dxgi.dll" } });
+    expect(within(dialog).getByRole("button", { name: "Close Steam and apply" })).toHaveFocus();
+    await user.click(within(dialog).getByRole("button", { name: "Close Steam and apply" }));
     await waitFor(() => expect(attempts).toBe(2));
+    expect(shutdown).toHaveBeenCalled();
+    await waitFor(() => expect(started).toHaveBeenCalled());
+  });
+
+  it("never offers to close Steam when the backend says it cannot be closed", async () => {
+    const { user } = await open(library(), {
+      setup: (t) => {
+        t.handlers["scaler.repair"] = async () => {
+          throw ok("steam_must_close", { can_close: false });
+        };
+      },
+    });
+    await user.click(await screen.findByRole("button", { name: "Repair: Alpha Trail" }));
+    expect(await screen.findByText(/Use the desktop app in Desktop Mode, where Steam can be closed/)).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Steam has to close to apply this" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Close Steam and apply" })).toBeNull();
   });
 
   it("asks the user to close Heroic or Lutris themselves, then retries", async () => {
     let attempts = 0;
-    const { user } = await open(library(), {
+    const { user, transport } = await open(library(), {
       setup: (t) => {
         t.handlers["scaler.update"] = async () => {
           attempts += 1;
@@ -287,11 +308,19 @@ describe("actions", () => {
         };
       },
     });
+    let heroicRunning = true;
+    transport.handlers["launch.launchers"] = () => [
+      { launcher: "steam", found: true, flatpak: false, running: false, write_mode: "file", games: 1 },
+      { launcher: "heroic", found: true, flatpak: false, running: heroicRunning, write_mode: "file", games: 1 },
+      { launcher: "lutris", found: true, flatpak: false, running: false, write_mode: "file", games: 0 },
+    ];
     await user.click(await screen.findByRole("button", { name: "Update: Mid Harbor" }));
     const dialog = await screen.findByRole("dialog", { name: "Please close Heroic first" });
+    // we never close Heroic or Lutris for the user: the dialog waits until it is closed
     expect(within(dialog).queryByRole("button", { name: /Close Heroic/ })).toBeNull();
-    await user.click(within(dialog).getByRole("button", { name: "Try again" }));
-    await waitFor(() => expect(attempts).toBe(2));
+    expect(within(dialog).getByRole("status")).toHaveTextContent("This continues automatically once it is closed.");
+    heroicRunning = false;
+    await waitFor(() => expect(attempts).toBe(2), { timeout: 4000 });
   });
 
   it("shows other errors as a message above the list", async () => {
@@ -335,7 +364,7 @@ describe("actions", () => {
 
   it("Set up expands the card", async () => {
     const { user } = await open();
-    await user.click(await screen.findByRole("button", { name: "Set up: Hades Clone" }));
+    await user.click(await screen.findByRole("button", { name: "Set up: Kestrel Clone" }));
     expect(window.location.hash).toContain("game=lutris%3A4");
     expect(await screen.findByTestId("panel-upscale")).toBeInTheDocument();
   });

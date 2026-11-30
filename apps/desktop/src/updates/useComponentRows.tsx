@@ -154,7 +154,7 @@ export function useComponentRows({ settings, gpu, onChanged }: RowContext) {
         extra={
           downloading ? (
             <div className="upd-progress">
-              <ProgressBar value={percent} label={msg("updates.progress.download", { name })} showValue />
+              <ProgressBar value={percent} label={msg("progress.download", { item: name })} showValue />
               <span className="fgsa-muted fgsa-small">{progressText(downloads.progress[component.key], msg)}</span>
             </div>
           ) : undefined

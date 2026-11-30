@@ -65,6 +65,7 @@ const messages = {
   "settings.helix.pathLabel": "HelixSR folder path",
   "settings.helix.pathPlaceholder": "/path/to/HelixSR",
   "settings.helix.choose": "Use this folder",
+  "settings.helix.pickTitle": "Choose an existing HelixSR folder",
   "settings.helix.clear": "Forget it",
   "settings.helix.download": "Download and build HelixSR",
 

@@ -166,14 +166,16 @@ export function MakoBlock({ status, lossless, size, onChanged }: MakoBlockProps)
       ) : null}
       <ul className="upd-facts">
         <li>
-          {msg("updates.mako.found")}:{" "}
-          {status.installs.length === 0
-            ? msg("updates.mako.kind.none")
-            : status.installs.map((found) => `${msg(`updates.mako.kind.${found.kind}`)}${found.version ? ` ${found.version}` : ""}${found.complete ? "" : ` (${msg("updates.mako.incomplete")})`}`).join(" · ")}
+          {msg("updates.mako.found", {
+            what:
+              status.installs.length === 0
+                ? msg("updates.mako.kind.none")
+                : status.installs.map((found) => `${msg(`updates.mako.kind.${found.kind}`)}${found.version ? ` ${found.version}` : ""}${found.complete ? "" : ` (${msg("updates.mako.incomplete")})`}`).join(" · "),
+          })}
         </li>
         {status.installed ? (
           <li>
-            {msg("updates.mako.config")}: {msg(`updates.mako.config.${status.config}`)}
+            {msg("updates.mako.config", { state: msg(`updates.mako.config.${status.config}`) })}
             {status.config === "missing" && policy.kind === "can_update" ? (
               <>
                 {" "}

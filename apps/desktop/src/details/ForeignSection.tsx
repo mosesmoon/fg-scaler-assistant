@@ -1,12 +1,12 @@
 // Other tools' installs found in this game, and "take over".
 
 import { useState } from "react";
-import { api, Button, ConfirmDialog, KeyValueList, Panel } from "@fgsa/ui";
+import { api, backendLabel, Button, ConfirmDialog, KeyValueList, Panel, useI18n } from "@fgsa/ui";
 import { useClient } from "../client";
 import { useMessages } from "../messages";
 import type { PanelProps } from "../panels/types";
 import { Help, Note, useDetailsError } from "./common";
-import { useChangeFlow } from "./flow";
+import { useChangeFlow } from "../changeFlow";
 
 type Result = api.ResultOf<"tools.takeover">;
 
@@ -21,7 +21,7 @@ export function ForeignSection({ game, onChanged }: PanelProps) {
   const [result, setResult] = useState<Result | null>(null);
 
   if (game.foreign.length === 0 && result === null) return null;
-  const tools = [...new Set(game.foreign.map((entry) => msg(`foreign.${entry.tool}`)))].join(", ");
+  const tools = [...new Set(game.foreign.map((entry) => msg(`foreign.${entry.tool}`)))].join(msg("common.listSeparator"));
 
   async function takeOver() {
     setAsking(false);
@@ -83,6 +83,7 @@ export function ForeignSection({ game, onChanged }: PanelProps) {
 
 function TakeoverReport({ result }: { result: Result }) {
   const msg = useMessages();
+  const i18n = useI18n();
   return (
     <div className="fgsa-det-report" data-testid="details-takeover-result">
       <Note tone="ok">{msg("details.foreign.done", { tool: msg(`foreign.${result.tool}`) })}</Note>
@@ -100,7 +101,7 @@ function TakeoverReport({ result }: { result: Result }) {
             </ul>
           </li>
         ) : null}
-        {result.suggested ? <li>{msg("details.foreign.suggested", { backend: result.suggested })}</li> : null}
+        {result.suggested ? <li>{msg("details.foreign.suggested", { backend: backendLabel(i18n.td, i18n.has, result.suggested) })}</li> : null}
       </ul>
       {result.manual_steps.length > 0 ? (
         <div data-testid="details-takeover-manual">

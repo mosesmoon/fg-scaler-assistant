@@ -199,7 +199,7 @@ export function useUpdateAll({ components, makoUpdate, games, titleOf, onChanged
                 <strong>{msg("updates.all.games", { count: games.length })}</strong>
               </p>
               <p className="fgsa-muted fgsa-small">
-                {names.slice(0, 6).join(", ")}
+                {names.slice(0, 6).join(msg("common.listSeparator"))}
                 {names.length > 6 ? msg("updates.all.more", { count: names.length - 6 }) : ""}
               </p>
             </div>
@@ -308,7 +308,7 @@ function UpdateAllPanel({ live, results, failures, haltedBy, declined, titleOf, 
               <span className="fgsa-muted">
                 {entry.outcome.kind === "updated"
                   ? msg("updates.all.updated")
-                  : `${msg(entry.outcome.kind === "skipped" ? "updates.all.skipped" : "updates.all.failed")}: ${msg(reasonKey(entry.outcome.error))}`}
+                  : msg("common.valueOf", { label: msg(entry.outcome.kind === "skipped" ? "updates.all.skipped" : "updates.all.failed"), value: msg(reasonKey(entry.outcome.error)) })}
               </span>
             </li>
           ))}

@@ -1,7 +1,8 @@
 // The panel's texts. Own strings live in `decky.en.ts` / `decky.zh-TW.ts` (same keys and placeholders in
 // both; `i18n.test.ts` checks it); labels that `@fgsa/ui` already has (`slot.*`, `status.*`, `dialog.*`,
-// `setting.*`, ...) are taken from its dictionaries. Backend keys (`error.<code>`, `progress.*`) keep the
-// backend's exact names and are defined in the panel's own files.
+// `setting.*`, ...) are taken from its dictionaries, and so are the texts of the backend's keys
+// (`error.<code>`, `progress.*`, `backend.<id>`, `component.<key>`), shared with the desktop app. An
+// error that has to be worded differently in Game Mode has a `decky.error.<code>` text, which wins.
 
 import { api, dictionaries, format, type Language, type Params } from "@fgsa/ui";
 import { createStore, readStored, useStore, writeStored } from "../store/createStore";
@@ -91,13 +92,16 @@ function flatten(params: Record<string, unknown>, msg: Pick<Msg, "has">, text: (
 }
 
 /**
- * The text for an error: the translation of its `message_key` with its `params` as placeholders. An
- * error with no translation reads "Something went wrong (<code>)", so the code is never lost.
+ * The text for an error: the translation of its `message_key` (the panel's Game Mode wording
+ * `decky.<message_key>` first) with its `params` as placeholders. An error with no translation reads
+ * "Something went wrong (<code>)", so the code is never lost.
  */
 export function errorText(error: unknown, language: Language = effectiveLanguage()): string {
   const rpc = error instanceof api.RpcCallError ? error : api.toRpcError(error);
   const has = (key: string) => hasMessage(key, language);
   const params = flatten(rpc.params, { has }, (key) => translate(key, undefined, language));
+  const gameMode = `decky.${rpc.message_key}`;
+  if (has(gameMode)) return translate(gameMode, params, language);
   if (has(rpc.message_key)) return translate(rpc.message_key, params, language);
   return translate("error.fallback", { code: rpc.code }, language);
 }

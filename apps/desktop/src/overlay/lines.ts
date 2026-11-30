@@ -100,7 +100,7 @@ export function overlayItems(payload: OverlayPayload, language: Language): LiveI
       case "mako_waiting":
         return { ...base, text: say("overlay.makoWaiting") };
       case "mako_not_loaded":
-        return { ...base, text: say("overlay.makoNotLoaded"), hint: say("overlay.hintMakoNotLoaded") };
+        return { ...base, text: say("overlay.makoDidNotLoad"), hint: say("overlay.hintMakoNotLoaded") };
       case "upscaler_loaded":
         return { ...base, text: say("overlay.upscalerLoaded", { name }) };
       case "upscaler_waiting": {

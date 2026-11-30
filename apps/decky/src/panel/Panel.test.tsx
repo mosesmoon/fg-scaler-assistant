@@ -103,7 +103,7 @@ describe("the games page: which game, and why", () => {
       },
     });
     render(<Panel />);
-    expect(await screen.findByText("The saved state could not be read or written")).toBeInTheDocument();
+    expect(await screen.findByText("The saved state could not be read or written.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
   });
 });

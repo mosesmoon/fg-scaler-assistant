@@ -3,8 +3,8 @@
 //!
 //! * [`rpc`] is the backend: one command for every method.
 //! * [`app_status`] reports the version, a fatal start-up error and what the platform allows.
-//! * The others exist only because the platform is needed: the file manager, the system colour
-//!   scheme and the overlay window.
+//! * The others exist only because the platform is needed: the file manager, the folder picker,
+//!   the system colour scheme and the overlay window.
 
 use std::path::Path;
 
@@ -13,6 +13,7 @@ use fgsa_core::hostenv::HostEnv;
 use serde::Serialize;
 use serde_json::Value;
 use tauri::{AppHandle, Manager, State, WebviewWindow};
+use tauri_plugin_dialog::DialogExt;
 
 use crate::overlay::{self, OverlayPayload};
 use crate::platform::{GpuInfo, OverlaySupport};
@@ -117,6 +118,43 @@ pub fn open_path(path: String, reveal: bool) -> Result<(), RpcError> {
         .map_err(|error| RpcError::new(ErrorCode::HostError).with("reason", error.to_string()))
 }
 
+/// The folder a picker starts in: `start` when it is an existing absolute folder, else its
+/// nearest existing parent; `None` when nothing usable is left (the picker's own default).
+pub fn picker_start(start: Option<&str>) -> Option<std::path::PathBuf> {
+    let start = Path::new(start?.trim());
+    if !start.is_absolute() {
+        return None;
+    }
+    start
+        .ancestors()
+        .find(|dir| dir.is_dir())
+        .map(Path::to_path_buf)
+}
+
+/// Opens the system's folder picker (xdg-desktop-portal's file chooser, which is the desktop's own
+/// dialog and works inside Flatpak; `zenity` when no portal answers) over the main window and
+/// returns the chosen folder, or `null` when the user cancelled. Only directories can be picked;
+/// nothing is read or written here.
+#[tauri::command]
+pub async fn pick_folder(
+    window: WebviewWindow,
+    title: String,
+    start_path: Option<String>,
+) -> Result<Option<String>, RpcError> {
+    let mut dialog = window.dialog().file().set_title(title).set_parent(&window);
+    if let Some(dir) = picker_start(start_path.as_deref()) {
+        dialog = dialog.set_directory(dir);
+    }
+    let picked = tauri::async_runtime::spawn_blocking(move || dialog.blocking_pick_folder())
+        .await
+        .map_err(|error| {
+            RpcError::internal(format!("the folder picker was interrupted: {error}"))
+        })?;
+    Ok(picked
+        .and_then(|path| path.into_path().ok())
+        .map(|path| path.to_string_lossy().into_owned()))
+}
+
 /// The system colour scheme as the window toolkit reports it: `"dark"`, `"light"` or `null`.
 #[tauri::command]
 pub fn system_theme(window: WebviewWindow) -> Option<&'static str> {
@@ -177,5 +215,29 @@ pub fn focus_main(app: &AppHandle) {
         let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::picker_start;
+
+    #[test]
+    fn picker_starts_in_the_nearest_existing_folder() {
+        let tmp = std::env::temp_dir();
+        let existing = tmp.to_string_lossy().into_owned();
+        assert_eq!(picker_start(Some(&existing)), Some(tmp.clone()));
+        let missing = tmp.join("fgsa-no-such-dir/deeper");
+        assert_eq!(
+            picker_start(Some(&missing.to_string_lossy())),
+            Some(tmp.clone())
+        );
+    }
+
+    #[test]
+    fn picker_ignores_relative_and_empty_paths() {
+        assert_eq!(picker_start(None), None);
+        assert_eq!(picker_start(Some("")), None);
+        assert_eq!(picker_start(Some("games/Neon")), None);
     }
 }

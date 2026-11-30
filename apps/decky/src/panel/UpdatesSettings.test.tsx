@@ -233,7 +233,7 @@ describe("the settings page", () => {
       },
     });
     await user.click(await screen.findByRole("switch", { name: "Remote Play with MAKO" }));
-    expect(await screen.findByText("Remote Play setup failed (steam is running)")).toBeInTheDocument();
+    expect(await screen.findByText("Remote Play could not be changed (steam is running).")).toBeInTheDocument();
   });
 
   it("picks a HelixSR folder with Decky's file picker", async () => {

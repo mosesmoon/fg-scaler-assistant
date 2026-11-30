@@ -5,6 +5,7 @@ import { useErrorMessage } from "../errors";
 import { useRpc, useSettings } from "../hooks";
 import { useMessages } from "../messages";
 import { useRouter } from "../router";
+import { useScanText } from "../shell/scanText";
 import { useShell } from "../shell/ShellContext";
 import { totalText } from "./DownloadConsent";
 import { consentRows, planItems, type ItemId, type PlanItem } from "./firstRunPlan";
@@ -28,6 +29,8 @@ interface Run {
   status: "running" | "finished";
   order: ItemId[];
   entries: Partial<Record<ItemId, Entry>>;
+  /** The items as they were when the run started (the plan no longer lists what got installed). */
+  items: Partial<Record<ItemId, PlanItem>>;
 }
 
 const NAME_KEY: Record<ItemId, string> = {
@@ -99,7 +102,12 @@ export function FirstRunGuide() {
 
   const install = async () => {
     const todo = selected;
-    setRun({ status: "running", order: todo.map((item) => item.id), entries: Object.fromEntries(todo.map((item) => [item.id, { state: "waiting", percent: undefined, error: null } satisfies Entry])) });
+    setRun({
+      status: "running",
+      order: todo.map((item) => item.id),
+      entries: Object.fromEntries(todo.map((item) => [item.id, { state: "waiting", percent: undefined, error: null } satisfies Entry])),
+      items: Object.fromEntries(todo.map((item) => [item.id, item])),
+    });
     // A failure does not stop the rest: it is listed with "retry later on the components page".
     for (const item of todo) {
       patchEntry(item.id, { state: "running", percent: 0 });
@@ -218,11 +226,13 @@ interface ScanProps {
 
 function ScanResult({ summary, canUpscale, gpuName, migration, onRescan }: ScanProps) {
   const msg = useMessages();
+  const shell = useShell();
+  const step = useScanText(shell.startup);
   if (!summary) {
     return (
       <WizardStep title={msg("firstrun.scan.title")}>
         <p role="status" className="upd-total">
-          <Spinner /> {msg("firstrun.scan.waiting")}
+          <Spinner /> {shell.startup.scanning ? step : msg("firstrun.scan.waiting")}
         </p>
       </WizardStep>
     );
@@ -274,7 +284,7 @@ function ScanResult({ summary, canUpscale, gpuName, migration, onRescan }: ScanP
                 : msg("firstrun.scan.imported", { items: migration.imported.length, games: importedGames })}
           </h3>
           <p>
-            {tools.length > 0 ? msg("firstrun.scan.importFrom", { tools: tools.map((tool) => msg(`firstrun.tool.${tool}`)).join(", ") }) : msg("firstrun.scan.noImportHelp")}
+            {tools.length > 0 ? msg("firstrun.scan.importFrom", { tools: tools.map((tool) => msg(`firstrun.tool.${tool}`)).join(msg("common.listSeparator")) }) : msg("firstrun.scan.noImportHelp")}
             {migration && migration.skipped.length > 0 ? ` ${msg("firstrun.scan.skipped", { count: migration.skipped.length })}` : ""}
           </p>
         </div>
@@ -402,7 +412,7 @@ function Install({ items, run, components, needsLicense, licenseAccepted, onLice
         {run.order.map((id) => {
           const entry = run.entries[id];
           const state = entry?.state ?? "waiting";
-          const item = items.find((candidate) => candidate.id === id);
+          const item = run.items[id] ?? items.find((candidate) => candidate.id === id);
           return (
             <li key={id} className={`upd-item upd-item--${state}`} data-testid={`run-${id}`}>
               <Icon name={state === "done" ? "check" : state === "failed" ? "x" : state === "discarded" ? "trash" : state === "running" ? "download" : "clock"} size="sm" />

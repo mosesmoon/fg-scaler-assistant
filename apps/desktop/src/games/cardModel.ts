@@ -34,17 +34,33 @@ export function busyOf(game: Game, local: Busy | undefined): Busy | undefined {
 
 /** Name of what the upscaling slot holds (`FSR 4.1 Lite Lossy`); `undefined` when nothing. */
 export function upscalerName(slot: UpscaleSlot, msg: MessageFunction): string | undefined {
+  const id = backendIdOf(slot);
+  if (id === null) return slot.kind === "opti_scaler" ? msg("games.sr.fsr4Plain") : undefined;
+  const key = `backend.${id}`;
+  const text = msg(key);
+  return text === key ? id : text;
+}
+
+const HELIX_WAYS: Record<Extract<UpscaleSlot, { kind: "helix_sr" }>["install"], string> = {
+  scaler: "helixsr:scaler",
+  opti_scaler: "helixsr:optiscaler",
+  dlss: "helixsr:dlss",
+  direct: "helixsr:direct",
+};
+
+/** The backend id of an installed upscaler (named with the shared `backend.<id>` texts); `null` when it has none. */
+export function backendIdOf(slot: UpscaleSlot): string | null {
   switch (slot.kind) {
     case "opti_scaler":
-      if (slot.upscaler === "fsr3") return msg("games.sr.fsr3");
-      if (slot.upscaler === "opti_helix") return msg("games.sr.optiHelix");
-      return slot.variant ? msg("games.sr.fsr4", { variant: msg(`games.sr.variant.${slot.variant}`) }) : msg("games.sr.fsr4Plain");
+      if (slot.upscaler === "fsr3") return "fsr3";
+      if (slot.upscaler === "opti_helix") return "opti_helix";
+      return slot.variant ? `fsr4:${slot.variant}` : null;
     case "helix_sr":
-      return msg(`games.sr.helix.${slot.install}`);
+      return HELIX_WAYS[slot.install] ?? null;
     case "anr_fg":
-      return msg("games.sr.anrFg");
+      return "anr_fg";
     default:
-      return undefined;
+      return null;
   }
 }
 
@@ -102,6 +118,16 @@ export interface StatusView {
   reason?: string;
 }
 
+/** What a card says it is doing before (or without) a progress event of its own (`@fgsa/ui` texts). */
+const WORK_STEP: Record<WorkKind, string> = {
+  installing: "progress.scaler.apply.start",
+  removing: "progress.scaler.uninstall.start",
+  updating: "progress.scaler.update.start",
+  repairing: "progress.scaler.repair.start",
+  taking_over: "progress.generic",
+  applying: "progress.generic",
+};
+
 /**
  * The one status the card's line shows: working, needs repair, another tool's install, update
  * available, unavailable, then the MAKO leftovers and "not set up" (UIUX 4.3). `null` when there
@@ -113,7 +139,7 @@ export function statusView(game: Game, msg: MessageFunction, busy: Busy | undefi
       kind: "working",
       operation: msg(`work.${busy.operation}`),
       ...(busy.progress === null ? {} : { percent: Math.round(busy.progress) }),
-      reason: busy.text ?? msg("games.status.workingText"),
+      reason: busy.text ?? msg(WORK_STEP[busy.operation]),
     };
   }
   const status = game.status;
@@ -169,16 +195,16 @@ export function metaText(game: Game, msg: MessageFunction): string[] {
   if (game.api) parts.push(msg(`games.api.${game.api}`));
   const upscalers = game.builtin_upscalers.map((upscaler) => msg(`games.builtin.${upscaler}`));
   if (game.dlss_frame_generation) upscalers.push(msg("games.builtin.dlssFg"));
-  parts.push(upscalers.length > 0 ? msg("games.builtin.some", { list: upscalers.join(", ") }) : msg("games.builtin.none"));
+  parts.push(upscalers.length > 0 ? msg("games.builtin.some", { list: upscalers.join(msg("common.listSeparator")) }) : msg("games.builtin.none"));
   return parts;
 }
 
 /** The names of the anti-cheat vendors, comma separated. */
 export function antiCheatNames(game: Game, msg: MessageFunction): string {
-  return game.anti_cheat.map((vendor) => msg(`games.ac.${vendor}`)).join(", ");
+  return game.anti_cheat.map((vendor) => msg(`games.ac.${vendor}`)).join(msg("common.listSeparator"));
 }
 
-/** The Steam App ID of a Steam entry (`steam:1245620` gives `1245620`). */
+/** The Steam App ID of a Steam entry (`steam:910001` gives `910001`). */
 export function steamAppId(game: Game): string | undefined {
   const entry = game.badges.find((badge) => badge.kind === "steam");
   const match = entry ? /^steam:(\d+)$/.exec(entry.source) : null;
@@ -231,11 +257,17 @@ function fgModeText(mode: api.MakoFgMode, msg: MessageFunction): string {
 
 /** Name of the upscaler a live headline is about. */
 function liveUpscalerName(label: api.ScalerUpscalerLabel, msg: MessageFunction): string {
-  if (label.kind === "helix_sr") return msg(`games.sr.helix.${label.way}`);
-  const choice = label.choice;
-  if (choice === "Fsr3") return msg("games.sr.fsr3");
-  if (choice === "OptiHelix") return msg("games.sr.optiHelix");
-  return msg("games.sr.fsr4", { variant: msg(`games.sr.variant.${choice.Fsr4}`) });
+  const id =
+    label.kind === "helix_sr"
+      ? HELIX_WAYS[label.way]
+      : label.choice === "Fsr3"
+        ? "fsr3"
+        : label.choice === "OptiHelix"
+          ? "opti_helix"
+          : `fsr4:${label.choice.Fsr4}`;
+  const key = `backend.${id}`;
+  const text = msg(key);
+  return text === key ? id : text;
 }
 
 /**

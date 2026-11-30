@@ -88,7 +88,7 @@ describe("every text the code asks for exists", () => {
   it("for the dynamic families: backend names, families, API names, GPU reasons, plan titles, anti-cheat vendors", () => {
     const ids = ["mako", "fsr4_exact", "fsr4_lossy", "fsr4_lite", "fsr4_lite_lossy", "fsr4_native", "fsr4_valve_deck", "fsr4_amd_lite", "fsr3", "opti_helix", "helixsr_scaler", "helixsr_direct", "helixsr_optiscaler", "helixsr_dlss", "anr_fg"];
     const keys = [
-      ...ids.map((id) => `decky.backend.${id}`),
+      ...ids.map((id) => `backend.${id.replace(/^(fsr4|helixsr)_/, "$1:")}`),
       ...["fsr4", "fsr3", "helixsr", "opti_helix", "anr_fg"].map((family) => `decky.family.${family}`),
       ...["dx12", "dx11", "vulkan"].map((name) => `decky.api.${name}`),
       ...["rdna1_no_fsr4", "rdna4_uses_amd_native", "needs_rdna4", "needs_rdna2", "needs_amd_gpu"].map((why) => `decky.gpu.${why}`),
@@ -99,7 +99,7 @@ describe("every text the code asks for exists", () => {
       ...["auto", "rx7000", "rx6000", "igpu_rdna2", "igpu_rdna3", "native", "dgpu", "igpu"].map((pack) => `decky.fsr4pack.${pack}`),
       ...["steam", "zh-TW", "en"].map((language) => `decky.language.${language}`),
       ...["host_architecture", "flatpak_steam", "system_package", "python_unavailable"].map((reason) => `decky.remotePlay.${reason}`),
-      ...["mako-renderer", "anr-fg", "optiscaler", "optiscaler-nightly", "fsr4-dll", "fsr4-valve-deck", "helixsr"].map((name) => `decky.component.${name}`),
+      ...["mako-renderer", "anr-fg", "optiscaler", "optiscaler-nightly", "fsr4-dll", "fsr4-valve-deck", "helixsr"].map((name) => `component.${name}`),
       ...["release", "python", "numpy", "dxc", "build", "done"].map((stage) => `progress.helixsr.${stage}`),
       ...["fsr4_lossy_r2", "fsr4_lite_lossy"].map((key) => `decky.warning.${key}.name`),
     ];
@@ -143,9 +143,9 @@ describe("error messages", () => {
   const error = (code: string, params: Record<string, unknown> = {}) => new api.RpcCallError({ code, params, message_key: `error.${code}` }, "x");
 
   it("come from the message_key with the params as placeholders", () => {
-    expect(errorText(error("launcher_must_close", { launcher: "heroic" }), "en")).toBe("Heroic has to be closed first");
+    expect(errorText(error("launcher_must_close", { launcher: "heroic" }), "en")).toBe("Heroic has to be closed first.");
     expect(errorText(error("launcher_must_close", { launcher: "heroic" }), "zh-TW")).toContain("Heroic");
-    expect(errorText(error("not_found", { kind: "game", id: "steam:1" }), "en")).toBe("game steam:1 was not found");
+    expect(errorText(error("not_found", { kind: "game", id: "steam:1" }), "en")).toBe("game steam:1 was not found.");
   });
 
   it("never offer to close Steam", () => {
@@ -159,6 +159,6 @@ describe("error messages", () => {
   });
 
   it("accept anything a call can reject with", () => {
-    expect(errorText(new Error("boom"), "en")).toBe("An internal error occurred");
+    expect(errorText(new Error("boom"), "en")).toBe("An internal error occurred.");
   });
 });

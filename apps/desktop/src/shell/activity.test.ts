@@ -17,9 +17,9 @@ describe("the activity log entries", () => {
       "log-1",
       now,
       en,
-      (id) => (id === "steam:1" ? "Elden Ring" : undefined),
+      (id) => (id === "steam:1" ? "Thornveil Crown" : undefined),
     );
-    expect(entry).toEqual({ id: "log-1", time: "03:04:05", game: "Elden Ring", message: "scaler.apply done", level: "info" });
+    expect(entry).toEqual({ id: "log-1", time: "03:04:05", game: "Thornveil Crown", message: "Upscaling changed", level: "info" });
   });
 
   it("marks a failure as an error and keeps the code as the monospace detail", () => {
@@ -32,7 +32,10 @@ describe("the activity log entries", () => {
     expect(entry.level).toBe("error");
     expect(entry.detail).toBe("game_running");
     expect(entry.game).toBe("steam:2");
-    expect(entry.message).toBe("mako.enable 失敗（game_running）");
+    expect(entry.message).toBe("開啟 MAKO 失敗");
+    // a key of a newer backend reads as the method
+    const newer = formatLogEntry({ type: "log", level: "error", key: "log.future.thing.failed", params: { code: "busy" } }, "log-5", now, zh);
+    expect(newer.message).toBe("future.thing 失敗（busy）");
   });
 
   it("uses the shared dictionary once it has the key", () => {
@@ -44,6 +47,6 @@ describe("the activity log entries", () => {
 
   it("makes an entry from an error that is not a log event", () => {
     const entry = errorLogEntry(api.makeRpcError("busy", { running: "x" }, "details"), "log-4", now, en);
-    expect(entry).toMatchObject({ level: "error", detail: "details", message: "Another change is still running (x)" });
+    expect(entry).toMatchObject({ level: "error", detail: "details", message: "Another change is still running (x)." });
   });
 });

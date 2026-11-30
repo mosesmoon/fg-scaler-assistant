@@ -10,6 +10,7 @@ const COMMANDS: &[&str] = &[
     "rpc",
     "app_status",
     "open_path",
+    "pick_folder",
     "system_theme",
     "overlay_test",
     "overlay_payload",

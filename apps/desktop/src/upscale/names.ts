@@ -29,30 +29,23 @@ export const HELIXSR_ORDER = ["helixsr:scaler", "helixsr:direct", "helixsr:optis
 /** The legacy ways: listed only when usable or in use. */
 export const HELIXSR_LEGACY = new Set<string>(["helixsr:optiscaler", "helixsr:dlss"]);
 
-const SHORT_KEYS: Record<string, string> = {
-  "fsr4:lite_lossy": "upscale.sr.name.fsr4LiteLossy",
-  "fsr4:lite": "upscale.sr.name.fsr4Lite",
-  "fsr4:exact": "upscale.sr.name.fsr4Exact",
-  "fsr4:lossy": "upscale.sr.name.fsr4Lossy",
-  "fsr4:valve_deck": "upscale.sr.name.fsr4Deck",
-  "fsr4:amd_lite": "upscale.sr.name.fsr4AmdLite",
-  "fsr4:native": "upscale.sr.name.fsr4Native",
-  fsr3: "upscale.sr.name.fsr3",
-  opti_helix: "upscale.sr.name.optiHelix",
-  "helixsr:scaler": "upscale.sr.name.helixScaler",
-  "helixsr:direct": "upscale.sr.name.helixDirect",
-  "helixsr:optiscaler": "upscale.sr.name.helixOptiScaler",
-  "helixsr:dlss": "upscale.sr.name.helixDlss",
-  anr_fg: "upscale.sr.name.anrFg",
+/** The two group parents of the list (not backend ids). */
+const GROUP_KEYS: Record<string, string> = {
   [FSR4_GROUP]: "upscale.sr.name.fsr4",
   [HELIXSR_GROUP]: "upscale.sr.name.helixsr",
 };
 
-/** The name of a backend as a sentence part: "FSR 4.1 Lite Lossy", "HelixSR Scaler", "ANR FG". */
+/**
+ * The name of a backend as a sentence part: "FSR 4.1 Lite Lossy", "HelixSR Scaler", "ANR FG" (the
+ * shared `backend.<id>` texts of `@fgsa/ui`); an id this build does not know reads as itself.
+ */
 export function backendName(msg: MessageFunction, id: string): string {
   if (id === NONE) return msg("upscale.none");
-  const key = SHORT_KEYS[id];
-  return key ? msg(key) : id;
+  const group = GROUP_KEYS[id];
+  if (group) return msg(group);
+  const key = `backend.${id}`;
+  const text = msg(key);
+  return text === key ? id : text;
 }
 
 const API_KEYS: Record<GraphicsApi, string> = {
@@ -82,7 +75,7 @@ const ANTI_CHEAT_KEYS: Record<AntiCheatVendor, string> = {
 
 /** The vendors of an anti-cheat list as one text: "Easy Anti-Cheat, BattlEye". */
 export function vendorList(msg: MessageFunction, vendors: ReadonlyArray<AntiCheatVendor>): string {
-  return vendors.map((vendor) => msg(ANTI_CHEAT_KEYS[vendor])).join(", ");
+  return vendors.map((vendor) => msg(ANTI_CHEAT_KEYS[vendor])).join(msg("common.listSeparator"));
 }
 
 const FOREIGN_KEYS: Record<ForeignToolKind, string> = {

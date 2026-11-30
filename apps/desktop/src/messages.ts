@@ -1,7 +1,7 @@
 // How the app's own strings are looked up. The strings themselves live in `i18n/<area>.en.ts` and
 // `i18n/<area>.zh-TW.ts` (see `i18n/README.md`; the shell's own are the `shell` area). Keys that
-// `@fgsa/ui` defines win over them; the shared dictionary has no `error.*`, `log.*` or
-// `progress.*` keys yet, and when it gains them they win (see `errors.ts`).
+// `@fgsa/ui` defines win over them. The texts of the keys the backend sends (`error.*`, `log.*`,
+// `progress.*`, `backend.*`, `helixsr.known_issue.*`, `hx_fg.setting.*`) are in `@fgsa/ui`.
 
 import { format, useI18n, type Language, type Params } from "@fgsa/ui";
 import { dictionaryOf, messagesEn, messagesZhTW } from "./i18n";

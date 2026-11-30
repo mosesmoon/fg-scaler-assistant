@@ -16,9 +16,10 @@ const REJECTED_REASONS = new Set(["unknown_field", "expected_bool", "expected_nu
 const CONFIG_REASONS = new Set(["rejected", "validator_failed", "reserved_key", "io", "metadata"]);
 
 /**
- * `setting_rejected` (a value out of range, not a number, not allowed), `mako_config_invalid` (MAKO
- * rejected the written file and it was restored) and `shader_failed` get their own wording; any
- * other error is shown through `fallback` (the shell's error texts).
+ * The typed reasons of `setting_rejected` (a value out of range, not a number, not allowed) and
+ * `mako_config_invalid` (MAKO rejected the written file and it was restored) get their own wording,
+ * placed on the field they belong to; any other error (`shader_failed` too) is shown through
+ * `fallback` (the shared `error.*` texts).
  */
 export function describeApplyError(
   error: unknown,
@@ -38,9 +39,6 @@ export function describeApplyError(
     const text = CONFIG_REASONS.has(reason) ? msg(`mako.error.config.${reason}`) : fallback(error);
     const field = key !== undefined && findField(sections, key) ? { id: key, text } : undefined;
     return { bar: text, ...(field ? { field } : {}) };
-  }
-  if (api.isErrorCode(error, "shader_failed")) {
-    return { bar: msg("mako.error.shader", { reason: error.params.reason }) };
   }
   return { bar: fallback(error) };
 }
