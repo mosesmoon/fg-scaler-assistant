@@ -132,7 +132,8 @@ export function LaunchersCard() {
       <ul className="fgsa-settings-legend" aria-label={msg("settings.launchers.legend")}>
         {(["live", "file", "must_close"] as const).map((mode) => (
           <li key={mode} className="fgsa-tools-small">
-            <strong>{msg(MODE_LABELS[mode])}</strong>: {msg(`settings.launchers.explain.${mode}`)}
+            <strong>{msg("common.valueOf", { label: msg(MODE_LABELS[mode]), value: "" })}</strong>
+            {msg(`settings.launchers.explain.${mode}`)}
           </li>
         ))}
       </ul>
