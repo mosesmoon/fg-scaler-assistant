@@ -27,7 +27,7 @@ export default {
   "firstrun.scan.noImportHelp": "沒有找到舊版 MAKO 助手或 Scaler 助手的狀態檔。",
   "firstrun.scan.importedBefore": "先前已匯入",
   "firstrun.scan.imported": "已匯入 {items} 項（{games} 款遊戲）",
-  "firstrun.scan.importFrom": "來自{tools}：語言、主題、資料夾與各款遊戲的設定。",
+  "firstrun.scan.importFrom": "來自 {tools}：語言、主題、資料夾與各款遊戲的設定。",
   "firstrun.scan.skipped": "有 {count} 項沒有匯入。",
 
   "firstrun.missing.title": "還缺什麼",

@@ -78,6 +78,9 @@ describe("the first-run guide", () => {
     const list = await screen.findByRole("list", { name: "Progress per component" });
     await waitFor(() => expect(within(list).getAllByText("done")).toHaveLength(2));
     expect(screen.getByText("Everything you selected is installed")).toBeInTheDocument();
+    // the finished rows keep the names of what was installed (not the ids)
+    expect(within(list).getByText("MAKO Renderer")).toBeInTheDocument();
+    expect(within(list).queryByText("mako")).toBeNull();
     const methods = methodsCalled(transport);
     expect(methods.filter((method) => method === "mako.install")).toHaveLength(1);
     expect(transport.calls.filter((entry) => entry.method === "components.download").map((entry) => (entry.params as { keys: string[] }).keys)).toEqual([["fsr4-rx7000"]]);

@@ -29,6 +29,8 @@ interface Run {
   status: "running" | "finished";
   order: ItemId[];
   entries: Partial<Record<ItemId, Entry>>;
+  /** The items as they were when the run started (the plan no longer lists what got installed). */
+  items: Partial<Record<ItemId, PlanItem>>;
 }
 
 const NAME_KEY: Record<ItemId, string> = {
@@ -100,7 +102,12 @@ export function FirstRunGuide() {
 
   const install = async () => {
     const todo = selected;
-    setRun({ status: "running", order: todo.map((item) => item.id), entries: Object.fromEntries(todo.map((item) => [item.id, { state: "waiting", percent: undefined, error: null } satisfies Entry])) });
+    setRun({
+      status: "running",
+      order: todo.map((item) => item.id),
+      entries: Object.fromEntries(todo.map((item) => [item.id, { state: "waiting", percent: undefined, error: null } satisfies Entry])),
+      items: Object.fromEntries(todo.map((item) => [item.id, item])),
+    });
     // A failure does not stop the rest: it is listed with "retry later on the components page".
     for (const item of todo) {
       patchEntry(item.id, { state: "running", percent: 0 });
@@ -405,7 +412,7 @@ function Install({ items, run, components, needsLicense, licenseAccepted, onLice
         {run.order.map((id) => {
           const entry = run.entries[id];
           const state = entry?.state ?? "waiting";
-          const item = items.find((candidate) => candidate.id === id);
+          const item = run.items[id] ?? items.find((candidate) => candidate.id === id);
           return (
             <li key={id} className={`upd-item upd-item--${state}`} data-testid={`run-${id}`}>
               <Icon name={state === "done" ? "check" : state === "failed" ? "x" : state === "discarded" ? "trash" : state === "running" ? "download" : "clock"} size="sm" />
