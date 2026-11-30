@@ -28,6 +28,8 @@ export const PROGRESS_KEYS = [
   "progress.launch.close_steam_and_retry.start",
   "progress.mako.configure",
   "progress.mako.download",
+  "progress.mako.enable.start",
+  "progress.mako.import.start",
   "progress.mako.install",
   "progress.mako.install.start",
   "progress.mako.uninstall.start",
@@ -38,6 +40,7 @@ export const PROGRESS_KEYS = [
   "progress.scaler.update.start",
   "progress.scaler.update_all.start",
   "progress.steam.shutdown.start",
+  "progress.tools.takeover.start",
 ] as const;
 
 export type ProgressKey = (typeof PROGRESS_KEYS)[number];

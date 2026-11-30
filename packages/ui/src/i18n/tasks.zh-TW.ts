@@ -26,6 +26,8 @@ export const zhTWTasks: Record<keyof typeof enTasks, string> = {
   "progress.helixsr.build": "正在建置 HelixSR…",
   "progress.helixsr.done": "HelixSR 已建置完成",
   "progress.launch.close_steam_and_retry.start": "正在關閉 Steam 並寫入啟動選項…",
+  "progress.mako.enable.start": "正在啟用 MAKO…",
+  "progress.mako.import.start": "正在接手 MAKO 設定…",
   "progress.mako.install.start": "正在安裝 MAKO Renderer…",
   "progress.mako.download": "正在下載 MAKO Renderer…",
   "progress.mako.install": "正在安裝 MAKO Renderer…",
@@ -37,6 +39,7 @@ export const zhTWTasks: Record<keyof typeof enTasks, string> = {
   "progress.scaler.uninstall.start": "正在移除…",
   "progress.scaler.update.start": "正在更新…",
   "progress.scaler.update_all.start": "正在全部更新…",
+  "progress.tools.takeover.start": "正在接手安裝…",
   "progress.steam.shutdown.start": "正在關閉 Steam…",
 
   // ---- log ----

@@ -14,6 +14,9 @@
 //!   method name as it is in the table, `area.verb`), stage `start`.
 //! * `progress.<method>.<stage>`: a stage that belongs to one method and is named after it,
 //!   e.g. `progress.games.scan.steam` (see [`SCAN_STAGES`]). The event's `stage` is `<stage>`.
+//! * `progress.<method>.start` for a few `write` methods too ([`WRITE_STEPS`]): a single write has
+//!   no task, so the backend sends no event for it. The key names what the UI shows on the
+//!   card while the call runs; the UI starts that text itself, when it makes the call.
 //! * `progress.download`: a download of any method; `item` is the component key
 //!   (see [`DOWNLOAD`]).
 //! * `progress.<activity>.<stage>` for a few activities that several methods or a method of
@@ -73,6 +76,11 @@ pub const FLATPAK_STAGES: [(&str, &str); 3] = [
 /// The stages of HelixSR's build (`helixsr.build`): `stage`; the key is `progress.helixsr.<stage>`.
 pub const HELIXSR_STAGES: [&str; 6] = ["release", "python", "numpy", "dxc", "build", "done"];
 
+/// `write` methods that take a while and show their own text on the game's card while they run
+/// (a take-over, enabling MAKO for a game, taking over a game's MAKO setup). They run without a
+/// task, so no event carries the key: the UI shows [`start_key`] of the method when it calls it.
+pub const WRITE_STEPS: [&str; 3] = ["tools.takeover", "mako.enable", "mako.import"];
+
 /// The `text_key` of the first event of a method.
 pub fn start_key(method: &str) -> String {
     format!("progress.{method}.start")
@@ -100,6 +108,9 @@ pub fn progress_keys() -> Vec<String> {
         if spec.long_running {
             keys.insert(start_key(spec.name));
         }
+    }
+    for method in WRITE_STEPS {
+        keys.insert(start_key(method));
     }
     keys.insert(DOWNLOAD.to_owned());
     for (_, key) in SCAN_STAGES
@@ -159,4 +170,20 @@ pub fn render() -> String {
     );
     out.push_str("export type LogKey = (typeof LOG_KEYS)[number];\n");
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::methods::lookup;
+
+    #[test]
+    fn write_steps_are_plain_writes_with_a_key() {
+        let keys = progress_keys();
+        for method in WRITE_STEPS {
+            let spec = lookup(method).expect("a method of the table");
+            assert!(spec.mutates && !spec.long_running, "{method} is a plain write");
+            assert!(keys.contains(&start_key(method)));
+        }
+    }
 }

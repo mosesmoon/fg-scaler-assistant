@@ -124,8 +124,8 @@ const WORK_STEP: Record<WorkKind, string> = {
   removing: "progress.scaler.uninstall.start",
   updating: "progress.scaler.update.start",
   repairing: "progress.scaler.repair.start",
-  taking_over: "progress.generic",
-  applying: "progress.generic",
+  taking_over: "progress.tools.takeover.start",
+  applying: "progress.mako.enable.start",
 };
 
 /**

@@ -61,7 +61,7 @@ export function useGameActions({ gameOf, onChanged }: Options): GameActions {
   const client = useClient();
   const repairTask = useTask("scaler.repair");
   const updateTask = useTask("scaler.update");
-  const [active, setActive] = useState<{ id: string; kind: ScalerKind | "takeover" | "mako" } | null>(null);
+  const [active, setActive] = useState<{ id: string; kind: ScalerKind | "takeover" | "mako"; step?: string } | null>(null);
   const [launching, setLaunching] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [takeoverFor, setTakeoverFor] = useState<string | null>(null);
@@ -95,7 +95,7 @@ export function useGameActions({ gameOf, onChanged }: Options): GameActions {
 
   async function runTakeover(id: string): Promise<void> {
     const run = ++runs.current;
-    setActive({ id, kind: "takeover" });
+    setActive({ id, kind: "takeover", step: "progress.tools.takeover.start" });
     setNotice(null);
     try {
       const outcome = await flow.guard(() => client.call("tools.takeover", { id }));
@@ -118,7 +118,7 @@ export function useGameActions({ gameOf, onChanged }: Options): GameActions {
 
   async function runMako(id: string, method: "mako.import" | "mako.enable"): Promise<void> {
     const run = ++runs.current;
-    setActive({ id, kind: "mako" });
+    setActive({ id, kind: "mako", step: `progress.${method}.start` });
     setNotice(null);
     try {
       const outcome = await flow.guard(() => client.call(method, { id }));
@@ -162,7 +162,12 @@ export function useGameActions({ gameOf, onChanged }: Options): GameActions {
   if (active) {
     const task = active.kind === "repair" ? repairTask : active.kind === "update" ? updateTask : null;
     // The step the backend reports ("Downloading OptiScaler…", "Repairing…").
-    const text = task?.progress?.text_key && i18n.has(task.progress.text_key) ? progressText(i18n.td, i18n.has, task.progress) : undefined;
+    // A write has no task: the card names its step (`progress.<method>.start`) from the call.
+    const text = task?.progress?.text_key && i18n.has(task.progress.text_key)
+      ? progressText(i18n.td, i18n.has, task.progress)
+      : active.step && i18n.has(active.step)
+        ? progressText(i18n.td, i18n.has, { text_key: active.step })
+        : undefined;
     activeView = {
       id: active.id,
       busy: {

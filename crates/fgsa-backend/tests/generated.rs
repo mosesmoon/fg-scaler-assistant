@@ -127,7 +127,7 @@ fn message_keys_follow_the_scheme() {
         assert_eq!(logs.contains(&failed), spec.mutates, "{}", spec.name);
         assert_eq!(
             progress.contains(&format!("progress.{}.start", spec.name)),
-            spec.long_running,
+            spec.long_running || keys::WRITE_STEPS.contains(&spec.name),
             "{}",
             spec.name
         );
