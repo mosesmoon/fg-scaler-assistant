@@ -416,6 +416,8 @@ pub enum Unavailable {
     NeedsRdna2,
     /// Valve's build is for an AMD GPU.
     NeedsAmdGpu,
+    /// AMD's own FSR 4 DLL is for Radeon RX 9000 (RDNA 4) only.
+    NeedsRdna4,
 }
 
 /// Whether a choice is offered for a GPU.
@@ -476,6 +478,9 @@ impl VariantInfo {
             Fsr4Variant::AmdLite if family == Some(GpuFamily::Rdna2) && apu => {
                 Applicability::Recommended
             }
+            // AMD's own DLL only runs on RDNA 4; with no GPU known nothing is ruled out.
+            Fsr4Variant::Native if family == Some(GpuFamily::Rdna4) => Applicability::Recommended,
+            Fsr4Variant::Native if gpu.is_some() => Applicability::No(Unavailable::NeedsRdna4),
             _ => Applicability::Yes,
         }
     }

@@ -46,8 +46,7 @@ use fgsa_scaler::anrfg::{self, AnrError, AnrRunner, ModelSize};
 use fgsa_scaler::bridge::Bridge;
 use fgsa_scaler::dlloverride;
 use fgsa_scaler::foreign::{
-    self, ForeignError, ForeignInstall, ForeignKind, FragmentKind, IniRestore, TakeoverPlan,
-    TakeoverStep,
+    self, ForeignError, ForeignKind, FragmentKind, IniRestore, TakeoverPlan, TakeoverStep,
 };
 use fgsa_scaler::helixsr::{self, HelixSrFolder, Layout as HxLayout, Problem};
 use fgsa_scaler::hx_install::{self, HxInputs, HxInstallError, HxWay};
@@ -1399,12 +1398,6 @@ pub(crate) fn current_install(layout: &GameLayout) -> Option<Installed> {
             legacy: false,
         }),
     }
-}
-
-/// Kept only for the call in `dto.rs` (outside T54's file list): `detect_foreign` now leaves this
-/// tool's own installs out itself, so nothing found by the scan is ours.
-pub(crate) fn foreign_is_ours(_found: &ForeignInstall, _layout: Option<&GameLayout>) -> bool {
-    false
 }
 
 /// What an engine installed.
@@ -4274,11 +4267,6 @@ pub(crate) fn fresh_layout(game: &Game) -> Option<GameLayout> {
     let folder = game.folder.as_ref()?;
     Some(detect_layout(folder, &game.launch_entries))
 }
-
-/// Formerly corrected layouts whose `.exe` folder was this tool's takeover backup folder;
-/// `layout::detect_layout` now skips that folder itself. Kept as a no-op only because the call in
-/// `lib.rs` (outside T54's file list) still exists.
-pub(crate) fn correct_layouts(_games: &mut [Game]) {}
 
 /// The last `cap` bytes of a file as text, and whether the file is longer.
 fn tail(path: &Path, cap: u64) -> std::io::Result<(String, bool)> {

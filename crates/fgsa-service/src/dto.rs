@@ -1275,11 +1275,7 @@ pub fn game_dto(
 
     // Upscaling.
     let layout = game.layout.as_ref();
-    let foreign: Vec<&ForeignInstall> = game
-        .foreign
-        .iter()
-        .filter(|f| !crate::scaler_ops::foreign_is_ours(f, layout))
-        .collect();
+    let foreign: Vec<&ForeignInstall> = game.foreign.iter().collect();
     let scaler = ctx.scaler.as_ref();
     let target = snapshots.iter().find(|(s, _)| s.write_target);
     let launch_missing = |dll: &str| target.is_some_and(|(_, snap)| !snap.has_dll_override(dll));

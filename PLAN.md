@@ -185,7 +185,8 @@ key：`mako-renderer`（含 flatpak bundle、arch pkg）、`optiscaler`、`optis
 | 5b | T53 | ✅ 完成並合併（sonnet；合併後 925 項測試通過）|
 | 5b | T52 | ✅ 完成並合併（sonnet；合併後 975 項測試通過）|
 | 5b | T51 | ✅ 完成並合併（opus；兩度因用量上限中斷後重新啟動，非驗收失敗；合併後 Rust 1074 項、前端 118 項測試通過）|
-| 6a | T61 T54 T44 | 進行中 |
+| 6a | T54 | ✅ 完成並合併（sonnet；第六項由協調者補完；合併後 1089 項測試通過）|
+| 6a | T61 T44 | 進行中 |
 | 6b | T60 T45 | 待辦（等 6a）|
 | 7 | T70 T71 T72 T76 T73 T74 | 待辦 |
 | 8 | T75 T80 T81 T82 T84 | 待辦 |
@@ -288,3 +289,5 @@ G1（UI/UX 設計審核）：**已核准（2026-11-30）**。使用者回覆「�
 - 2026-11-30：第 6 波拆成 6a／6b。**T61** 改為兩個介面共用的 RPC 層（方法分派表、事件、stdio JSON-RPC、型別化 TS 客戶端），Tauri 殼（T60）在行程內呼叫同一個分派器，所以 T60 排在 T61 之後。
 - 2026-11-30：新增 **T54（6a，sonnet／medium）**：補上 T51／T52 回報的六個底層缺口（外部安裝誤判、layout 誤認備份資料夾、空的 `LaunchOptions` 殘留、寫入任意啟動選項字串＋錄影開關可寫＋接手時移除 fgmod 包裝、殘留檔改移到垃圾桶、AMD 原生 FSR 4 的適用範圍）。
 - 2026-11-30：使用者要求 **v1 就支援 HelixSR 3.4 的補幀**。新增 **T44（6a，sonnet／high）**：分析 3.4.1 發布檔並在 `fgsa-scaler` 支援 3.4（含補幀開關與 2x–6x 倍數）；**T45（6b）**：服務層與 RPC 接線。使用者同意下載 `HelixSR-3.4.1.zip`（294,792,182 位元組，SHA-256 已核對）供分析，只讀不執行。版本清單的 `helixsr` 升到 3.4.1 並標示未驗證。補幀來源因此有三個：MAKO（補幀欄位）、HelixSR 3.4 補幀（升頻欄位內 HelixSR 的子選項）、ANR FG（升頻欄位，實驗性）；MAKO 與後兩者同時開啟時比照 ANR FG：允許但警告。
+- T54：六項缺口全部補上。第六項（AMD 原生 FSR 4 只在 RDNA 4 可用）需要動 `combo.rs`，不在該任務的檔案清單內，由協調者補完並更新 `tests/variants.rs` 的適用性對照表；同時移除 `foreign_is_ours`、`correct_layouts` 兩個空殼。殘留檔現在移到 XDG 垃圾桶（跨檔案系統且超過 64 MiB 的項目不刪除、另行回報）；錄影開關可寫（Steam 與捷徑）；接手時會移除其他工具的啟動包裝。
+- T44（HelixSR 3.4）中途回報設計問題，協調者裁決採方案 A：3.4 的補幀開關與設定由本工具直接寫 `OptiScaler.ini`（`[FrameGen] FGInput=nvngxfg`、`FGNvngxReplacement=HelixSR-FG`、`[DLSSG]` 倍數與動態倍數），不呼叫 3.4.1 內附 bridge 的 `scaler-fg`（它仍在找舊版檔案，必定失敗）；安裝／更新／移除仍走 bridge。3.4 補幀不需建置也不需下載第三方檔案。**高度未驗證**：提供者名稱在發布檔中有三種寫法（`HelixFG`／`HelixSR`／`HelixSR-FG`），倍數編碼為推定；介面標示未驗證，須實機確認。規格見 `docs/upstream/helixsr-3.4.md`。

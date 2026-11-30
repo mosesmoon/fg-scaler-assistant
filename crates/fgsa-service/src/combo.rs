@@ -632,6 +632,7 @@ fn scaler_block(
             Unavailable::Rdna4UsesAmdNative => GpuBlock::Rdna4UsesAmdNative,
             Unavailable::NeedsRdna2 => GpuBlock::NeedsRdna2,
             Unavailable::NeedsAmdGpu => GpuBlock::NeedsAmdGpu,
+            Unavailable::NeedsRdna4 => GpuBlock::NeedsRdna4,
         };
         return Some(gpu_block(gpu, why));
     }
