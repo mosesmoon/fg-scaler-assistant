@@ -84,6 +84,20 @@ impl Fx {
         }
     }
 
+    /// A machine whose Steam is the given fake instead of the standard one (nothing else is
+    /// written; add Heroic, MAKO and HelixSR trees with their own helpers).
+    pub fn with_steam(steam: impl FnOnce(PathBuf) -> FakeSteam) -> Self {
+        let dir = TestDir::new();
+        let env = ServiceEnv::under(dir.path());
+        mkdir(&env.home);
+        steam(env.home.join(".local/share/Steam")).build();
+        Self {
+            dir,
+            env,
+            actions: Arc::default(),
+        }
+    }
+
     pub fn steam_root(&self) -> PathBuf {
         self.env.home.join(".local/share/Steam")
     }
@@ -119,6 +133,21 @@ impl Fx {
             opener: Arc::new(|_: &str| -> Result<Box<dyn Read>, FetchError> {
                 Err(FetchError::Http("offline".into()))
             }),
+        }
+    }
+
+    /// Like [`Fx::quiet_mako_backends`], but `mako-cli` accepts every configuration it is asked
+    /// to validate (what a real, working MAKO does for a valid profile).
+    pub fn accepting_mako_backends(&self) -> MakoBackends {
+        MakoBackends {
+            validator: Arc::new(|_: &[String]| -> Result<CommandOutput, HostError> {
+                Ok(CommandOutput {
+                    code: Some(0),
+                    stdout: String::new(),
+                    stderr: String::new(),
+                })
+            }),
+            ..self.quiet_mako_backends()
         }
     }
 
