@@ -212,8 +212,8 @@ describe("component rows and the download consent", () => {
     const fsr = screen.getByRole("group", { name: /FSR 4.1 DLL · RDNA 3/ });
     expect(within(fsr).getByText("Update available")).toBeInTheDocument();
     expect(within(fsr).getByText("dll-2026-10-29")).toBeInTheDocument();
-    expect(within(fsr).getByText("Chosen for your GPU")).toBeInTheDocument();
-    expect(within(fsr).getByText(/Chosen because of your GPU \(Radeon RX 7800 XT\)/)).toBeInTheDocument();
+    expect(within(fsr).getByText("Chosen for your graphics card")).toBeInTheDocument();
+    expect(within(fsr).getByText(/Chosen because of your graphics card \(Radeon RX 7800 XT\)/)).toBeInTheDocument();
     expect(within(fsr).getByText(/2 games use it/)).toBeInTheDocument();
     expect(within(screen.getByRole("group", { name: "ANR FG" })).getByText("Experimental")).toBeInTheDocument();
   });

@@ -70,7 +70,7 @@ const messages = {
 
   // ---- Diagnostics ----
   "tools.diag.title": "Diagnostics",
-  "tools.diag.desc": "Writes a report about your MAKO setup (install, Vulkan layer, configuration, GPU) to a file, so a problem is easy to find or to describe to someone who can help.",
+  "tools.diag.desc": "Writes a report about your MAKO setup (install, Vulkan layer, configuration, graphics card) to a file, so a problem is easy to find or to describe to someone who can help.",
   "tools.diag.run": "Create report",
   "tools.diag.runAgain": "Create a new report",
   "tools.diag.running": "Creating the report…",
@@ -90,7 +90,7 @@ const messages = {
   "tools.diag.row.install": "MAKO install",
   "tools.diag.row.layer": "Vulkan layer owner",
   "tools.diag.row.config": "Configuration check",
-  "tools.diag.row.gpu": "GPU",
+  "tools.diag.row.gpu": "Graphics card",
   "tools.diag.row.vulkan": "Vulkan loader",
   "tools.diag.row.helper": "Diagnostics helper",
   "tools.diag.row.arch": "Processor",

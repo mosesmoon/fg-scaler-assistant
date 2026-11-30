@@ -38,7 +38,7 @@ const messages = {
   "settings.fsr4.crashTip": "如果遊戲在使用獨立顯示卡版本時當機，請改試內建顯示卡版本（反過來也一樣）。",
   "settings.fsr4.pack.rx7000": "Radeon RX 7000 版本",
   "settings.fsr4.pack.rx6000": "Radeon RX 6000 版本",
-  "settings.fsr4.pack.igpu_rdna3": "內建 RDNA 3 與其他 GPU 版本",
+  "settings.fsr4.pack.igpu_rdna3": "內建 RDNA 3 與其他顯示卡版本",
   "settings.fsr4.pack.igpu_rdna2": "Steam Deck 與內建 RDNA 2 版本",
   "settings.fsr4.pack.dgpu": "獨立顯示卡版本",
   "settings.fsr4.pack.igpu": "內建顯示卡版本",

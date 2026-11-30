@@ -117,7 +117,7 @@ describe("FSR 4 build", () => {
     renderPage(<SettingsPage />, { transport });
     const group = await card("fsr4").findByRole("radiogroup", { name: "FSR 4.1 DLL build" });
     await user.click(within(group).getByRole("radio", { name: /Radeon RX 6000 build/ }));
-    await user.click(within(group).getByRole("radio", { name: /Integrated-GPU build/ }));
+    await user.click(within(group).getByRole("radio", { name: /Integrated graphics build/ }));
     await waitFor(() => expect(setCalls(transport)).toEqual([{ fsr4_pack: "rx6000" }, { fsr4_pack: "igpu" }]));
   });
 
@@ -150,7 +150,7 @@ describe("FSR 4 build", () => {
     const transport = transportWith({ "settings.get": () => ({ ...fixtureSettings, fsr4_pack: "rx6000" }) });
     renderPage(<SettingsPage />, { transport });
     expect(await card("fsr4").findByRole("radio", { name: /Radeon RX 6000 build/ })).toBeChecked();
-    expect(card("fsr4").getByRole("radio", { name: /Automatic \(by GPU\)/ })).not.toBeChecked();
+    expect(card("fsr4").getByRole("radio", { name: /Automatic \(by graphics card\)/ })).not.toBeChecked();
   });
 });
 

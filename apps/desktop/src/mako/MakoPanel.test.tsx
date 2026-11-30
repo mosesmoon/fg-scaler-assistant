@@ -125,7 +125,7 @@ describe("layout and setting sets", () => {
     await loaded();
     expect(screen.getByTestId("mako-older")).toBeInTheDocument();
     expect(screen.queryByRole("group", { name: /Frame Generation model/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole("group", { name: /GPU Headroom/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: /Graphics card headroom/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("group", { name: /MAKO FG mode/ })).not.toBeInTheDocument();
   });
 });

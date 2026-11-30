@@ -48,7 +48,7 @@ describe("the first-run guide", () => {
     // 2 scan result
     expect(await screen.findByText("Found 128 games")).toBeInTheDocument();
     expect(screen.getByText(/Steam 96 · Heroic 24 · Lutris 8/)).toBeInTheDocument();
-    expect(screen.getByText(/GPU: Radeon RX 7800 XT/)).toBeInTheDocument();
+    expect(screen.getByText(/Graphics card: Radeon RX 7800 XT/)).toBeInTheDocument();
     expect(screen.getByTestId("scan-foreign")).toHaveTextContent("1 game has another tool's install");
     expect(screen.getByTestId("scan-migration")).toHaveTextContent("Nothing to import");
     await next(user);

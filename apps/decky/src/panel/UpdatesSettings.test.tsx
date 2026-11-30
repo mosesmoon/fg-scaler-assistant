@@ -194,7 +194,7 @@ describe("the settings page", () => {
   it("chooses the FSR 4.1 build, with the GPU named", async () => {
     const transport = openSettings();
     const select = await screen.findByLabelText("FSR 4.1 DLL build");
-    expect(screen.getByText("Chosen for your GPU: AMD Custom GPU 0932")).toBeInTheDocument();
+    expect(screen.getByText("Chosen for your graphics card: AMD Custom GPU 0932")).toBeInTheDocument();
     await user.selectOptions(select, "Built-in RDNA 2 (Steam Deck)");
     await waitFor(() => expect(callsTo(transport, "settings.set")).toEqual([{ fsr4_pack: "igpu_rdna2" }]));
   });

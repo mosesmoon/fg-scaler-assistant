@@ -31,7 +31,7 @@ FG-Scaler Assistant is free software under the GPL-3.0-or-later (see [LICENSE](L
 | [Decky MultiFrameGen](https://github.com/MWGIH/DeckyMultiFrameGen) (MWGIH) | A Decky plugin that brings several of the projects above together. The main reference for this project's design, for recognising and taking over other tools' installs, and for the Decky plugin. | GPL-3.0 |
 | [Decky Framegen](https://github.com/xXJSONDeruloXx/Decky-Framegen) (Kurt Himebauch, xXJSONDeruloXx) | The origin of the OptiScaler patching approach (`fgmod`), of the file layout this project recognises and takes over, and of the OptiScaler-Bleeding-Edge mirror. | BSD-3-Clause |
 | [HelixSR Manager](https://github.com/PeroTuncay/DeckyHelixSRManager) (PeroTuncay) | Reference for how HelixSR is downloaded, set up and recognised in a game. | Unlicense |
-| [MAKO Assistant](https://github.com/mosesmoon/mako-assistant) and [Scaler Assistant](https://github.com/mosesmoon/scaler-assistant) | The two earlier Python tools this project replaces: their behaviour, install records and settings are the starting point, and their settings are imported. | Same author as this project; see each repository |
+| [MAKO Assistant](https://github.com/mosesmoon/fg-scaler-assistant/tree/legacy-python) and [Scaler Assistant](https://github.com/mosesmoon/scaler-assistant) | The two earlier Python tools this project replaces: their behaviour, install records and settings are the starting point, and their settings are imported. | GPL-3.0-or-later (same author as this project) |
 
 ## Bundled shaders
 

@@ -54,7 +54,7 @@ export default {
   "updates.pack.rx6000": "RDNA 2 (RX 6000)",
   "updates.pack.igpuRdna3": "RDNA 3 built-in",
   "updates.pack.igpuRdna2": "RDNA 2 built-in",
-  "updates.pack.becauseGpu": "Chosen because of your GPU ({gpu}).",
+  "updates.pack.becauseGpu": "Chosen because of your graphics card ({gpu}).",
   "updates.pack.becauseSettings": "Chosen in the settings.",
   "updates.pack.yourGpu": "this PC",
   "updates.action.downloadName": "Download {name}",

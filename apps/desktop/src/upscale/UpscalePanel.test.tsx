@@ -540,7 +540,7 @@ describe("while the game runs", () => {
     expect(within(live).getByText(/FSR 3 is installed but not loaded yet/)).toBeInTheDocument();
     expect(within(live).getByText(/In the game, select DLSS, FSR or XeSS as the upscaler\./)).toBeInTheDocument();
     expect(within(live).getByText(/OptiScaler loaded \(winmm\.dll\)/)).toBeInTheDocument();
-    expect(within(live).getByText("The GPU runs this game with a wave size of 32.")).toBeInTheDocument();
+    expect(within(live).getByText("The graphics card runs this game with a wave size of 32.")).toBeInTheDocument();
     expect(within(live).getByText("A game update put the game's own files back")).toBeInTheDocument();
     // A game that runs only because the runtime event says so is locked too.
     expect(screen.getByTestId("upscale-running")).toBeInTheDocument();
