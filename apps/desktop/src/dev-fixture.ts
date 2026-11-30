@@ -205,5 +205,33 @@ export function createDevTransport(options: DevOptions = {}): api.MockTransport 
     ],
     "runtime.poll": () => ({ mako: [], upscaler: [], stale: false }),
   });
+  // Each screen area keeps its fake handlers in its own file under `./dev-fixtures/`: every
+  // `*.ts` there (not `*.test.ts`) default-exports a function that receives this context and
+  // returns handlers; they are added here and may replace the basic ones above. Nothing is
+  // registered by hand. See `dev-fixtures/README.md`.
+  const context: DevFixtureContext = {
+    transport,
+    games,
+    getSettings: () => settings,
+  };
+  for (const [path, module] of Object.entries(areaFixtures)) {
+    if (path.endsWith(".test.ts")) continue;
+    Object.assign(transport.handlers, module.default(context));
+  }
   return transport;
 }
+
+/** What an area's fixture file gets to build its handlers. */
+export interface DevFixtureContext {
+  /** The transport being built: use `transport.emit(event)` to send events. */
+  transport: api.MockTransport;
+  /** The fixture games (the same array the basic `games.*` handlers answer from). */
+  games: Game[];
+  /** The current fake settings. */
+  getSettings(): Settings;
+}
+
+/** An area's fixture file default-exports this. */
+export type DevFixture = (context: DevFixtureContext) => Partial<api.MockTransport["handlers"]>;
+
+const areaFixtures = import.meta.glob<{ default: DevFixture }>("./dev-fixtures/*.ts", { eager: true });

@@ -189,8 +189,8 @@ key：`mako-renderer`（含 flatpak bundle、arch pkg）、`optiscaler`、`optis
 | 6a | T61 | ✅ 完成並合併（sonnet；合併後 Rust 1175 項、前端 135 項測試通過）|
 | 6a | T44 | ✅ 完成並合併（sonnet；中途依協調者裁決採方案 A）|
 | 6b | T60 T45 T55 | ✅ 完成並合併（sonnet×3；合併後 Rust 1267 項、前端 224 項測試通過）|
-| 6c | T56 | 進行中 |
-| 7 | T70 T71 T72 T76 T73 T74 | 待辦 |
+| 6c | T56 | ✅ 完成並合併（sonnet；合併後 Rust 1283 項、前端 253 項測試通過）|
+| 7 | T70 T71 T72 T75d T76 T77 T73 | 進行中 |
 | 8 | T75 T80 T81 T82 T84 | 待辦 |
 | 9 | T90 | 待辦 |
 
@@ -318,3 +318,16 @@ G1（UI/UX 設計審核）：**已核准（2026-11-30）**。使用者回覆「�
 - T45 回報的既有缺陷（列為 T56）：`foreign::detect_foreign` 把經由上游 bridge 安裝的 HelixSR Scaler（紀錄寫「installed by HelixSR Desktop」等）當成外部安裝，導致之後的計畫／套用／更新全被 `ForeignInstall` 擋下。舊 Scaler 助手的行為是與 HelixSR 自己的 setup／App 互通，這類安裝應視為原生可管理。
 - 協調者整合修正：T60 的假資料與兩個測試補上 T45 新增的 `ScanSummaryDto.mako_sync`。
 - T55：見上（CEF 測試偶發失敗，原因在測試檔）。
+
+### T56 與第 7 波的安排
+- T56：修正「經上游 bridge 安裝的 HelixSR 被當成外部安裝」（HelixSR 自己紀錄格式的安裝一律視為原生可管理）；新增 `launch.launchers`（各啟動器是否執行中與寫入方式）、`app.gpu`、設定欄位 `first_run_done`（有舊資料的使用者視為已完成）；前端改為每個畫面區域各自的文字檔（`apps/desktop/src/i18n/<area>.{en,zh-TW}.ts`，以 glob 自動載入）與面板檔（`apps/desktop/src/panels/*`）。RPC 方法共 80 個。
+- 協調者整合：假後端也改成每區域一個檔案（`apps/desktop/src/dev-fixtures/<area>.ts`，glob 自動載入）。
+- 第 7 波調整（2026-11-30）：畫面任務依檔案歸屬重新劃分，互不重疊：
+  - **T70** 遊戲列表頁與卡片（`pages/GamesPage.tsx`、`games/*`）
+  - **T72** 補幀與升頻面板（`panels/UpscalePanel.tsx`、`upscale/*`）
+  - **T71** MAKO 完整設定面板（`panels/MakoPanel.tsx`、`mako/*`）
+  - **T75d** 詳細資訊與記錄檔面板（`panels/DetailsPanel.tsx`、`panels/LogsPanel.tsx`）
+  - **T76** 元件與更新頁、首次啟動精靈（`pages/ComponentsPage.tsx`、`pages/FirstRunPage.tsx`）
+  - **T77**（新增）工具頁與設定頁（`pages/ToolsPage.tsx`、`pages/SettingsPage.tsx`）
+  - **T73**（併入原 T74）Decky 外掛：後端轉接與面板（`apps/decky/*`）
+  原 T75（把面板接進列表）不再需要：面板以固定的 props 合約由 T56 預先建立，T70 直接匯入。
