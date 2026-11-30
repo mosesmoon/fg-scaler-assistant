@@ -56,7 +56,7 @@ jobs:
         run: python3 -m unittest discover -s apps/decky/tests -p "test_*.py"
 
       - name: Decky packaging checks
-        run: bash packaging/decky/build.sh --check
+        run: bash packaging/decky/build.sh --check && bash packaging/tarball/build.sh --check
 
       - name: Version manifest
         run: cargo run -q -p xtask -- validate-manifest

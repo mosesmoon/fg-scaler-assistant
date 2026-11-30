@@ -51,7 +51,10 @@ EOF_LAUNCHER
 
   install -Dm644 "${appid}.desktop" \
     "${pkgdir}/usr/share/applications/${appid}.desktop"
+  install -dm755 "${pkgdir}/usr/share/icons"
   cp -a icons/hicolor "${pkgdir}/usr/share/icons/"
 
   install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+  install -Dm644 CREDITS.md "${pkgdir}/usr/share/licenses/${pkgname}/CREDITS.md"
+  install -Dm644 7-Zip-License.txt "${pkgdir}/usr/share/licenses/${pkgname}/7-Zip-License.txt"
 }

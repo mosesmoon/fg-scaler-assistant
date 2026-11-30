@@ -29,12 +29,12 @@ The tarball is flat (no top-level directory) and contains exactly:
 | `7zzs` (static 7-Zip) | `/usr/lib/fg-scaler-assistant/7zzs` |
 | `io.github.mosesmoon.FGScalerAssistant.desktop` | `/usr/share/applications/` |
 | `icons/hicolor/<N>x<N>/apps/io.github.mosesmoon.FGScalerAssistant.png` | `/usr/share/icons/hicolor/` |
-| `LICENSE` | `/usr/share/licenses/fg-scaler-assistant-bin/LICENSE` |
+| `LICENSE`, `CREDITS.md`, `7-Zip-License.txt` | `/usr/share/licenses/fg-scaler-assistant-bin/` |
 
 The package also installs the launcher `/usr/bin/fg-scaler-assistant`. It sets `FGSA_7Z`
 to the bundled `7zzs` when that file is present and `FGSA_7Z` is not already set.
 
-The release workflow that builds this tarball is a separate task. The other release
+`bash packaging/tarball/build.sh` builds this tarball and its `.sha256` into `dist/`. The other release
 assets (`FG-Scaler_Assistant-<version>-x86_64.AppImage`, `...x86_64.bin`,
 `FG-Scaler-Assistant-Decky-<version>.zip`) are not used by this package.
 
