@@ -551,3 +551,25 @@ fn settings_carry_the_first_run_flag() {
         true
     );
 }
+
+#[test]
+fn games_details_reports_sources_with_their_launch_views() {
+    let fx = Fx::new();
+    let (backend, _sink) = fx.scanned();
+    let details = backend
+        .call("games.details", json!({ "id": "steam:200" }))
+        .unwrap();
+    assert_eq!(details["id"], "steam:200");
+    assert_eq!(details["sources"].as_array().unwrap().len(), 1);
+    let source = &details["sources"][0];
+    assert_eq!(source["badge"], "steam");
+    assert_eq!(source["write_target"], true);
+    let view = backend
+        .call("launch.view", json!({ "id": "steam:200" }))
+        .unwrap();
+    assert_eq!(source["launch"], view);
+    assert!(details["mako"].is_null());
+    assert!(details["wine_prefix"].is_null());
+    let missing = backend.call("games.details", json!({ "id": "steam:999" }));
+    assert_eq!(code_of(&missing), "not_found");
+}

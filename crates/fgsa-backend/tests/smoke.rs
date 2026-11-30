@@ -33,6 +33,7 @@ fn samples(out_dir: &str) -> BTreeMap<&'static str, Value> {
         ),
         ("games.counts", none.clone()),
         ("games.get", game.clone()),
+        ("games.details", game.clone()),
         (
             "games.set_write_target",
             json!({ "id": GAME, "target": null }),

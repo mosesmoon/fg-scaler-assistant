@@ -383,6 +383,12 @@ table! {
         game_or_404(svc, &p.id)
     }
 
+    "games.details", read, None, "Where a game lives: executable and folders, Wine prefix, each source with its launch settings, and the MAKO profile.",
+    |svc, rep, p: GameRef| -> GameDetailsDto {
+        let _ = rep;
+        Ok(svc.game_details(&p.id)?.into())
+    }
+
     "games.set_write_target", write, Game, "Chooses which source of a merged game receives launch settings (applies at the next scan).",
     |svc, rep, p: SetWriteTargetParams| -> () {
         let _ = rep;

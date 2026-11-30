@@ -590,6 +590,79 @@ impl From<LaunchView> for LaunchViewDto {
 }
 
 wire! {
+    /// One source of a game in `games.details`.
+    pub struct SourceDetailsDto {
+        /// The source's id.
+        pub id: GameId,
+        /// What the launcher badge shows.
+        pub badge: fgsa_service::dto::BadgeKind,
+        /// The source's folder.
+        pub folder: Option<PathBuf>,
+        /// Launch settings are written here.
+        pub write_target: bool,
+        /// Found in a Flatpak launcher.
+        pub flatpak: bool,
+        /// The launch settings of this source (the shape of `launch.view`).
+        pub launch: LaunchViewDto,
+    }
+}
+
+wire! {
+    /// The MAKO profile of a managed game in `games.details`.
+    pub struct MakoDetailsDto {
+        /// The profile's name.
+        pub profile: Option<String>,
+        /// The executables the profile was made for.
+        pub executables: Vec<PathBuf>,
+    }
+}
+
+wire! {
+    /// `games.details`: where a game lives and how each source is launched.
+    pub struct GameDetailsDto {
+        /// The game.
+        pub id: GameId,
+        /// The folder of the main executable.
+        pub exe_dir: Option<PathBuf>,
+        /// The main executable.
+        pub exe: Option<PathBuf>,
+        /// The Wine prefix (the folder that holds `drive_c`).
+        pub wine_prefix: Option<PathBuf>,
+        /// Every source, the primary first.
+        pub sources: Vec<SourceDetailsDto>,
+        /// The MAKO profile when the game is managed.
+        pub mako: Option<MakoDetailsDto>,
+    }
+}
+
+impl From<fgsa_service::launch_apply::GameDetails> for GameDetailsDto {
+    fn from(details: fgsa_service::launch_apply::GameDetails) -> Self {
+        Self {
+            id: details.id,
+            exe_dir: details.exe_dir,
+            exe: details.exe,
+            wine_prefix: details.wine_prefix,
+            sources: details
+                .sources
+                .into_iter()
+                .map(|source| SourceDetailsDto {
+                    id: source.id,
+                    badge: source.badge,
+                    folder: source.folder,
+                    write_target: source.write_target,
+                    flatpak: source.flatpak,
+                    launch: source.launch.into(),
+                })
+                .collect(),
+            mako: details.mako.map(|mako| MakoDetailsDto {
+                profile: mako.profile,
+                executables: mako.executables,
+            }),
+        }
+    }
+}
+
+wire! {
     /// The settings panel of a game's MAKO profile.
     pub struct MakoSettingsView {
         /// The game.

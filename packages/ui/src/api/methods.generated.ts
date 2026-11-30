@@ -29,6 +29,7 @@ import type { FlatpakSetupParams } from "../generated/FlatpakSetupParams";
 import type { FlatpakSetupReport } from "../generated/FlatpakSetupReport";
 import type { FlatpakUndoParams } from "../generated/FlatpakUndoParams";
 import type { FlatpakUndoReport } from "../generated/FlatpakUndoReport";
+import type { GameDetailsDto } from "../generated/GameDetailsDto";
 import type { GameDto } from "../generated/GameDto";
 import type { GameRef } from "../generated/GameRef";
 import type { GameUpdate } from "../generated/GameUpdate";
@@ -132,6 +133,8 @@ export interface Methods {
   "games.counts": { params: Empty; result: FilterCounts };
   /** One game of the last scan. */
   "games.get": { params: GameRef; result: GameDto };
+  /** Where a game lives: executable and folders, Wine prefix, each source with its launch settings, and the MAKO profile. */
+  "games.details": { params: GameRef; result: GameDetailsDto };
   /** Chooses which source of a merged game receives launch settings (applies at the next scan). */
   "games.set_write_target": { params: SetWriteTargetParams; result: null };
   /** Changes the write target of a merged game in one step: checks both targets are writable, records the choice, rescans and moves this tool's launch fragments. */
@@ -295,6 +298,7 @@ export const methodInfo: { readonly [M in MethodName]: MethodInfo } = {
   "games.list": { mutates: false, longRunning: false },
   "games.counts": { mutates: false, longRunning: false },
   "games.get": { mutates: false, longRunning: false },
+  "games.details": { mutates: false, longRunning: false },
   "games.set_write_target": { mutates: true, longRunning: false },
   "games.change_write_target": { mutates: true, longRunning: false },
   "games.set_manual_folder": { mutates: true, longRunning: false },

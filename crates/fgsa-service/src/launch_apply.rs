@@ -1964,3 +1964,113 @@ impl Service {
             .collect()
     }
 }
+
+// ---------------------------------------------------------------------------------------------
+// Game details
+// ---------------------------------------------------------------------------------------------
+
+/// One source of a game with its own launch settings, for the details view.
+#[derive(Debug, Clone)]
+pub struct SourceDetails {
+    /// The source's id.
+    pub id: GameId,
+    /// What the launcher badge shows.
+    pub badge: crate::dto::BadgeKind,
+    /// The source's folder (install folder; a shortcut's start folder).
+    pub folder: Option<PathBuf>,
+    /// Launch settings are written here.
+    pub write_target: bool,
+    /// Found in a Flatpak launcher.
+    pub flatpak: bool,
+    /// The launch settings of this source as they are now.
+    pub launch: LaunchView,
+}
+
+/// The MAKO profile of a managed game.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MakoDetails {
+    /// The profile's name in `conf.toml`.
+    pub profile: Option<String>,
+    /// The executables the profile was made for.
+    pub executables: Vec<PathBuf>,
+}
+
+/// Where a game lives and how each of its sources is launched.
+#[derive(Debug, Clone)]
+pub struct GameDetails {
+    /// The game.
+    pub id: GameId,
+    /// The folder of the main executable.
+    pub exe_dir: Option<PathBuf>,
+    /// The main executable.
+    pub exe: Option<PathBuf>,
+    /// The Wine prefix (the folder that holds `drive_c`), when known and present.
+    pub wine_prefix: Option<PathBuf>,
+    /// Every source, the primary first.
+    pub sources: Vec<SourceDetails>,
+    /// The MAKO profile when this tool manages the game.
+    pub mako: Option<MakoDetails>,
+}
+
+fn source_folder(source: &GameSource) -> Option<PathBuf> {
+    let non_empty = |path: &Path| (!path.as_os_str().is_empty()).then(|| path.to_path_buf());
+    match &source.detail {
+        crate::games::SourceDetail::Steam { game } => non_empty(&game.install_dir),
+        crate::games::SourceDetail::Shortcut { shortcut, .. } => {
+            let start = shortcut.start_dir.trim_matches('"');
+            non_empty(Path::new(start)).or_else(|| {
+                let exe = shortcut.exe.trim_matches('"');
+                Path::new(exe).parent().and_then(non_empty)
+            })
+        }
+        crate::games::SourceDetail::Launcher { game } => non_empty(&game.install_dir),
+    }
+}
+
+impl Service {
+    /// The folders, prefix, per-source launch settings and MAKO profile of a game of the last
+    /// scan.
+    pub fn game_details(&self, id: &GameId) -> Result<GameDetails, LaunchError> {
+        let game = self.launch_game_of(id)?;
+        let ctx = LaunchContext::new(&self.env, self.actions.as_ref());
+        let steam = self.env.steam();
+        let prefix = game
+            .write_target()
+            .and_then(|s| crate::games::prefix_of(s, steam.as_ref()))
+            .or_else(|| {
+                game.sources
+                    .iter()
+                    .find_map(|s| crate::games::prefix_of(s, steam.as_ref()))
+            })
+            .filter(|dir| dir.join("drive_c").is_dir());
+        let sources = game
+            .sources
+            .iter()
+            .map(|source| SourceDetails {
+                id: source.id.clone(),
+                badge: crate::dto::BadgeKind::of(source),
+                folder: source_folder(source),
+                write_target: source.write_target,
+                flatpak: source.flatpak,
+                launch: current_of(&ctx, &game, source),
+            })
+            .collect();
+        let mako = self
+            .state
+            .record_for(&game)
+            .and_then(|record| record.mako.as_ref())
+            .map(|managed| MakoDetails {
+                profile: managed.profile.clone(),
+                executables: managed.executables.clone(),
+            });
+        let layout = game.layout.as_ref();
+        Ok(GameDetails {
+            id: game.id.clone(),
+            exe_dir: layout.and_then(|l| l.exe_dir.clone()),
+            exe: layout.and_then(|l| l.exe.clone()),
+            wine_prefix: prefix,
+            sources,
+            mako,
+        })
+    }
+}

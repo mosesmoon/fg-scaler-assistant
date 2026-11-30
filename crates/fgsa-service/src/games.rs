@@ -1400,7 +1400,7 @@ fn cover_of(
     }
 }
 
-fn prefix_of(source: &GameSource, steam: Option<&SteamInstallation>) -> Option<PathBuf> {
+pub(crate) fn prefix_of(source: &GameSource, steam: Option<&SteamInstallation>) -> Option<PathBuf> {
     let pfx = |library: &Path, app_id: u32| {
         let dir = library
             .join("steamapps/compatdata")
