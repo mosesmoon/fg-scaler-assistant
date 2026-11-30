@@ -10,7 +10,7 @@
   border: 1px solid;
   background: transparent;
   color: var(--text);
-  font: var(--weight-regular) var(--text-small) / 1 var(--font-body);
+  font: var(--weight-regular) var(--text-small) / var(--lh-small) var(--font-body);
   text-align: left;
   white-space: nowrap;
 }

@@ -16,7 +16,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "preview": "vite --config preview/vite.config.ts preview"
+    "preview": "vite --config preview/vite.config.ts"
   },
   "peerDependencies": {
     "react": "^18.2.0",

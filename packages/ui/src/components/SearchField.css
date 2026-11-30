@@ -34,6 +34,7 @@
   border-radius: 5px;
   color: var(--text-muted);
   font: var(--weight-medium) var(--text-caption) / 1 var(--font-body);
+  white-space: nowrap;
 }
 .fgsa-search__clear {
   display: grid;
