@@ -1,0 +1,450 @@
+#![allow(clippy::unwrap_used)]
+//! The dispatcher against a service on fixture machines: reads, a mutating call, error mapping,
+//! `busy`, and a task with progress events.
+
+mod common;
+
+use std::io::{Cursor, Read};
+use std::sync::mpsc;
+use std::sync::{Arc, Mutex};
+
+use common::{Fx, code_of};
+use fgsa_backend::{ErrorCode, Event, LogLevel};
+use fgsa_testkit::{TestDir, write};
+use fgsa_updater::fetch::FetchError;
+use fgsa_updater::manifest::{ArchiveKind, Asset, ComponentEntry};
+use serde_json::{Value, json};
+
+fn types_of(events: &[Event]) -> Vec<&'static str> {
+    events
+        .iter()
+        .map(|event| match event {
+            Event::Progress { .. } => "progress",
+            Event::GameChanged { .. } => "game_changed",
+            Event::GamesRescanned => "games_rescanned",
+            Event::Runtime { .. } => "runtime",
+            Event::Log { .. } => "log",
+            Event::TaskFinished { .. } => "task_finished",
+        })
+        .collect()
+}
+
+#[test]
+fn scan_then_list_get_and_counts() {
+    let fx = Fx::new();
+    let (backend, sink) = fx.backend();
+
+    // Before the first scan the list is empty.
+    assert_eq!(backend.call("games.list", Value::Null).unwrap(), json!([]));
+
+    let summary = backend
+        .call("games.scan", json!({ "task_id": "scan-1" }))
+        .unwrap();
+    assert_eq!(summary["scanned"], true);
+    assert_eq!(summary["counts"]["all"], 3);
+
+    // The scan is a task: progress, the rescan notice, the log entry, then the end.
+    let events = sink.take();
+    assert_eq!(
+        types_of(&events),
+        ["progress", "games_rescanned", "log", "task_finished"]
+    );
+    assert!(matches!(
+        &events[0],
+        Event::Progress { task_id, stage, .. } if task_id == "scan-1" && stage == "start"
+    ));
+    assert!(matches!(
+        &events[2],
+        Event::Log { level: LogLevel::Info, key, .. } if key == "log.games.scan.ok"
+    ));
+    assert!(matches!(
+        &events[3],
+        Event::TaskFinished { task_id, ok: true } if task_id == "scan-1"
+    ));
+
+    let all = backend.call("games.list", json!({})).unwrap();
+    let titles: Vec<&str> = all
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|g| g["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(titles.len(), 3);
+    assert!(titles.contains(&"DlssGame"));
+
+    let filtered = backend
+        .call(
+            "games.list",
+            json!({ "filter": { "status": "all", "launchers": [], "query": "dlss" } }),
+        )
+        .unwrap();
+    assert_eq!(filtered.as_array().unwrap().len(), 1);
+
+    let one = backend
+        .call("games.get", json!({ "id": "steam:200" }))
+        .unwrap();
+    assert_eq!(one["id"], "steam:200");
+    assert_eq!(one["title"], "DlssGame");
+
+    let counts = backend.call("games.counts", json!({})).unwrap();
+    assert_eq!(counts["all"], 3);
+    assert_eq!(counts["steam"], 3);
+
+    // Reads emit nothing.
+    assert!(sink.take().is_empty());
+}
+
+#[test]
+fn a_mutating_call_changes_the_launch_options_and_reports_the_game() {
+    let fx = Fx::new();
+    let (backend, sink) = fx.scanned();
+
+    let view = backend
+        .call("launch.view", json!({ "id": "steam:200" }))
+        .unwrap();
+    assert_eq!(view["has_mako_wrapper"], false);
+    assert_eq!(view["dll_overrides"], json!({}));
+
+    let report = backend
+        .call(
+            "launch.apply",
+            json!({ "id": "steam:200", "change": { "kind": "add_dll_override", "dll": "winmm.dll" } }),
+        )
+        .unwrap();
+    assert_eq!(report["outcome"], "added");
+    assert_eq!(report["route"], "file");
+    assert!(fx.localconfig().contains("WINEDLLOVERRIDES"));
+
+    let view = backend
+        .call("launch.view", json!({ "id": "steam:200" }))
+        .unwrap();
+    assert_eq!(view["dll_overrides"]["winmm"], "n,b");
+
+    let events = sink.take();
+    assert_eq!(types_of(&events), ["game_changed", "log"]);
+    assert!(matches!(&events[0], Event::GameChanged { id } if id.as_str() == "steam:200"));
+    let Event::Log { key, params, .. } = &events[1] else {
+        panic!()
+    };
+    assert_eq!(key, "log.launch.apply.ok");
+    assert_eq!(params["game"], "steam:200");
+}
+
+#[test]
+fn settings_round_trip_through_set() {
+    let fx = Fx::new();
+    let (backend, _sink) = fx.backend();
+    let set = backend
+        .call(
+            "settings.set",
+            json!({ "language": "en", "theme": "dark", "overlay": false, "fsr4_pack": "rx6000" }),
+        )
+        .unwrap();
+    assert_eq!(set["language"], "en");
+    assert_eq!(set["theme"], "dark");
+    assert_eq!(set["overlay"], false);
+    assert_eq!(set["fsr4_pack"], "rx6000");
+    // An empty string follows the system again; keys that are absent stay as they are.
+    let cleared = backend
+        .call("settings.set", json!({ "language": "" }))
+        .unwrap();
+    assert_eq!(cleared["language"], Value::Null);
+    assert_eq!(cleared["theme"], "dark");
+    assert_eq!(backend.call("settings.get", Value::Null).unwrap(), cleared);
+    // A HelixSR folder that does not exist is refused before anything is changed.
+    let refused = backend.call(
+        "settings.set",
+        json!({ "theme": "light", "helixsr_folder": "/nonexistent/helixsr" }),
+    );
+    assert!(refused.is_err());
+    assert_eq!(
+        backend.call("settings.get", Value::Null).unwrap()["theme"],
+        "dark"
+    );
+}
+
+#[test]
+fn steam_must_close_is_a_typed_error() {
+    let fx = Fx::new();
+    let (backend, sink) = fx.scanned();
+    fx.steam_process();
+    let error = backend
+        .call(
+            "launch.apply",
+            json!({ "id": "steam:200", "change": { "kind": "add_dll_override", "dll": "winmm.dll" } }),
+        )
+        .unwrap_err();
+    assert_eq!(error.code, "steam_must_close");
+    assert_eq!(error.message_key, "error.steam_must_close");
+    assert!(error.params.is_empty());
+    assert!(!fx.localconfig().contains("WINEDLLOVERRIDES"));
+    // A failed write is logged with its code and does not announce a change.
+    let events = sink.take();
+    assert_eq!(types_of(&events), ["log"]);
+    assert!(matches!(
+        &events[0],
+        Event::Log { level: LogLevel::Error, key, params }
+            if key == "log.launch.apply.failed" && params["code"] == "steam_must_close"
+    ));
+}
+
+#[test]
+fn needs_confirmation_carries_the_next_confirmation() {
+    let fx = Fx::new();
+    let (backend, sink) = fx.scanned();
+    let error = backend
+        .call(
+            "scaler.apply",
+            json!({ "id": "steam:200", "backend": "fsr3", "confirmations": [], "task_id": "apply-1" }),
+        )
+        .unwrap_err();
+    assert_eq!(error.code, "needs_confirmation");
+    assert_eq!(error.params["next"]["kind"], "download");
+    assert!(
+        error.params["next"]["components"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c["key"] == "optiscaler")
+    );
+    // The same call with the answer the plan asked for gets past that question (the download
+    // itself fails offline, which is a different error).
+    let plan = backend
+        .call(
+            "scaler.plan",
+            json!({ "id": "steam:200", "backend": "fsr3" }),
+        )
+        .unwrap();
+    let confirmations = plan["confirmations"].clone();
+    let retry = backend.call(
+        "scaler.apply",
+        json!({ "id": "steam:200", "backend": "fsr3", "confirmations": confirmations, "task_id": "apply-2" }),
+    );
+    assert_ne!(code_of(&retry), "needs_confirmation");
+    // The task ended either way, and a question is not an entry of the log.
+    let events = sink.take();
+    assert!(
+        events.iter().any(
+            |e| matches!(e, Event::TaskFinished { task_id, ok: false } if task_id == "apply-1")
+        )
+    );
+    assert!(!events.iter().any(|e| matches!(
+        e,
+        Event::Log { params, .. } if params.get("code").is_some_and(|c| c == "needs_confirmation")
+    )));
+}
+
+#[test]
+fn a_running_game_is_refused() {
+    let fx = Fx::new();
+    let (backend, _sink) = fx.scanned();
+    fx.running(200);
+    let error = backend
+        .call(
+            "scaler.apply",
+            json!({ "id": "steam:200", "backend": "fsr3", "confirmations": [], "task_id": "t" }),
+        )
+        .unwrap_err();
+    assert_eq!(error.code, "game_running");
+    assert_eq!(error.params["game"], "steam:200");
+}
+
+#[test]
+fn unknown_game_bad_params_and_unknown_method_are_errors_not_panics() {
+    let fx = Fx::new();
+    let (backend, _sink) = fx.scanned();
+
+    let missing = backend
+        .call("games.get", json!({ "id": "steam:999" }))
+        .unwrap_err();
+    assert_eq!(missing.code, "not_found");
+    assert_eq!(missing.params["kind"], "game");
+    assert_eq!(missing.params["id"], "steam:999");
+    assert_eq!(
+        code_of(&backend.call("mako.enable", json!({ "id": "steam:999" }))),
+        "not_found"
+    );
+    assert_eq!(
+        code_of(&backend.call("scaler.info", json!({ "id": "steam:999" }))),
+        "not_found"
+    );
+
+    let absent = backend.call("games.get", json!({})).unwrap_err();
+    assert_eq!(absent.code, "invalid_params");
+    assert_eq!(absent.params["field"], "id");
+    assert_eq!(
+        code_of(&backend.call("games.get", json!({ "id": 5 }))),
+        "invalid_params"
+    );
+    assert_eq!(
+        code_of(&backend.call("games.get", json!(["steam:1"]))),
+        "invalid_params"
+    );
+    assert_eq!(
+        code_of(&backend.call(
+            "scaler.plan",
+            json!({ "id": "steam:200", "backend": "no-such-backend" })
+        )),
+        "invalid_params"
+    );
+    // A task without its task id is a parameter error, before anything runs.
+    assert_eq!(
+        code_of(&backend.call("games.scan", json!({}))),
+        "invalid_params"
+    );
+
+    let unknown = backend.call("games.explode", json!({})).unwrap_err();
+    assert_eq!(unknown.code, "method_not_found");
+    assert_eq!(unknown.params["method"], "games.explode");
+    assert!(unknown.is(ErrorCode::MethodNotFound));
+}
+
+#[test]
+fn a_second_write_gets_busy_while_a_task_runs_and_the_poll_answers_stale() {
+    let fx = Fx::new();
+    let (backend, sink) = fx.scanned();
+    let body = b"ASI plugin bytes".to_vec();
+    let scratch = TestDir::new();
+    write(scratch.join("f"), &body);
+    let sha = fgsa_testkit::sha256_file(scratch.join("f"));
+
+    let (entered_tx, entered_rx) = mpsc::channel::<()>();
+    let (release_tx, release_rx) = mpsc::channel::<()>();
+    let entered_tx = Mutex::new(entered_tx);
+    let release_rx = Mutex::new(release_rx);
+    backend.with_service(|service| {
+        let mut manifest = service.manifest().clone();
+        manifest.components.insert(
+            "optipatcher".into(),
+            ComponentEntry {
+                version: "0.40".into(),
+                supported: None,
+                notes: None,
+                experimental: false,
+                assets: vec![Asset {
+                    name: "OptiPatcher_rolling.asi".into(),
+                    url: "https://example.invalid/OptiPatcher_rolling.asi".into(),
+                    sha256: sha,
+                    size: body.len() as u64,
+                    archive: ArchiveKind::None,
+                    members: Vec::new(),
+                    when: None,
+                }],
+            },
+        );
+        service.set_manifest(manifest);
+        let mut backends = fx.offline_backends();
+        let served = body.clone();
+        backends.opener = Arc::new(move |_: &str| -> Result<Box<dyn Read>, FetchError> {
+            entered_tx.lock().unwrap().send(()).unwrap();
+            release_rx.lock().unwrap().recv().unwrap();
+            Ok(Box::new(Cursor::new(served.clone())))
+        });
+        service.set_scaler_backends(backends);
+    });
+
+    // A poll before anything ran has nothing to fall back on.
+    std::thread::scope(|scope| {
+        let download = scope.spawn(|| {
+            backend.call(
+                "components.download",
+                json!({ "keys": ["optipatcher"], "task_id": "dl-1" }),
+            )
+        });
+        entered_rx.recv().unwrap(); // the download is inside the opener, holding the service
+
+        let busy = backend
+            .call("settings.set", json!({ "overlay": false }))
+            .unwrap_err();
+        assert_eq!(busy.code, "busy");
+        assert_eq!(busy.params["running"], "components.download");
+        assert_eq!(
+            code_of(&backend.call("components.prune", json!({}))),
+            "busy"
+        );
+
+        let poll = backend.call("runtime.poll", json!({})).unwrap();
+        assert_eq!(poll["stale"], true);
+        assert_eq!(poll["mako"], json!([]));
+
+        release_tx.send(()).unwrap();
+        let report = download.join().unwrap().unwrap();
+        assert_eq!(report["downloaded"].as_array().unwrap().len(), 1);
+    });
+
+    // The gate is free again, and the poll is live.
+    assert!(
+        backend
+            .call("settings.set", json!({ "overlay": false }))
+            .is_ok()
+    );
+    assert_eq!(
+        backend.call("runtime.poll", json!({})).unwrap()["stale"],
+        false
+    );
+
+    let events = sink.take();
+    let progress: Vec<(String, u64, u64)> = events
+        .iter()
+        .filter_map(|e| match e {
+            Event::Progress {
+                task_id,
+                stage,
+                done,
+                total,
+                item,
+                ..
+            } if task_id == "dl-1" && stage == "download" => {
+                assert_eq!(item.as_deref(), Some("optipatcher"));
+                Some((stage.clone(), *done, *total))
+            }
+            _ => None,
+        })
+        .collect();
+    assert!(!progress.is_empty());
+    let last = progress.last().unwrap();
+    assert_eq!(last.1, body.len() as u64);
+    let kinds = types_of(&events);
+    // start ... download progress ... log ... task_finished, and the busy calls left no trace.
+    assert_eq!(kinds.first(), Some(&"progress"));
+    assert!(matches!(
+        events.iter().find(|e| matches!(e, Event::TaskFinished { .. })),
+        Some(Event::TaskFinished { task_id, ok: true }) if task_id == "dl-1"
+    ));
+    let finished_at = kinds.iter().position(|k| *k == "task_finished").unwrap();
+    assert!(
+        kinds[..finished_at].contains(&"log"),
+        "the log entry comes before the end of the task"
+    );
+}
+
+#[test]
+fn the_runtime_poll_lists_running_games_and_can_be_pushed_as_an_event() {
+    let fx = Fx::new();
+    let (backend, sink) = fx.scanned();
+    let idle = backend.call("runtime.poll", json!({})).unwrap();
+    assert_eq!(idle, json!({ "mako": [], "upscaler": [], "stale": false }));
+    backend.emit_runtime();
+    assert!(matches!(
+        sink.take().as_slice(),
+        [Event::Runtime { mako, upscaler }] if mako.is_empty() && upscaler.is_empty()
+    ));
+}
+
+#[test]
+fn events_reach_every_subscriber_until_it_is_dropped() {
+    let fx = Fx::new();
+    let (backend, first) = fx.backend();
+    let second = Arc::new(fgsa_backend::MemorySink::new());
+    {
+        let _subscription = backend.subscribe(second.clone());
+        backend
+            .call("games.scan", json!({ "task_id": "a" }))
+            .unwrap();
+    }
+    backend
+        .call("games.scan", json!({ "task_id": "b" }))
+        .unwrap();
+    assert_eq!(first.events().len(), 8);
+    assert_eq!(second.events().len(), 4);
+}

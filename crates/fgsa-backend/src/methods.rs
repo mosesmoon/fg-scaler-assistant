@@ -165,10 +165,17 @@ pub struct MethodSpec {
 
 /// Reads a parameter object. `null` and a missing `params` count as `{}`.
 pub fn parse_params<P: DeserializeOwned>(raw: Value) -> Result<P, RpcError> {
-    let raw = if raw.is_null() {
-        Value::Object(Map::new())
-    } else {
-        raw
+    let raw = match raw {
+        Value::Null => Value::Object(Map::new()),
+        // Positional parameters are not part of the protocol (serde would take an array for a
+        // struct, mapping it by field order).
+        Value::Object(_) => raw,
+        _ => {
+            return Err(RpcError::invalid_params(
+                None,
+                "params must be an object (or absent)",
+            ));
+        }
     };
     serde_json::from_value(raw).map_err(|error| {
         let text = error.to_string();
