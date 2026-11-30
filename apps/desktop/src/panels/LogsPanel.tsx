@@ -1,12 +1,10 @@
-import { EmptyState } from "@fgsa/ui";
-import { useMessages } from "../messages";
+import { LogView } from "../details/LogView";
 import type { GameDto } from "./types";
 
 /**
- * The logs of the expanded game card (MAKO, OptiScaler, HelixSR logs). Placeholder: its owner (a
- * later task) replaces this file's body and `i18n/logs.{en,zh-TW}.ts`; the props stay.
+ * The logs tab of the expanded game card: the end of OptiScaler.log and helixsr.log of this game's
+ * install, with refresh, copy and "open file location". (The MAKO diagnostics report is on the tools page.)
  */
 export function LogsPanel(props: { game: GameDto; onChanged(): void }) {
-  const msg = useMessages();
-  return <EmptyState data-testid="panel-logs" icon="download" title={msg("logs.panel.name")} data-game={props.game.id} />;
+  return <LogView game={props.game} onChanged={props.onChanged} />;
 }
