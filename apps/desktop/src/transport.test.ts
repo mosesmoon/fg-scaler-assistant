@@ -110,6 +110,8 @@ describe("the dev transport", () => {
     const games = await client.call("games.list", { filter: { status: "running", launchers: [], query: "" } });
     expect(games.map((game) => game.display_title)).toEqual(["Elden Ring"]);
     await expect(client.call("games.get", { id: "nope" })).rejects.toMatchObject({ code: "not_found" });
-    await expect(client.call("tools.leftovers", { id: "x" })).rejects.toMatchObject({ code: "method_not_found" });
+    // a method no screen area implements: the fake backend answers like the real one
+    const unknown = client.call as unknown as (method: string, params: unknown) => Promise<unknown>;
+    await expect(unknown("nothing.here", {})).rejects.toMatchObject({ code: "method_not_found" });
   });
 });
