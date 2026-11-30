@@ -4,7 +4,7 @@
 // verified carries the label too. Values are checked by the backend; its range errors appear on
 // the field they belong to.
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { api, Banner, Button, NumberField, Select, Switch, Tag } from "@fgsa/ui";
 import { useClient } from "../client";
 import { useRpc } from "../hooks";
@@ -96,10 +96,16 @@ export function HxFrameGeneration({ game, available, lockedReason, onChanged, on
   const [busy, setBusy] = useState(false);
 
   const savedConfig = dto?.config ?? null;
-  useEffect(() => {
+  // A new saved config (the first answer, or one after Apply) replaces the draft. This is decided
+  // while rendering, not in an effect: an effect runs after the commit, possibly late, so the
+  // fields would first appear without a draft and a late reset could overwrite what was typed.
+  const savedKey = JSON.stringify(savedConfig);
+  const [draftOf, setDraftOf] = useState<string | null>(null);
+  if (draftOf !== savedKey) {
+    setDraftOf(savedKey);
     setDraft(savedConfig);
     setFieldErrors({});
-  }, [JSON.stringify(savedConfig)]); // eslint-disable-line react-hooks/exhaustive-deps
+  }
 
   const dirty = draft !== null && savedConfig !== null && !same(draft, savedConfig);
   const knownIssues = useMemo(() => (dto?.known_issue_keys ?? []).map((key) => msg(key)), [dto, msg]);
