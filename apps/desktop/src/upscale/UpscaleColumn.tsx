@@ -339,7 +339,8 @@ export function UpscaleColumn({ game, options, info, onChanged, onOpenUpdates, o
           available={info.data?.frame_generation != null}
           lockedReason={lockedReason}
           onChanged={async () => {
-            await info.refetch();
+            // MAKO's warning about a second frame generator depends on it, so the choices are read again too.
+            await refetchAll();
             onChanged();
           }}
           onOpenUpdates={onOpenUpdates}
@@ -354,7 +355,7 @@ export function UpscaleColumn({ game, options, info, onChanged, onOpenUpdates, o
         onAnswer={operation.answer}
         onUseExact={() => {
           operation.answer(false);
-          if (model?.byId.get("fsr4:exact")?.availability.kind !== "unavailable") setSelection("fsr4:exact");
+          if (model && model.byId.get("fsr4:exact")?.availability.kind !== "unavailable") select("fsr4:exact");
         }}
       />
       <ConfirmDialog

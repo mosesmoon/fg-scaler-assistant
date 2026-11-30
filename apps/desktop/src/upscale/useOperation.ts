@@ -108,10 +108,21 @@ export function useOperation(): UseOperation {
         );
       };
       let initial: Confirmation[] = [];
+      // The answers the last attempt was sent with: kept when a thrown error ends the run, so the
+      // retry after "close Steam" does not ask the earlier questions again.
+      let sent: Confirmation[] = [];
+      const same = (a: Confirmation, b: Confirmation) => JSON.stringify(a) === JSON.stringify(b);
+      const withAnswer = (answer: Confirmation) => [...sent.filter((given) => !same(given, answer)), answer];
       try {
         for (let round = 0; round <= MAX_RETRIES; round += 1) {
           try {
-            const outcome = await flow.run((confirmations) => attempt(confirmations, onProgress), { initial });
+            const outcome = await flow.run(
+              (confirmations) => {
+                sent = confirmations;
+                return attempt(confirmations, onProgress);
+              },
+              { initial },
+            );
             setOp(null);
             if (outcome.status === "declined") return { status: "declined", declined: outcome.declined };
             return { status: "done", value: outcome.value };
@@ -122,7 +133,7 @@ export function useOperation(): UseOperation {
                 setOp(null);
                 return { status: "declined", declined: { kind: "close_steam" } };
               }
-              initial = [...initial, { kind: "close_steam" }];
+              initial = withAnswer({ kind: "close_steam" });
               continue;
             }
             if (api.isErrorCode(failure, "launcher_must_close")) {
@@ -131,6 +142,7 @@ export function useOperation(): UseOperation {
                 setOp(null);
                 return { status: "declined", declined: question };
               }
+              initial = sent;
               continue;
             }
             throw failure;

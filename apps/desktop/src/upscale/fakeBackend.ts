@@ -244,7 +244,7 @@ export function createFakeUpscale(context: Pick<DevFixtureContext, "transport" |
     if (missing.length > 0) list.push({ kind: "download", components: missing, total_bytes: missing.reduce((sum, component) => sum + component.size, 0) });
     const warning = WARNINGS[backend];
     if (warning && !accepted.has(warning)) {
-      list.push({ kind: "one_time_warning", key: warning, text_source: downloaded.has("optiscaler") ? "/home/player/.local/share/fg-scaler-assistant/components/fsr4-rx7000/WARNING.txt" : null });
+      list.push({ kind: "one_time_warning", key: warning, text_source: downloaded.has(FSR4_DLL.key) ? "/home/player/.local/share/fg-scaler-assistant/components/fsr4-rx7000/WARNING.txt" : null });
     }
     if (game.anti_cheat.length > 0 && state.backend !== backend) list.push({ kind: "anti_cheat", vendors: game.anti_cheat });
     if (backend === "anr_fg") list.push({ kind: "experimental", backend });
@@ -480,16 +480,20 @@ export function createFakeUpscale(context: Pick<DevFixtureContext, "transport" |
       const state = stateOf(id);
       progress(task_id, "start", 0, 0, "progress.scaler.repair.start");
       await sleep(STEP_MS);
-      state.issues = [];
-      return finishApply(game, state.backend ?? "fsr3");
+      const update = state.update;
+      const result = finishApply(game, state.backend ?? "fsr3");
+      state.update = update;
+      return result;
     },
     "scaler.update": async ({ id, task_id }) => {
       const game = gameOf(id);
       const state = stateOf(id);
       progress(task_id, "start", 0, 0, "progress.scaler.update.start");
       await sleep(STEP_MS);
-      state.update = null;
-      return finishApply(game, state.backend ?? "fsr3");
+      const issues = state.issues;
+      const result = finishApply(game, state.backend ?? "fsr3");
+      state.issues = issues;
+      return result;
     },
     "mako.settings": ({ id }) => {
       const state = stateOf(id);
