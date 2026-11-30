@@ -140,6 +140,10 @@ python3 -m unittest discover -s tests -v
 
 ---
 
+### Licence
+
+MAKO Assistant is free software, licensed under the GNU General Public License, version 3 or (at your option) any later version (GPL-3.0-or-later). See [LICENSE](LICENSE). It is an independent, unofficial tool and contains no files of MAKO Renderer.
+
 ## 台灣正體中文
 
 為 Steam 遊戲一鍵安裝 / 移除 MAKO Renderer 補幀的桌面工具（PyQt6）。專為一般 Linux 桌面電腦與筆電設計；Steam Deck 遊戲模式下請改用 MAKO 的 Decky 外掛。
@@ -273,3 +277,7 @@ AppImage 內含可攜式 CPython 3.13（uv / python-build-standalone）與精簡
 ```bash
 python3 -m unittest discover -s tests -v
 ```
+
+### 授權
+
+MAKO 助手是自由軟體，以 GNU 通用公共授權條款第 3 版或（由你選擇的）任何更新版本（GPL-3.0-or-later）授權，詳見 [LICENSE](LICENSE)。它是獨立的非官方工具，不含 MAKO Renderer 的任何檔案。
