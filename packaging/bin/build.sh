@@ -72,7 +72,7 @@ fi
 rm -rf "$stage"
 mkdir -p "$stage/program/licenses"
 install -m 755 "$FGSA_RELEASE_BIN" "$stage/program/fgsa-desktop"
-fgsa_stage_share "$stage/share"
+fgsa_stage_share "$stage"
 mv "$stage/share/licenses/fg-scaler-assistant/"* "$stage/program/licenses/"
 rm -rf "$stage/share/licenses" "$stage/share/metainfo"
 if [[ "$with_7z" == yes ]]; then
