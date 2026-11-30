@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used)]
 
 use std::collections::{BTreeMap, HashMap};
-use std::io::Write;
+use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
@@ -28,8 +28,14 @@ struct Mock {
     expressions: Arc<Mutex<Vec<String>>>,
 }
 
+/// Held while a test needs a port nobody listens on (see `closed_port_is_unavailable_quickly`).
+static BIND_LOCK: Mutex<()> = Mutex::new(());
+
 fn serve(title: &'static str, handler: Handler) -> Mock {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let listener = {
+        let _bind_guard = BIND_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        TcpListener::bind("127.0.0.1:0").unwrap()
+    };
     let port = listener.local_addr().unwrap().port();
     let expressions = Arc::new(Mutex::new(Vec::new()));
     let seen = expressions.clone();
@@ -42,6 +48,18 @@ fn serve(title: &'static str, handler: Handler) -> Mock {
         }
     });
     Mock { port, expressions }
+}
+
+fn drain_request(stream: &mut TcpStream) {
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+    let mut head = Vec::new();
+    let mut byte = [0u8; 1];
+    while !head.ends_with(b"\r\n\r\n") {
+        match stream.read(&mut byte) {
+            Ok(1) => head.push(byte[0]),
+            _ => break,
+        }
+    }
 }
 
 fn handle(
@@ -61,6 +79,10 @@ fn handle(
         std::thread::sleep(Duration::from_millis(2));
     };
     if buf[..n].starts_with(b"GET /json") {
+        // Consume the whole request before answering. Closing a socket that
+        // still holds unread request bytes makes the kernel send RST instead
+        // of FIN, which can discard the response the client has not read yet.
+        drain_request(&mut stream);
         let body = json!([
             {"title": "Other", "webSocketDebuggerUrl": format!("ws://127.0.0.1:{port}/devtools/page/other")},
             {"title": title, "webSocketDebuggerUrl": format!("ws://127.0.0.1:{port}/devtools/page/1")},
@@ -123,6 +145,9 @@ fn target_without_shared_js_context_is_unavailable() {
 
 #[test]
 fn closed_port_is_unavailable_quickly() {
+    // No mock may bind while this test runs, or the kernel can hand it the port
+    // we just freed and `available()` would find a live server.
+    let _bind_guard = BIND_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let port = {
         let l = TcpListener::bind("127.0.0.1:0").unwrap();
         l.local_addr().unwrap().port()
@@ -276,6 +301,18 @@ fn wait_until_closed_times_out() {
     assert!(started.elapsed() < Duration::from_secs(2));
 }
 
+/// Serialises the tests that write an executable script and then spawn it.
+///
+/// A `fork` in another test thread between our `open(O_WRONLY)` and `close` of the
+/// script makes the child inherit the write descriptor, so our `exec` fails with
+/// ETXTBSY ("Text file busy"). Holding this lock for the whole test keeps every
+/// write and every spawn of such scripts apart.
+static SPAWN_LOCK: Mutex<()> = Mutex::new(());
+
+fn spawn_guard() -> std::sync::MutexGuard<'static, ()> {
+    SPAWN_LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 fn fake_steam(dir: &Path) -> HostEnv {
     let script = dir.join("steam");
     std::fs::write(
@@ -304,6 +341,7 @@ fn read_log(dir: &Path) -> String {
 
 #[test]
 fn shutdown_runs_steam_and_waits() {
+    let _guard = spawn_guard();
     let dir = tempfile::tempdir().unwrap();
     let env = fake_steam(dir.path());
     let calls = Arc::new(AtomicUsize::new(0));
@@ -324,6 +362,7 @@ fn shutdown_runs_steam_and_waits() {
 
 #[test]
 fn shutdown_reports_timeout() {
+    let _guard = spawn_guard();
     let dir = tempfile::tempdir().unwrap();
     let control = SteamControl::with_running_check(fake_steam(dir.path()), None, Box::new(|| true))
         .with_poll_interval(Duration::from_millis(1));
@@ -336,6 +375,7 @@ fn shutdown_reports_timeout() {
 
 #[test]
 fn start_and_launch_use_steam_binary() {
+    let _guard = spawn_guard();
     let dir = tempfile::tempdir().unwrap();
     let control =
         SteamControl::with_running_check(fake_steam(dir.path()), None, Box::new(|| false));
@@ -357,6 +397,7 @@ fn start_and_launch_use_steam_binary() {
 
 #[test]
 fn falls_back_to_given_binary_when_not_on_path() {
+    let _guard = spawn_guard();
     let dir = tempfile::tempdir().unwrap();
     let bin_dir = tempfile::tempdir().unwrap();
     let _ = fake_steam(bin_dir.path());
