@@ -374,3 +374,9 @@ G1（UI/UX 設計審核）：**已核准（2026-11-30）**。使用者回覆「�
 - 用本機壓縮檔跑過 `makepkg`：發現並修正 `PKGBUILD` 把圖示裝到 `/usr/share/icons/<尺寸>`（少了 `hicolor`）的錯誤；另把 `CREDITS.md` 與 7-Zip 授權檔一併裝入。
 - Flatpak（預建版 manifest）已實際建置成功（7.0 MB）；沙盒內 `ldd` 無缺少的函式庫（runtime glibc 2.44）。尚未安裝執行。
 - 仍未做：AppImage 需要 `squashfs-tools`；Flatpak `--from-source` 版未建置；`PKGBUILD` 的維護者與 checksum 待發行時填入。
+
+### 使用者追加的三項（2026-12-01）
+- **舊工具授權**：`legacy-python` 分支與 `mosesmoon/scaler-assistant` 已加 `LICENSE`（GPL-3.0-or-later）與 README 聲明並推送；`CREDITS.md` 已更新。
+- **「GPU」用語**（協調者）：13 個訊息檔共 43 行，英文統一為 "graphics card"、中文統一為「顯示卡」（含 MAKO 的 "GPU Headroom" → "Graphics card headroom"／「顯示卡餘裕」，與上游名稱不同）。新增 `packages/ui/src/i18n/terms.test.ts` 防止回流。
+- **T85（sonnet，未升級）**：接手安裝、MAKO 啟用、MAKO 匯入的專屬進度文字。這三個是一般 `write` 方法，沒有進度事件通道；改成 `long` 會動到線上參數與十個以上檔案，所以採較小做法：在 `keys.rs` 登記 `progress.<method>.start` 三個鍵，由介面在呼叫時自行顯示。**未涵蓋**：升頻面板、詳細資訊與工具頁裡的同三個呼叫（各有自己的忙碌顯示）、Decky 的 MAKO 頁。
+- 合併後整合關卡通過：Rust 1309、桌面 539、Decky 151、UI 150、Decky Python 45。受用語影響的 6 張成品截圖已重拍。
