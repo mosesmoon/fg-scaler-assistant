@@ -6,7 +6,7 @@ import { DataAboutCard, LaunchersCard, LosslessCard } from "../tools/SettingsMor
 export function SettingsPage() {
   const msg = useMessages();
   return (
-    <div className="fgsa-tools-page" data-testid="page-settings">
+    <div className="fgsa-tools-page" data-testid="page-page.settings">
       <h2 className="fgsa-tools-title">{msg("settings.page.title")}</h2>
       <AppearanceCard />
       <OverlayCard />

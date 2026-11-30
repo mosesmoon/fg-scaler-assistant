@@ -10,7 +10,7 @@ import { RemotePlaySection } from "../tools/RemotePlaySection";
 export function ToolsPage() {
   const msg = useMessages();
   return (
-    <div className="fgsa-tools-page" data-testid="page-tools">
+    <div className="fgsa-tools-page" data-testid="page-page.tools">
       <h2 className="fgsa-tools-title">{msg("tools.page.title")}</h2>
       <FlatpakSection />
       <RemotePlaySection />

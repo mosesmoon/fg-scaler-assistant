@@ -49,7 +49,7 @@ describe("the app shell", () => {
     await shown();
     await user.click(screen.getByRole("tab", { name: /Tools/ }));
     expect(window.location.hash).toBe("#/tools");
-    expect(await screen.findByTestId("page-page.tools")).toHaveTextContent("Tools is not built yet");
+    expect(await screen.findByTestId("page-page.tools")).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /Tools/ })).toHaveAttribute("aria-selected", "true");
     await user.click(screen.getByRole("tab", { name: /Settings/ }));
     expect(await screen.findByTestId("page-page.settings")).toBeInTheDocument();
