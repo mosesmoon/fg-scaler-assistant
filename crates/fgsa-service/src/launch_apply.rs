@@ -23,13 +23,14 @@
 //!   debugger ([`ApplyRoute::Live`]); while it is closed, `localconfig.vdf` is edited
 //!   ([`ApplyRoute::File`]); a running Steam without a reachable client is
 //!   [`LaunchError::SteamMustClose`], with nothing changed.
-//! * **Steam shortcut**: `fgsa_steam::cef` calls `SteamClient.Apps.SetAppLaunchOptions` and
-//!   reads the value back from `strLaunchOptions`, but Steam keeps a shortcut's options in
-//!   `strShortcutLaunchOptions` and sets them with `SetShortcutLaunchOptions` (as Decky
-//!   MultiFrameGen's own `launchOptions.ts` does). Whether the app call reaches a shortcut is
-//!   unverified, and `shortcuts.vdf` is rewritten by a running Steam, so a shortcut is
-//!   **file-only**: with Steam running it is [`LaunchError::SteamMustClose`] even when the
-//!   client is reachable.
+//! * **Steam shortcut**: Steam keeps a shortcut's options in `strShortcutLaunchOptions` and
+//!   sets them with `SteamClient.Apps.SetShortcutLaunchOptions` (as Decky MultiFrameGen's
+//!   `launchOptions.ts` does), with the 32-bit shortcut `appid` from `shortcuts.vdf`. While
+//!   Steam runs and the client is reachable the option goes through that call and is read
+//!   back from the client ([`ApplyRoute::Live`]; unverified against a live client, see
+//!   `fgsa_steam::cef::SteamCef::set_shortcut_launch_options`). While Steam is closed
+//!   `shortcuts.vdf` is edited ([`ApplyRoute::File`]); a running Steam rewrites that file, so a
+//!   running Steam without a reachable client is [`LaunchError::SteamMustClose`].
 //! * **Heroic / Lutris**: `fgsa_launchers::{heroic_write, lutris_write}`; a running launcher is
 //!   [`LaunchError::LauncherMustClose`] (both rewrite their files while open).
 //!
@@ -85,6 +86,23 @@ pub trait SystemActions: Send + Sync {
     fn cef_get_launch_options(&self, app_ids: &[u32]) -> Result<BTreeMap<u32, String>, CefError>;
     /// Sets one app's launch options through the client and verifies them.
     fn cef_set_launch_options(&self, app_id: u32, options: &str) -> Result<(), CefError>;
+    /// Launch options of non-Steam shortcuts (32-bit shortcut `appid`) as the running client
+    /// holds them. The default is an "unsupported" error.
+    fn cef_get_shortcut_launch_options(
+        &self,
+        _app_ids: &[u32],
+    ) -> Result<BTreeMap<u32, String>, CefError> {
+        Err(CefError::Rejected("unsupported".to_string()))
+    }
+    /// Sets one shortcut's launch options through the client and verifies them. The default is
+    /// an "unsupported" error.
+    fn cef_set_shortcut_launch_options(
+        &self,
+        _app_id: u32,
+        _options: &str,
+    ) -> Result<(), CefError> {
+        Err(CefError::Rejected("unsupported".to_string()))
+    }
     /// `steam -shutdown`; true when the client has exited (waits up to 90 seconds).
     fn shutdown_steam(&self) -> Result<bool, ClientError>;
     /// Starts the Steam client in the background.
@@ -140,6 +158,21 @@ impl SystemActions for RealActions {
 
     fn cef_set_launch_options(&self, app_id: u32, options: &str) -> Result<(), CefError> {
         self.cef.set_launch_options(app_id, options)?;
+        if let Ok(mut recent) = self.recent.lock() {
+            recent.insert(app_id, options.to_owned());
+        }
+        Ok(())
+    }
+
+    fn cef_get_shortcut_launch_options(
+        &self,
+        app_ids: &[u32],
+    ) -> Result<BTreeMap<u32, String>, CefError> {
+        self.cef.get_shortcut_launch_options(app_ids)
+    }
+
+    fn cef_set_shortcut_launch_options(&self, app_id: u32, options: &str) -> Result<(), CefError> {
+        self.cef.set_shortcut_launch_options(app_id, options)?;
         if let Ok(mut recent) = self.recent.lock() {
             recent.insert(app_id, options.to_owned());
         }
@@ -492,17 +525,11 @@ fn steam_running(env: &ServiceEnv) -> bool {
 
 fn steam_mode(
     ctx: &LaunchContext<'_>,
-    target: &SteamTarget,
+    _target: &SteamTarget,
     running: bool,
 ) -> Result<ApplyMode, LaunchError> {
-    match target {
-        SteamTarget::App(_) => {
-            let cef = running && ctx.actions.cef_available();
-            decide_apply_mode(running, cef).map_err(|_| LaunchError::SteamMustClose)
-        }
-        SteamTarget::Shortcut { .. } if running => Err(LaunchError::SteamMustClose),
-        SteamTarget::Shortcut { .. } => Ok(ApplyMode::File),
-    }
+    let cef = running && ctx.actions.cef_available();
+    decide_apply_mode(running, cef).map_err(|_| LaunchError::SteamMustClose)
 }
 
 fn steam_install(ctx: &LaunchContext<'_>) -> Result<SteamInstallation, LaunchError> {
@@ -516,13 +543,11 @@ fn read_steam_options(
     target: &SteamTarget,
     running: bool,
 ) -> Result<String, LaunchError> {
-    if let SteamTarget::App(app_id) = target
-        && running
+    if running
         && ctx.actions.cef_available()
-        && let Ok(live) = ctx.actions.cef_get_launch_options(&[*app_id])
-        && let Some(options) = live.get(app_id)
+        && let Some(options) = live_options(ctx, target)
     {
-        return Ok(options.clone());
+        return Ok(options);
     }
     match target {
         SteamTarget::App(app_id) => {
@@ -535,6 +560,20 @@ fn read_steam_options(
             .map(|s| s.launch_options)
             .unwrap_or_default()),
     }
+}
+
+/// The target's options as the running client holds them, when it can tell.
+fn live_options(ctx: &LaunchContext<'_>, target: &SteamTarget) -> Option<String> {
+    let (app_id, live) = match target {
+        SteamTarget::App(id) => (id, ctx.actions.cef_get_launch_options(&[*id]).ok()?),
+        SteamTarget::Shortcut { app_id, .. } => (
+            app_id,
+            ctx.actions
+                .cef_get_shortcut_launch_options(&[*app_id])
+                .ok()?,
+        ),
+    };
+    live.get(app_id).cloned()
 }
 
 fn write_steam_options(
@@ -558,7 +597,16 @@ fn write_steam_options(
             localconfig::write_launch_options_offline(&steam, *app_id, options)?;
             Ok(ApplyRoute::File)
         }
-        (SteamTarget::Shortcut { app_id, file }, _) => {
+        (SteamTarget::Shortcut { app_id, .. }, ApplyMode::Live) => {
+            ctx.actions
+                .cef_set_shortcut_launch_options(*app_id, options)
+                .map_err(|error| {
+                    log::warn!("Steam did not take the shortcut launch options live: {error}");
+                    LaunchError::SteamMustClose
+                })?;
+            Ok(ApplyRoute::Live)
+        }
+        (SteamTarget::Shortcut { app_id, file }, ApplyMode::File) => {
             shortcuts::set_launch_options(file, *app_id, options)?;
             Ok(ApplyRoute::File)
         }
@@ -1087,8 +1135,7 @@ pub fn apply_to_source(
 }
 
 /// Checks that [`apply`] could write to the game's write target right now, without changing
-/// anything: [`LaunchError::SteamMustClose`] for a running Steam without a reachable client (or
-/// a shortcut while Steam runs) and [`LaunchError::LauncherMustClose`] for a running launcher.
+/// anything: [`LaunchError::SteamMustClose`] for a running Steam without a reachable client and [`LaunchError::LauncherMustClose`] for a running launcher.
 /// Callers use it to refuse before they change anything else.
 pub fn check_writable(ctx: &LaunchContext<'_>, game: &Game) -> Result<(), LaunchError> {
     let source = game.write_target().ok_or(LaunchError::NoWriteTarget)?;
@@ -1130,13 +1177,12 @@ fn dll_overrides_of(
 pub fn current_of(ctx: &LaunchContext<'_>, game: &Game, source: &GameSource) -> LaunchView {
     let snapshot = LaunchReader::new(ctx.env, std::slice::from_ref(game)).snapshot(source);
     let mut options = snapshot.options.clone();
-    if let SourceDetail::Steam { game: steam } = &source.detail
-        && steam_running(ctx.env)
+    if steam_running(ctx.env)
         && ctx.actions.cef_available()
-        && let Ok(live) = ctx.actions.cef_get_launch_options(&[steam.app_id])
-        && let Some(live) = live.get(&steam.app_id)
+        && let Ok(target) = SteamTarget::of(source)
+        && let Some(live) = live_options(ctx, &target)
     {
-        options = Some(live.clone());
+        options = Some(live);
     }
     let has_mako_wrapper = match &options {
         Some(options) => mako_launch::has_mako(options),

@@ -10,7 +10,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use fgsa_core::hostenv::HostEnv;
-use fgsa_steam::cef::{CefError, SteamCef, set_expression};
+use fgsa_steam::cef::{
+    CefError, SteamCef, get_shortcut_expression, set_expression, set_shortcut_expression,
+};
 use fgsa_steam::client::{
     ApplyMode, ClientError, SteamControl, decide_apply_mode, wait_until_closed,
 };
@@ -372,4 +374,111 @@ fn falls_back_to_given_binary_when_not_on_path() {
     );
     control.start_steam().unwrap();
     assert!(!read_log(bin_dir.path()).is_empty());
+}
+
+/// Fake Steam holding shortcut launch options; `corrupt` makes read-back differ.
+fn shortcut_state(corrupt: bool) -> (Handler, Arc<Mutex<BTreeMap<u32, String>>>) {
+    let store: Arc<Mutex<BTreeMap<u32, String>>> = Arc::new(Mutex::new(BTreeMap::new()));
+    let shared = store.clone();
+    let handler: Handler = Arc::new(move |expr| {
+        if let Some(rest) = expr.strip_prefix("SteamClient.Apps.SetShortcutLaunchOptions(") {
+            let (id, rest) = rest.split_once(", ").unwrap();
+            let literal = rest.strip_suffix("); true").unwrap();
+            let mut options: String = serde_json::from_str(literal).unwrap();
+            if corrupt {
+                options.push('!');
+            }
+            shared.lock().unwrap().insert(id.parse().unwrap(), options);
+            value_result(json!(true))
+        } else {
+            assert!(expr.contains("strShortcutLaunchOptions"));
+            let map: serde_json::Map<String, Value> = shared
+                .lock()
+                .unwrap()
+                .iter()
+                .map(|(k, v)| (k.to_string(), json!(v)))
+                .collect();
+            value_result(json!(Value::Object(map).to_string()))
+        }
+    });
+    (handler, store)
+}
+
+#[test]
+fn shortcut_expressions_are_pure_and_escaped() {
+    let id = 0x8000_1234u32;
+    let options = r#"A="x y" C:\p\n %command%"#;
+    let set = set_shortcut_expression(id, options);
+    assert!(set.starts_with("SteamClient.Apps.SetShortcutLaunchOptions(2147488308, \""));
+    assert!(set.ends_with("); true"));
+    assert!(set.contains(r#"\"x y\""#) && set.contains(r"C:\\p\\n"));
+    let get = get_shortcut_expression(&[id]);
+    assert!(get.contains("const ids = [2147488308];"));
+    assert!(get.contains("strShortcutLaunchOptions"));
+    assert!(!get.contains("strLaunchOptions"));
+    assert!(get.contains("setTimeout(() => finish(undefined), 4000)"));
+}
+
+#[test]
+fn shortcut_launch_options_are_set_and_verified() {
+    let (handler, store) = shortcut_state(false);
+    let mock = serve("SharedJSContext", handler);
+    let options = r#"FOO="a b" C:\path\n %command% --flag"#;
+    let id = 0x8000_0001u32;
+    cef(&mock).set_shortcut_launch_options(id, options).unwrap();
+    let seen = mock.expressions.lock().unwrap().clone();
+    assert_eq!(seen[0], set_shortcut_expression(id, options));
+    assert_eq!(seen.len(), 2);
+    assert_eq!(store.lock().unwrap()[&id], options);
+    cef(&mock).set_shortcut_launch_options(id, "").unwrap();
+    assert_eq!(store.lock().unwrap()[&id], "");
+}
+
+#[test]
+fn shortcut_readback_mismatch_is_error() {
+    let (handler, _) = shortcut_state(true);
+    let mock = serve("SharedJSContext", handler);
+    let err = cef(&mock)
+        .set_shortcut_launch_options(0x8000_0001, "%command%")
+        .unwrap_err();
+    assert!(matches!(
+        err,
+        CefError::Mismatch {
+            app_id: 0x8000_0001
+        }
+    ));
+}
+
+#[test]
+fn shortcut_readback_without_value_is_accepted() {
+    let mock = serve(
+        "SharedJSContext",
+        Arc::new(|expr| {
+            if expr.starts_with("SteamClient.Apps.SetShortcutLaunchOptions(") {
+                value_result(json!(true))
+            } else {
+                value_result(json!("{}"))
+            }
+        }),
+    );
+    cef(&mock)
+        .set_shortcut_launch_options(0x8000_0001, "a")
+        .unwrap();
+}
+
+#[test]
+fn get_shortcut_launch_options_parses_map() {
+    let (handler, store) = shortcut_state(false);
+    store.lock().unwrap().insert(0x8000_0001, "a".into());
+    let mock = serve("SharedJSContext", handler);
+    let got = cef(&mock)
+        .get_shortcut_launch_options(&[0x8000_0001])
+        .unwrap();
+    assert_eq!(got, BTreeMap::from([(0x8000_0001, "a".to_string())]));
+    assert!(
+        cef(&mock)
+            .get_shortcut_launch_options(&[])
+            .unwrap()
+            .is_empty()
+    );
 }

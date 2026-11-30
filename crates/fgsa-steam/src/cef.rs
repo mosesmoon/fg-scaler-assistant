@@ -168,10 +168,51 @@ impl SteamCef {
     ///
     /// Apps whose details did not arrive within 4 s are absent from the map.
     pub fn get_launch_options(&self, app_ids: &[u32]) -> Result<BTreeMap<u32, String>, CefError> {
+        self.read_options(app_ids, get_expression)
+    }
+
+    /// Set a non-Steam shortcut's launch options and verify them by reading them back.
+    ///
+    /// `app_id` is the 32-bit shortcut `appid` (top bit set) as stored in
+    /// `shortcuts.vdf`, not the 64-bit game id. Read-back handling is the same as
+    /// [`SteamCef::set_launch_options`]: no value is accepted, a differing one is an error.
+    ///
+    /// Unverified against a live Steam client: the call name
+    /// `SteamClient.Apps.SetShortcutLaunchOptions` and the read-back field
+    /// `strShortcutLaunchOptions` follow `DeckyMultiFrameGen/src/launchOptions.ts` and
+    /// Heroic's `nonesteamgame/steamClient.ts`; they have not been run here.
+    pub fn set_shortcut_launch_options(&self, app_id: u32, opts: &str) -> Result<(), CefError> {
+        self.evaluate(&set_shortcut_expression(app_id, opts))?;
+        let live = self.get_shortcut_launch_options(&[app_id])?;
+        match live.get(&app_id) {
+            Some(read) if read != opts => Err(CefError::Mismatch { app_id }),
+            _ => Ok(()),
+        }
+    }
+
+    /// Current launch options of the given shortcuts as Steam holds them
+    /// (`strShortcutLaunchOptions`); shortcuts whose details did not arrive within 4 s
+    /// are absent from the map.
+    ///
+    /// Unverified against a live Steam client: the field name follows
+    /// `DeckyMultiFrameGen/src/launchOptions.ts` and Heroic's
+    /// `nonesteamgame/steamClient.ts`; it has not been run here.
+    pub fn get_shortcut_launch_options(
+        &self,
+        app_ids: &[u32],
+    ) -> Result<BTreeMap<u32, String>, CefError> {
+        self.read_options(app_ids, get_shortcut_expression)
+    }
+
+    fn read_options(
+        &self,
+        app_ids: &[u32],
+        expression: fn(&[u32]) -> String,
+    ) -> Result<BTreeMap<u32, String>, CefError> {
         if app_ids.is_empty() {
             return Ok(BTreeMap::new());
         }
-        let value = self.evaluate(&get_expression(app_ids))?;
+        let value = self.evaluate(&expression(app_ids))?;
         let raw = value
             .as_str()
             .ok_or_else(|| CefError::Protocol("launch options reply is not a string".into()))?;
@@ -212,20 +253,35 @@ pub fn set_expression(app_id: u32, options: &str) -> String {
     format!("SteamClient.Apps.SetAppLaunchOptions({app_id}, {literal}); true")
 }
 
+/// JS expression that sets one shortcut's launch options (string JSON-escaped).
+pub fn set_shortcut_expression(app_id: u32, options: &str) -> String {
+    let literal = Value::String(options.to_string()).to_string();
+    format!("SteamClient.Apps.SetShortcutLaunchOptions({app_id}, {literal}); true")
+}
+
 /// JS expression resolving to a JSON string `{ "<id>": "<launch options>" }`.
 pub fn get_expression(app_ids: &[u32]) -> String {
+    details_expression(app_ids, "strLaunchOptions")
+}
+
+/// Like [`get_expression`] but reading `strShortcutLaunchOptions` of non-Steam shortcuts.
+pub fn get_shortcut_expression(app_ids: &[u32]) -> String {
+    details_expression(app_ids, "strShortcutLaunchOptions")
+}
+
+fn details_expression(app_ids: &[u32], field: &str) -> String {
     let ids = json!(app_ids);
     format!(
         r#"(async () => {{
   const ids = {ids}; const out = {{}};
   await Promise.all(ids.map(id => new Promise(resolve => {{
     const d = appDetailsStore.GetAppDetails(id);
-    if (d && d.strLaunchOptions !== undefined) {{ out[id] = d.strLaunchOptions; return resolve(); }}
+    if (d && d.{field} !== undefined) {{ out[id] = d.{field}; return resolve(); }}
     let done = false, handle;
     const finish = v => {{ if (done) return; done = true;
       try {{ handle && handle.unregister(); }} catch (e) {{}}
       if (v !== undefined) out[id] = v; resolve(); }};
-    handle = SteamClient.Apps.RegisterForAppDetails(id, dd => finish(dd && dd.strLaunchOptions));
+    handle = SteamClient.Apps.RegisterForAppDetails(id, dd => finish(dd && dd.{field}));
     setTimeout(() => finish(undefined), 4000);
   }})));
   return JSON.stringify(out);
