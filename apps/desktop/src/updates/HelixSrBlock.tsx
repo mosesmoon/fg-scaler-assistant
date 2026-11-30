@@ -180,7 +180,7 @@ export function HelixSrBlock({ status, onChanged }: HelixSrBlockProps) {
         </Button>
         {status.folder ? (
           <Button size="sm" variant="ghost" onClick={() => void openPath(status.folder ?? "")}>
-            {msg("action.openFolder")}
+            {msg("updates.helix.openFolder")}
           </Button>
         ) : null}
       </div>

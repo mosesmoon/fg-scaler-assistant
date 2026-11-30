@@ -8,9 +8,11 @@
 .upd-spacer { flex: 1 1 auto; }
 .upd-intro { margin: 0; color: var(--text-muted); font-size: var(--text-small); line-height: var(--lh-small); max-width: 90ch; }
 
-.upd-cols { display: grid; grid-template-columns: 34px minmax(0, 1fr) 120px 120px minmax(150px, auto); gap: 4px 14px; padding: 0 14px; color: var(--text-muted); font-size: var(--text-caption); }
+.upd-cols { display: grid; grid-template-columns: 34px minmax(0, 1fr) 120px 120px 300px; gap: 4px 14px; padding: 0 14px; color: var(--text-muted); font-size: var(--text-caption); }
 .upd-cols span:nth-child(1) { grid-column: 2; }
 .upd-cols span:nth-child(4) { justify-self: end; grid-column: 5; }
+/* the same column widths in every row, so the versions line up under the headings */
+@media (min-width: 1001px) { .upd-list .fgsa-comp { grid-template-columns: 34px minmax(0, 1fr) 120px 120px 300px; } }
 @media (max-width: 1000px) { .upd-cols { display: none; } }
 
 .upd-group { display: flex; flex-direction: column; gap: var(--space-2); }

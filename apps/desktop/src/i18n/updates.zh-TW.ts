@@ -173,6 +173,7 @@ export default {
   "updates.helix.managed": "來源",
   "updates.helix.managedValue": "由本工具下載並建置",
   "updates.helix.chooseFolder": "選擇資料夾…",
+  "updates.helix.openFolder": "開啟資料夾",
   "updates.helix.pickTitle": "使用現有的 HelixSR 資料夾",
   "updates.helix.pickBody": "請填入已解開的 HelixSR 版本資料夾。本工具只會讀取並從此使用它，不會複製或改動這個資料夾。",
   "updates.helix.pickLabel": "HelixSR 版本的資料夾",

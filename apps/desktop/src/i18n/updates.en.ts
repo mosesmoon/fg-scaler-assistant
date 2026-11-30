@@ -173,6 +173,7 @@ export default {
   "updates.helix.managed": "Origin",
   "updates.helix.managedValue": "downloaded and built by this tool",
   "updates.helix.chooseFolder": "Choose folder…",
+  "updates.helix.openFolder": "Open folder",
   "updates.helix.pickTitle": "Use a HelixSR folder",
   "updates.helix.pickBody": "Give the folder of an extracted HelixSR release. This tool only reads it and uses it from now on; the folder is not copied or changed.",
   "updates.helix.pickLabel": "Folder of the HelixSR release",
