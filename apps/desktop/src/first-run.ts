@@ -1,6 +1,6 @@
-// Whether the first-run guide has been completed. The backend keeps no such flag (its state file
-// has no field for it), so the flag lives in the webview's storage: it survives restarts, and a
-// cleared profile only means the guide is offered once more.
+// The first-run flag lives in the backend's settings (`first_run_done`). Earlier builds kept it in
+// the webview's `localStorage`; that old flag is read once and moved into the settings
+// (`useFirstRun` in `App.tsx`), then removed.
 
 const KEY = "fgsa.firstRunDone";
 
@@ -12,29 +12,28 @@ function storage(): Storage | null {
   }
 }
 
-/** True until the guide has been completed or skipped once. */
-export function isFirstRun(): boolean {
+/** True when the old `localStorage` flag says the guide was completed. */
+export function legacyFirstRunDone(): boolean {
   try {
-    return storage()?.getItem(KEY) !== "1";
+    return storage()?.getItem(KEY) === "1";
   } catch {
-    return false; // storage is blocked: never trap the user in the guide
+    return false;
   }
 }
 
-/** Remembers that the guide is done (finished or skipped with "Later"). */
-export function markFirstRunDone(): void {
-  try {
-    storage()?.setItem(KEY, "1");
-  } catch {
-    // nothing to do: the guide is offered again next time
-  }
-}
-
-/** Makes the next start offer the guide again (the settings page's "run first-time setup again"). */
-export function resetFirstRun(): void {
+/** Removes the old flag (after it was written to the settings). */
+export function clearLegacyFirstRun(): void {
   try {
     storage()?.removeItem(KEY);
   } catch {
-    // nothing to do
+    // nothing to do: it is read (and moved) again next time
   }
+}
+
+/**
+ * Whether the first-run guide is due: the settings say it is not done and the old flag does not
+ * say it was. `null` settings (not loaded yet) never open the guide.
+ */
+export function guideDue(settings: { first_run_done: boolean } | null): boolean {
+  return settings !== null && !settings.first_run_done && !legacyFirstRunDone();
 }

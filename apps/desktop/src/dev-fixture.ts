@@ -106,6 +106,23 @@ export const fixtureSettings: Settings = {
   accepted_warnings: [],
   component_roots: [],
   helixsr_roots: [],
+  first_run_done: false,
+};
+
+/** The launchers of the dev fixture: Steam running with its client reachable, the others closed. */
+export function fixtureLaunchers(games: ReadonlyArray<Game> = fixtureGames): api.ResultOf<"launch.launchers"> {
+  const counts = countsOf(games);
+  return [
+    { launcher: "steam", found: true, flatpak: false, running: true, write_mode: "live", games: counts.steam },
+    { launcher: "heroic", found: true, flatpak: false, running: false, write_mode: "file", games: counts.heroic },
+    { launcher: "lutris", found: true, flatpak: false, running: false, write_mode: "file", games: counts.lutris },
+  ];
+}
+
+/** The GPU of the dev fixture (what `app.gpu` answers). */
+export const fixtureGpu: api.ResultOf<"app.gpu"> = {
+  gpus: [{ vendor: "amd", family: "rdna3", name: "Radeon RX 7800 XT", apu: false, fsr4_pack: "rx7000" }],
+  main: { vendor: "amd", family: "rdna3", name: "Radeon RX 7800 XT", apu: false, fsr4_pack: "rx7000" },
 };
 
 /** Options of [`createDevTransport`]. */
@@ -148,6 +165,8 @@ export function createDevTransport(options: DevOptions = {}): api.MockTransport 
   const transport = api.mockTransport({
     "app.info": () => ({ version: "dev", state_path: "/dev/null/state.json", methods: 0 }),
     "app.migration": () => null,
+    "app.gpu": () => fixtureGpu,
+    "launch.launchers": () => fixtureLaunchers(games),
     "settings.get": () => settings,
     "settings.set": (patch) => {
       const { language, helixsr_folder, ...rest } = patch;

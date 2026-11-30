@@ -1,13 +1,18 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 import { api } from "@fgsa/ui";
 import { App } from "./App";
-import { methodsCalled, testStatus, testTransport } from "./test/helpers";
+import type { DevOptions } from "./dev-fixture";
+import { methodsCalled, testStatus, testTransport as devTransport } from "./test/helpers";
+
+/** A transport whose settings say the first-run guide is done (what these tests are not about). */
+function testTransport(options: DevOptions = {}) {
+  return devTransport({ ...options, settings: { first_run_done: true, ...options.settings } });
+}
 
 beforeEach(() => {
   window.localStorage.clear();
-  window.localStorage.setItem("fgsa.firstRunDone", "1");
   window.location.hash = "";
 });
 
@@ -70,6 +75,54 @@ describe("the app shell", () => {
     expect(pill).toHaveTextContent("Lutris");
     expect(screen.getByText("Radeon RX 7800 XT")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Rescan games" })).toBeEnabled();
+  });
+
+  it("shows each launcher's running state and write mode from launch.launchers", async () => {
+    const transport = testTransport();
+    transport.handlers["launch.launchers"] = () => [
+      { launcher: "steam", found: true, flatpak: false, running: true, write_mode: "live", games: 2 },
+      { launcher: "heroic", found: true, flatpak: false, running: true, write_mode: "must_close", games: 1 },
+      { launcher: "lutris", found: false, flatpak: false, running: false, write_mode: "not_applicable", games: 0 },
+    ];
+    await shown(transport);
+    const pill = await screen.findByRole("group", { name: "Launcher write status" });
+    await waitFor(() => expect(pill).toHaveTextContent("Heroic: must be closed to write"));
+    expect(pill).toHaveTextContent("Steam: live writes");
+    expect(pill).not.toHaveTextContent("Lutris");
+    expect(pill.querySelectorAll(".fgsa-pill__dot--ok")).toHaveLength(2);
+    expect(methodsCalled(transport)).toContain("launch.launchers");
+  });
+
+  it("falls back to the scan summary for the pills when launch.launchers fails", async () => {
+    const transport = testTransport();
+    transport.handlers["launch.launchers"] = () => {
+      throw api.makeRpcError("internal", {});
+    };
+    await shown(transport);
+    await waitFor(() => expect(methodsCalled(transport)).toContain("launch.launchers"));
+    const pill = screen.getByRole("group", { name: "Launcher write status" });
+    expect(pill).toHaveTextContent("Steam");
+    expect(pill).toHaveTextContent("Lutris");
+  });
+
+  it("reads the GPU label from app.gpu and keeps app_status as the fallback", async () => {
+    const transport = testTransport();
+    transport.handlers["app.gpu"] = () => ({
+      gpus: [],
+      main: { vendor: "amd", family: "rdna4", name: "Radeon RX 9070 XT", apu: false, fsr4_pack: null },
+    });
+    await shown(transport);
+    expect(await screen.findByText("Radeon RX 9070 XT")).toBeInTheDocument();
+    expect(screen.queryByText("Radeon RX 7800 XT")).not.toBeInTheDocument();
+    cleanup();
+
+    const broken = testTransport();
+    broken.handlers["app.gpu"] = () => {
+      throw api.makeRpcError("internal", {});
+    };
+    await shown(broken);
+    await waitFor(() => expect(methodsCalled(broken)).toContain("app.gpu"));
+    expect(screen.getByText("Radeon RX 7800 XT")).toBeInTheDocument();
   });
 
   it("rescans (scan, then sync) from the button", async () => {

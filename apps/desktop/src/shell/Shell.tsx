@@ -11,7 +11,6 @@ import {
   TabPanel,
   TopNav,
   useT,
-  type LauncherState,
   type TabItem,
 } from "@fgsa/ui";
 import { useErrorMessage } from "../errors";
@@ -21,6 +20,7 @@ import { PAGES } from "../pages";
 import { tabRoutes, useRouter, type TabRoute } from "../router";
 import { useShell } from "./ShellContext";
 import { useActivityLog } from "./activity";
+import { useTopBar } from "./useTopBar";
 
 const NAV_ICONS = { games: "gamepad", updates: "download", tools: "tool", settings: "sliders" } as const;
 const NAV_LABELS = { games: "nav.games", updates: "nav.updates", tools: "nav.tools", settings: "nav.settings" } as const;
@@ -59,9 +59,7 @@ export function Shell() {
     [t, updateCounts.total],
   );
 
-  const launchers: LauncherState[] = (summary?.launchers ?? [])
-    .filter((launcher) => launcher.found)
-    .map((launcher) => ({ id: launcher.launcher, running: false }));
+  const { launchers, gpu } = useTopBar(startup.phase === "ready", summary, status.gpu);
 
   const Page = PAGES[route];
   const isTab = (tabRoutes as ReadonlyArray<string>).includes(route);
@@ -73,7 +71,7 @@ export function Shell() {
         <>
           {launchers.length > 0 ? <LauncherStatusPill launchers={launchers} /> : null}
           <Pill icon="gamepad" aria-label={t("topbar.gpu")} title={t("topbar.gpu")}>
-            {gpuLabel(status.gpu, msg)}
+            {gpuLabel(gpu, msg)}
           </Pill>
           {updateCounts.total > 0 ? (
             <Button

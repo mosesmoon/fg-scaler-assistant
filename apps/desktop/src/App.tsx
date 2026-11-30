@@ -1,7 +1,7 @@
-import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { api } from "@fgsa/ui";
-import { ClientProvider, useStores } from "./client";
-import { isFirstRun, markFirstRunDone, resetFirstRun } from "./first-run";
+import { ClientProvider, useClient, useStores } from "./client";
+import { clearLegacyFirstRun, guideDue, legacyFirstRunDone } from "./first-run";
 import type { AppStatus } from "./platform";
 import { Providers } from "./providers";
 import { RouterProvider, useRouter } from "./router";
@@ -41,13 +41,41 @@ function SettingsProviders({ status }: { status: AppStatus }) {
   );
 }
 
+/**
+ * The first-run guide's state: due while the settings say `first_run_done` is false. The old flag
+ * in `localStorage` (earlier builds) is moved into the settings once and then removed. `set(true)`
+ * opens the guide again, `set(false)` finishes it; both write the settings.
+ */
+function useFirstRun(settings: api.SettingsDto | null): [boolean, (value: boolean) => void] {
+  const client = useClient();
+  const { settings: store } = useStores();
+  const [override, setOverride] = useState<boolean | null>(null);
+  const migrated = useRef(false);
+
+  useEffect(() => {
+    if (migrated.current || !settings || settings.first_run_done || !legacyFirstRunDone()) return;
+    migrated.current = true;
+    store.patch(client, { first_run_done: true }).then(clearLegacyFirstRun, () => undefined);
+  }, [settings, store, client]);
+
+  const set = useCallback(
+    (value: boolean) => {
+      // Optimistic: a failed write only means the guide is offered again next time.
+      setOverride(value);
+      store.patch(client, { first_run_done: !value }).then(clearLegacyFirstRun, () => undefined);
+    },
+    [store, client],
+  );
+  return [override ?? guideDue(settings), set];
+}
+
 /** Runs the start-up sequence and provides the shell state to the router and the screens. */
 function Started({ status }: { status: AppStatus }) {
-  const [firstRun, setFirstRun] = useState(isFirstRun);
   const startup = useStartup();
   const { updateCounts, titleOf } = useShellData(startup.phase === "ready");
   const { settings: store } = useStores();
-  const { error } = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
+  const { settings, error } = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
+  const [firstRun, setFirstRun] = useFirstRun(settings);
 
   // The settings could not be read: the backend is not usable.
   if (startup.phase === "fatal") return <FatalScreen error={error} onRetry={() => void startup.retry()} />;
@@ -76,12 +104,10 @@ function ShellState({
 }) {
   const { navigate } = useRouter();
   const completeFirstRun = useCallback(() => {
-    markFirstRunDone();
     setFirstRun(false);
     navigate("games");
   }, [navigate, setFirstRun]);
   const rerunFirstRun = useCallback(() => {
-    resetFirstRun();
     setFirstRun(true);
     navigate("first-run");
   }, [navigate, setFirstRun]);

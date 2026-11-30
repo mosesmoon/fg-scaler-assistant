@@ -33,6 +33,17 @@ vi.mock("./pages/FirstRunPage", () => ({
   },
 }));
 
+vi.mock("./pages/GamesPage", () => ({
+  GamesPage: function GamesPage() {
+    const shell = useShell();
+    return (
+      <div data-testid="page-page.games">
+        <button onClick={shell.rerunFirstRun}>again</button>
+      </div>
+    );
+  },
+}));
+
 beforeEach(() => {
   window.localStorage.clear();
   window.location.hash = "";
@@ -40,10 +51,9 @@ beforeEach(() => {
 
 describe("screens built on the hooks", () => {
   it("a settings change from a page reaches the language and theme of the whole app", async () => {
-    window.localStorage.setItem("fgsa.firstRunDone", "1");
     window.location.hash = "#/settings";
     const user = userEvent.setup();
-    const transport = testTransport();
+    const transport = testTransport({ settings: { first_run_done: true } });
     render(<App transport={transport} status={testStatus} />);
     await waitFor(() => expect(screen.getByTestId("theme")).toHaveTextContent("auto"));
     expect(screen.getByRole("heading", { name: "FG-Scaler Assistant" })).toBeInTheDocument();
@@ -57,18 +67,49 @@ describe("screens built on the hooks", () => {
 
   it("opens the first-run guide on the first start and leaves it for the games page", async () => {
     const user = userEvent.setup();
-    render(<App transport={testTransport()} status={testStatus} />);
+    const transport = testTransport();
+    render(<App transport={transport} status={testStatus} />);
     expect(await screen.findByTestId("guide")).toHaveTextContent("guide (true)");
     await user.click(screen.getByRole("button", { name: "done" }));
     expect(await screen.findByTestId("page-page.games")).toBeInTheDocument();
     expect(window.location.hash).toBe("#/games");
-    expect(window.localStorage.getItem("fgsa.firstRunDone")).toBe("1");
+    // The flag is kept in the backend's settings, not in the webview's storage.
+    await waitFor(() =>
+      expect(transport.calls.filter((call) => call.method === "settings.set").map((call) => call.params)).toEqual([
+        { first_run_done: true },
+      ]),
+    );
+    expect(window.localStorage.getItem("fgsa.firstRunDone")).toBeNull();
+    expect(await transport.call("settings.get", {})).toMatchObject({ first_run_done: true });
   });
 
-  it("does not open the guide again once it is done", async () => {
-    window.localStorage.setItem("fgsa.firstRunDone", "1");
-    render(<App transport={testTransport()} status={testStatus} />);
+  it("does not open the guide again once the settings say it is done", async () => {
+    const transport = testTransport({ settings: { first_run_done: true } });
+    render(<App transport={transport} status={testStatus} />);
     expect(await screen.findByTestId("page-page.games")).toBeInTheDocument();
     expect(screen.queryByTestId("guide")).not.toBeInTheDocument();
+    expect(methodsCalled(transport)).not.toContain("settings.set");
+  });
+
+  it("moves the old localStorage flag into the settings once, without showing the guide", async () => {
+    window.localStorage.setItem("fgsa.firstRunDone", "1");
+    const transport = testTransport();
+    render(<App transport={transport} status={testStatus} />);
+    expect(await screen.findByTestId("page-page.games")).toBeInTheDocument();
+    await waitFor(() => expect(window.localStorage.getItem("fgsa.firstRunDone")).toBeNull());
+    expect(screen.queryByTestId("guide")).not.toBeInTheDocument();
+    const writes = transport.calls.filter((call) => call.method === "settings.set");
+    expect(writes.map((call) => call.params)).toEqual([{ first_run_done: true }]);
+    expect(await transport.call("settings.get", {})).toMatchObject({ first_run_done: true });
+  });
+
+  it("opens the guide again on request and writes first_run_done=false", async () => {
+    const user = userEvent.setup();
+    const transport = testTransport({ settings: { first_run_done: true } });
+    render(<App transport={transport} status={testStatus} />);
+    await user.click(await screen.findByRole("button", { name: "again" }));
+    expect(await screen.findByTestId("guide")).toHaveTextContent("guide (true)");
+    expect(window.location.hash).toBe("#/first-run");
+    await waitFor(() => expect(transport.calls.filter((call) => call.method === "settings.set").map((call) => call.params)).toEqual([{ first_run_done: false }]));
   });
 });
