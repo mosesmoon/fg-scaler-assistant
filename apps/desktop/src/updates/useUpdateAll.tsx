@@ -230,7 +230,7 @@ export function useUpdateAll({ components, makoUpdate, games, titleOf, onChanged
     </>
   );
 
-  return { button, panel, dialogs, start, running };
+  return { button, panel, dialogs, start, running, open };
 }
 
 interface PanelProps {

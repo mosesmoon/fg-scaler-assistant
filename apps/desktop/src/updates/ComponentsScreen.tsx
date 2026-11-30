@@ -73,19 +73,26 @@ function Content() {
     onChanged,
   });
 
-  // `#/updates?action=update-all` (the top bar's button): open the batch's consent once the lists are known.
-  const handled = useRef(false);
+  // `#/updates?action=update-all` (the top bar's button): open the batch's consent once the lists are
+  // known, and drop the parameter when the dialog closes so the next click on the button opens it again.
+  const phase = useRef<"idle" | "asked" | "shown">("idle");
   const action = params.get("action");
   const ready = components.data !== undefined && games.data !== undefined && (mako.data !== undefined || mako.error !== null);
   useEffect(() => {
     if (action !== "update-all") {
-      handled.current = false;
+      phase.current = "idle";
       return;
     }
-    if (!ready || handled.current) return;
-    handled.current = true;
-    updateAll.start();
-    navigate("updates");
+    if (phase.current === "idle") {
+      if (!ready) return;
+      phase.current = "asked";
+      updateAll.start();
+    } else if (phase.current === "asked" && updateAll.open) {
+      phase.current = "shown";
+    } else if (phase.current === "shown" && !updateAll.open) {
+      phase.current = "idle";
+      navigate("updates");
+    }
   }, [action, ready, updateAll, navigate]);
 
   const [pruned, setPruned] = useState<string[] | null>(null);
@@ -108,7 +115,7 @@ function Content() {
   const otherBusy = busy.current !== null;
 
   return (
-    <div className="upd" data-testid="components-page">
+    <div className="upd" data-testid="page-page.updates">
       <header className="upd-header">
         <h2 className="upd-title">{msg("updates.title")}</h2>
         <ManifestBar status={manifest.data} onRefreshed={refetchAll} />
