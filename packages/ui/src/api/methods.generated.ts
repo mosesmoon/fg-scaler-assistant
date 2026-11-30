@@ -254,7 +254,7 @@ export interface Methods {
   "tools.takeover": { params: GameRef; result: TakeoverResult };
   /** Files other tools left in a game folder. */
   "tools.leftovers": { params: GameRef; result: Array<LeftoverDto> };
-  /** Deletes chosen leftovers (permanently). */
+  /** Moves chosen leftovers to the trash (items too large to move across filesystems are left in place and reported). */
   "tools.remove_leftovers": { params: RemoveLeftoversParams; result: LeftoverRemoval };
   /** MAKO and the upscaler layer in every running game, in one call (for the 3-second poll). */
   "runtime.poll": { params: Empty; result: RuntimePoll };

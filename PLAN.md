@@ -186,7 +186,8 @@ key：`mako-renderer`（含 flatpak bundle、arch pkg）、`optiscaler`、`optis
 | 5b | T52 | ✅ 完成並合併（sonnet；合併後 975 項測試通過）|
 | 5b | T51 | ✅ 完成並合併（opus；兩度因用量上限中斷後重新啟動，非驗收失敗；合併後 Rust 1074 項、前端 118 項測試通過）|
 | 6a | T54 | ✅ 完成並合併（sonnet；第六項由協調者補完；合併後 1089 項測試通過）|
-| 6a | T61 T44 | 進行中 |
+| 6a | T61 | ✅ 完成並合併（sonnet；合併後 Rust 1175 項、前端 135 項測試通過）|
+| 6a | T44 | 進行中 |
 | 6b | T60 T45 | 待辦（等 6a）|
 | 7 | T70 T71 T72 T76 T73 T74 | 待辦 |
 | 8 | T75 T80 T81 T82 T84 | 待辦 |
@@ -292,3 +293,16 @@ G1（UI/UX 設計審核）：**已核准（2026-11-30）**。使用者回覆「�
 - T54：六項缺口全部補上。第六項（AMD 原生 FSR 4 只在 RDNA 4 可用）需要動 `combo.rs`，不在該任務的檔案清單內，由協調者補完並更新 `tests/variants.rs` 的適用性對照表；同時移除 `foreign_is_ours`、`correct_layouts` 兩個空殼。殘留檔現在移到 XDG 垃圾桶（跨檔案系統且超過 64 MiB 的項目不刪除、另行回報）；錄影開關可寫（Steam 與捷徑）；接手時會移除其他工具的啟動包裝。
 - T44（HelixSR 3.4）中途回報設計問題，協調者裁決採方案 A：3.4 的補幀開關與設定由本工具直接寫 `OptiScaler.ini`（`[FrameGen] FGInput=nvngxfg`、`FGNvngxReplacement=HelixSR-FG`、`[DLSSG]` 倍數與動態倍數），不呼叫 3.4.1 內附 bridge 的 `scaler-fg`（它仍在找舊版檔案，必定失敗）；安裝／更新／移除仍走 bridge。3.4 補幀不需建置也不需下載第三方檔案。**高度未驗證**：提供者名稱在發布檔中有三種寫法（`HelixFG`／`HelixSR`／`HelixSR-FG`），倍數編碼為推定；介面標示未驗證，須實機確認。規格見 `docs/upstream/helixsr-3.4.md`。
 - 2026-11-30：依使用者要求查證 HelixSR Desktop 1.6.1 是否修好 3.4 的補幀開關。做法：下載官方 `.deb`（4,476,984 位元組，SHA-256 已核對），只解開閱讀，未安裝、未執行。結果：**未修好**，桌面版自帶的 bridge 比壓縮檔那份更舊（提供者 `HelixSR`、找 2.0 的 `helixsr-fg`）。但 HelixSR Scaler 的 DLL 字串（`Custom DLSSG from custom\%s\dlssg`、`ResolveFGNvngx ... isn't a replacement or a folder with dlssg`）證實 `FGNvngxReplacement` 可填 `custom/` 下的資料夾名稱，套件附的正是 `custom/HelixSR-FG/dlssg/`，所以方案 A 寫 `HelixSR-FG` 有依據。提供者名稱從「推定」改為「有佐證」；倍數編碼與動態倍數鍵名仍未驗證。遊戲內選單關閉補幀時會把 `FGInput`、`FGNvngxReplacement` 都設為 `auto`。
+
+### 第 6a 波回報摘要（T61）
+- RPC 層共 75 個方法（`area.verb`），分 read／write／task／poll 四類；task 類在背景執行緒跑、發送 `progress` 與 `task_finished` 事件。錯誤統一為 `RpcError { code, params, message_key, detail? }`（53 種 code，從各服務錯誤逐一對應，無萬用分支）。stdio JSON-RPC 一行一個物件。前端 `createClient(transport)` 為型別化客戶端，另有 `createLineTransport`（Decky 子行程用）與 `mockTransport`。
+- 協調者整合修正：補上 T54 新增的 `LaunchError::NoOptionsString` 對應；`tools.remove_leftovers` 的說明改為「移到垃圾桶」。
+- T61 回報的服務層缺口，交給 T45／T60 處理或列為已知限制：
+  1. 服務層自己不會從版本清單設定 MAKO 元件與相容性資料，目前由 `Backend::open` 接線（Tauri 也必須透過 `Backend` 開啟服務）。
+  2. 單一 `Mutex<Service>`：長時間任務執行中，其他讀取會等待；只有 `runtime.poll` 會回傳上一次結果（`stale: true`）。任務不能取消。
+  3. 變更寫入目標要三步（`games.set_write_target` → `games.scan` → `launch.migrate_target` 帶舊目標），介面需自行串起來。
+  4. `games.scan` 之後要另外呼叫 `mako.sync`。
+  5. `runtime.poll` 一次會掃兩遍 `/proc`（MAKO 與升頻各一次）。
+  6. `uninstall`、`repair`、`update`、`scan` 等沒有進度回呼，只有開始與結束事件。
+  7. HelixSR 建置的進度文字是 HelixSR 自己輸出的英文，不是翻譯鍵。
+  8. MAKO 設定 schema 與執行狀態的巢狀型別沒有 ts-rs 匯出，前端型別是手寫的 `runtime-types.ts`（有測試比對實際序列化結果）。

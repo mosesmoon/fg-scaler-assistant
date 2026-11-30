@@ -296,6 +296,11 @@ impl From<LaunchError> for RpcError {
                 RpcError::new(ErrorCode::DllConflict).with("dll", dll)
             }
             LaunchError::MakoLauncherMissing => RpcError::new(ErrorCode::MakoLauncherMissing),
+            // Heroic and Lutris keep structured settings, not one options string.
+            LaunchError::NoOptionsString => RpcError::new(ErrorCode::Unsupported).with(
+                "feature",
+                fgsa_service::mako_extra::UnsupportedFeature::LauncherHasNoRawOptions,
+            ),
             LaunchError::LocalConfig(_) => write_failed("localconfig"),
             LaunchError::Shortcuts(_) => write_failed("shortcuts"),
             LaunchError::Launcher(_) => write_failed("launcher"),

@@ -896,7 +896,7 @@ table! {
         Ok(svc.leftovers(&p.id)?)
     }
 
-    "tools.remove_leftovers", write, Game, "Deletes chosen leftovers (permanently).",
+    "tools.remove_leftovers", write, Game, "Moves chosen leftovers to the trash (items too large to move across filesystems are left in place and reported).",
     |svc, rep, p: RemoveLeftoversParams| -> fgsa_service::scaler_ops::LeftoverRemoval {
         let _ = rep;
         Ok(svc.remove_leftovers(&p.id, &p.paths)?)
