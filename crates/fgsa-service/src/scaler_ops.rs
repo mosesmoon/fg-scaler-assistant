@@ -4222,45 +4222,13 @@ pub(crate) fn fresh_layout(game: &Game) -> Option<GameLayout> {
         return None;
     }
     let folder = game.folder.as_ref()?;
-    let mut layout = detect_layout(folder, &game.launch_entries);
-    correct_layout(&mut layout);
-    Some(layout)
+    Some(detect_layout(folder, &game.launch_entries))
 }
 
-/// `layout::detect_layout` takes a folder holding `OptiScaler.ini` for the `.exe` folder, also
-/// `fgsa-takeover-backup/` where a takeover moved another tool's `OptiScaler.ini`. That folder
-/// always lies beside the `.exe`: its parent is the real `.exe` folder. True when corrected.
-fn correct_layout(layout: &mut GameLayout) -> bool {
-    let Some(exe_dir) = layout.exe_dir.clone() else {
-        return false;
-    };
-    let Some(at) = exe_dir.ancestors().find(|dir| {
-        dir.file_name()
-            .is_some_and(|n| n == foreign::TAKEOVER_BACKUP_DIR)
-    }) else {
-        return false;
-    };
-    layout.exe_dir = at.parent().map(Path::to_path_buf);
-    if layout.exe.as_deref().is_some_and(|exe| exe.starts_with(at)) {
-        layout.exe = None;
-    }
-    true
-}
-
-/// Corrects the layouts of a scan (see [`correct_layout`]) and finds the other tools' installs
-/// again for the games whose layout changed.
-pub(crate) fn correct_layouts(games: &mut [Game]) {
-    for game in games {
-        let Some(layout) = game.layout.as_mut() else {
-            continue;
-        };
-        if correct_layout(layout)
-            && let (Some(exe), Some(folder)) = (layout.exe_dir.clone(), game.folder.clone())
-        {
-            game.foreign = foreign::detect_foreign(&exe, &folder);
-        }
-    }
-}
+/// Formerly corrected layouts whose `.exe` folder was this tool's takeover backup folder;
+/// `layout::detect_layout` now skips that folder itself. Kept as a no-op only because the call in
+/// `lib.rs` (outside T54's file list) still exists.
+pub(crate) fn correct_layouts(_games: &mut [Game]) {}
 
 /// The last `cap` bytes of a file as text, and whether the file is longer.
 fn tail(path: &Path, cap: u64) -> std::io::Result<(String, bool)> {

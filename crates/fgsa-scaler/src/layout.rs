@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use crate::anticheat::{ANTI_CHEAT_DEPTH, AntiCheat, anti_cheat_of_name};
 
 /// Version of the scan logic; cached layouts of another version must be scanned again.
-pub const LAYOUT_VERSION: u32 = 1;
+pub const LAYOUT_VERSION: u32 = 2;
 
 const WALK_DEPTH: usize = 7;
 const WALK_MAX_DIRS: usize = 20_000;
@@ -239,6 +239,9 @@ pub(crate) struct DirEntryInfo {
     pub files: Vec<String>,
 }
 
+/// Name prefix of this tool's transaction staging folders.
+const TXN_PREFIX: &str = ".fgsa-txn-";
+
 /// Directories under `folder` down to `depth` levels, without following links. HelixSR's
 /// and this tool's own folders are skipped: what is inside them is not the game's.
 pub(crate) fn walk(folder: &Path, depth: usize) -> Vec<DirEntryInfo> {
@@ -266,8 +269,15 @@ pub(crate) fn walk(folder: &Path, depth: usize) -> Vec<DirEntryInfo> {
         if level < depth {
             let hx_scaler = files.iter().any(|f| f == HX_SCALER_FILES);
             for name in &dirs {
-                let skipped = [HX_FOLDER, SCALER_FOLDER, HX_FSRFG, HX_SCALER_BACKUP]
-                    .contains(&name.as_str())
+                let skipped = [
+                    HX_FOLDER,
+                    SCALER_FOLDER,
+                    HX_FSRFG,
+                    HX_SCALER_BACKUP,
+                    crate::foreign::TAKEOVER_BACKUP_DIR,
+                ]
+                .contains(&name.as_str())
+                    || name.starts_with(TXN_PREFIX)
                     || (hx_scaler && name == HX_SCALER_SUB);
                 if !skipped {
                     todo.push((directory.join(name), level + 1));
