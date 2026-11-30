@@ -1,10 +1,9 @@
-import { PlaceholderPage } from "./PlaceholderPage";
+import { ComponentsScreen } from "../updates/ComponentsScreen";
 
 /**
  * The components and updates tab (`#/updates`). The top bar's "Update all" button opens it as
- * `#/updates?action=update-all` (read it with `useRouter().params`). Placeholder; the screen task
- * replaces this file's body (keep the export).
+ * `#/updates?action=update-all`, which starts the batch's consent (see `updates/ComponentsScreen`).
  */
 export function ComponentsPage() {
-  return <PlaceholderPage name="page.updates" icon="download" />;
+  return <ComponentsScreen />;
 }
