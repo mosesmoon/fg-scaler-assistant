@@ -489,9 +489,11 @@ pub struct MakoStatusDto {
     /// Size in bytes of the native renderer download in the manifest component the service
     /// holds (`None` without a component or without a native asset).
     #[serde(default)]
+    #[ts(optional, type = "number | null")]
     pub download_size: Option<u64>,
     /// Size in bytes of the Flatpak bundle download in that component.
     #[serde(default)]
+    #[ts(optional, type = "number | null")]
     pub flatpak_bundle_size: Option<u64>,
 }
 

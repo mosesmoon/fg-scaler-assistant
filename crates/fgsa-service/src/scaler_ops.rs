@@ -1399,6 +1399,7 @@ pub struct LogText {
     pub truncated: bool,
     /// What `helixsr.log` says (`None` for other logs and when the file cannot be inspected).
     #[serde(default)]
+    #[ts(optional = nullable)]
     pub summary: Option<LogSummaryDto>,
 }
 

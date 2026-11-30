@@ -20,4 +20,4 @@ truncated: boolean,
 /**
  * What `helixsr.log` says (`None` for other logs and when the file cannot be inspected).
  */
-summary: LogSummaryDto | null, };
+summary?: LogSummaryDto | null, };
