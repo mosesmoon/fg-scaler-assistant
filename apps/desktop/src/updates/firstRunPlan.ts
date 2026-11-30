@@ -75,7 +75,7 @@ export function planItems({ mako, components, gpu, settings, msg }: PlanInput): 
   const items: PlanItem[] = [];
   const list = components ?? [];
   const byKey = new Map(list.map((component) => [component.key, component] as const));
-  if (mako) items.push(makoItem(mako, byKey.get("mako-renderer")?.size ?? 0));
+  if (mako) items.push(makoItem(mako, mako.download_size ?? byKey.get("mako-renderer")?.size ?? 0));
 
   const pack = chosenPack(settings, gpu).pack;
   const fsrKeys = ["optiscaler", ...(pack ? [`fsr4-${pack}`] : [])].filter((key) => byKey.has(key));

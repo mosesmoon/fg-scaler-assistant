@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@fgsa/ui";
 import { DetailsPanel } from "../panels/DetailsPanel";
-import { flowTiming } from "./flow";
+import { flowTiming } from "../changeFlow";
 import { foreignGame, helixGame, heroicGame, mergedGame, noFolderGame, plainGame } from "./devGames";
 import { gameOf, handle, paramsOf, renderPanel, transportFor } from "./testkit";
 
@@ -325,7 +325,7 @@ describe("OptiScaler file name", () => {
     const u = await pick(/winmm.dll/);
     await u.click(screen.getByRole("button", { name: "Use this name" }));
     const dialog = await screen.findByRole("dialog", { name: "Need to download 1 file" });
-    expect(dialog).toHaveTextContent("9.0 MiB");
+    expect(dialog).toHaveTextContent("9 MB");
     await u.click(within(dialog).getByRole("button", { name: "Download and continue" }));
     expect(await screen.findByTestId("details-opti-done")).toHaveTextContent("OptiScaler is now installed as winmm.dll.");
     expect(seen).toHaveLength(2);

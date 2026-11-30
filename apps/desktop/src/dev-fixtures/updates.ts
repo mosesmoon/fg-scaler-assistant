@@ -101,6 +101,7 @@ export function makoStatusFor(scenario: MakoScenario, config: MakoStatus["config
     launcher: "/home/user/.local/bin/mako-launch",
     cli: "/home/user/.local/bin/mako-cli",
     lossless_scaling: null,
+    download_size: 41_943_040,
   };
   switch (scenario) {
     case "can_install":

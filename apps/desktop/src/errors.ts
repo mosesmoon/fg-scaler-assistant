@@ -37,9 +37,14 @@ export function errorParams(params: Record<string, unknown>, i18n: TranslatorLik
  */
 export function errorMessage(error: unknown, i18n: TranslatorLike): string {
   const rpc = error instanceof api.RpcCallError ? error : api.toRpcError(error);
+  const language: Language = i18n.language;
+  // Steam has to close but cannot be closed from here (the backend's "Steam cannot be closed"
+  // mode): never suggest closing it; say what the Decky plugin says instead.
+  if (rpc.code === "steam_must_close" && (rpc.params as { can_close?: boolean }).can_close === false) {
+    return lookupMessage(language, "confirm.steam.cannotClose") ?? i18n.td(rpc.message_key);
+  }
   const params = errorParams(rpc.params, i18n) satisfies Params;
   if (i18n.has(rpc.message_key)) return i18n.td(rpc.message_key, params);
-  const language: Language = i18n.language;
   return lookupMessage(language, rpc.message_key, params) ?? i18n.td("error.fallback", { code: rpc.code });
 }
 

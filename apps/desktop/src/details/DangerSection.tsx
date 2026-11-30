@@ -8,7 +8,7 @@ import { useClient } from "../client";
 import { useMessages } from "../messages";
 import type { PanelProps } from "../panels/types";
 import { Help, Note, useDetailsError } from "./common";
-import { useChangeFlow } from "./flow";
+import { useChangeFlow } from "../changeFlow";
 
 type StepId = "upscaler" | "mako";
 type StepState = "todo" | "running" | "done" | "failed" | "skipped";

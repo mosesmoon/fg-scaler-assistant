@@ -259,20 +259,6 @@ export default {
   "details.danger.notDone": "Not done: {steps}.",
 
   // dialogs of the standard flows
-  "details.flow.steamBody": "Steam keeps the game's launch options and can only be changed while it is closed. It is started again afterwards.",
-  "details.flow.antiCheatBody": "Files added to a game with anti-cheat may get you banned online. This tool cannot check that for you.",
-  "details.flow.antiCheatConfirm": "I understand the risk, continue",
-  "details.flow.experimentalBody": "This is an experimental feature and may not work in every game. You can remove it again at any time.",
-  "details.flow.warningTitle": "Please read this first",
-  "details.flow.warningBody": "A one-time notice ({key}) applies to this change. Continue only if you have read it.",
-  "details.flow.warningConfirm": "I understand, continue",
-  "details.flow.thirdPartyTitle": "Files from other companies are downloaded",
-  "details.flow.thirdPartyBody": "Building this takes files from the makers of the GPU drivers and shader tools. Continue only if you agree to that.",
-  "details.flow.thirdPartyConfirm": "Agree and continue",
-  "details.flow.unverifiedTitle": "A downloaded file could not be verified",
-  "details.flow.unverifiedBody": "No source records a checksum for {key} ({size}). Use it only if you trust where it came from.",
-  "details.flow.unverifiedConfirm": "Use it anyway",
-  "details.flow.unknownQuestion": "This change needs a confirmation this screen does not know.",
 
   // errors the shared files do not have texts for yet
 } satisfies Record<string, string>;

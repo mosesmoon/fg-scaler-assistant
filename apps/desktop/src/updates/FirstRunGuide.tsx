@@ -5,6 +5,7 @@ import { useErrorMessage } from "../errors";
 import { useRpc, useSettings } from "../hooks";
 import { useMessages } from "../messages";
 import { useRouter } from "../router";
+import { useScanText } from "../shell/scanText";
 import { useShell } from "../shell/ShellContext";
 import { totalText } from "./DownloadConsent";
 import { consentRows, planItems, type ItemId, type PlanItem } from "./firstRunPlan";
@@ -218,11 +219,13 @@ interface ScanProps {
 
 function ScanResult({ summary, canUpscale, gpuName, migration, onRescan }: ScanProps) {
   const msg = useMessages();
+  const shell = useShell();
+  const step = useScanText(shell.startup);
   if (!summary) {
     return (
       <WizardStep title={msg("firstrun.scan.title")}>
         <p role="status" className="upd-total">
-          <Spinner /> {msg("firstrun.scan.waiting")}
+          <Spinner /> {shell.startup.scanning ? step : msg("firstrun.scan.waiting")}
         </p>
       </WizardStep>
     );

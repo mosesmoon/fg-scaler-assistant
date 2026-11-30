@@ -20,6 +20,7 @@ import { PAGES } from "../pages";
 import { tabRoutes, useRouter, type TabRoute } from "../router";
 import { useShell } from "./ShellContext";
 import { useActivityLog } from "./activity";
+import { useScanText } from "./scanText";
 import { useTopBar } from "./useTopBar";
 
 const NAV_ICONS = { games: "gamepad", updates: "download", tools: "tool", settings: "sliders" } as const;
@@ -60,6 +61,7 @@ export function Shell() {
   );
 
   const { launchers, gpu } = useTopBar(startup.phase === "ready", summary, status.gpu);
+  const scanText = useScanText(startup);
 
   const Page = PAGES[route];
   const isTab = (tabRoutes as ReadonlyArray<string>).includes(route);
@@ -96,7 +98,7 @@ export function Shell() {
         <>
           {startup.scanning ? (
             <ProgressBar
-              label={msg(startup.phase === "sync" ? "startup.sync" : "startup.scan")}
+              label={scanText}
               {...(startup.percent === undefined ? {} : { value: startup.percent })}
             />
           ) : null}

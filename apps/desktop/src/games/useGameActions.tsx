@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { api, Banner, Button, ConfirmDialog, ProgressBar, progressText, useI18n, useT } from "@fgsa/ui";
+import { useCallback, useRef, useState, type ReactNode } from "react";
+import { api, Banner, Button, ConfirmDialog, progressText, useI18n, useT } from "@fgsa/ui";
+import { useChangeFlow } from "../changeFlow";
 import { useClient } from "../client";
 import { useErrorMessage } from "../errors";
-import { useConfirmations, useTask } from "../hooks";
+import { useTask } from "../hooks";
 import { useMessages } from "../messages";
 import type { Busy } from "./cardModel";
-import { ConfirmationDialog } from "./ConfirmationDialog";
 
 type Game = api.GameDto;
 type ScalerKind = "repair" | "update";
@@ -19,17 +19,6 @@ export interface Notice {
   game?: string;
   /** Buttons: expand the game on a tab. */
   actions?: ReadonlyArray<{ label: string; tab: "upscale" | "details" }>;
-}
-
-/** The "must close" dialog: Steam or a launcher has to be closed before the change can be written. */
-interface MustClose {
-  game: string;
-  retry: () => Promise<void>;
-  /** The launch change `launch.close_steam_and_retry` can write, when the failed action has one. */
-  change?: api.ParamsOf<"launch.close_steam_and_retry">["change"];
-  launcher: "steam" | "heroic" | "lutris";
-  /** Waiting for the user to close Steam (`Close Steam myself`). */
-  waiting?: boolean;
 }
 
 export interface GameActions {
@@ -60,8 +49,8 @@ interface Options {
 
 /**
  * Everything the cards do: launch, repair, update and take over. Task methods go through
- * `useTask`, the backend's questions through `useConfirmations` (rendered by `dialogs`), and the
- * "Steam / launcher must close" flows of UIUX 3.9 have their own dialogs. One action runs at a
+ * `useTask`; the backend's questions and the "Steam / launcher must close" flow of UIUX 3.9 go
+ * through the shared `useChangeFlow` (its dialogs are part of `dialogs`). One action runs at a
  * time (the backend serialises changes anyway).
  */
 export function useGameActions({ gameOf, onChanged }: Options): GameActions {
@@ -72,42 +61,21 @@ export function useGameActions({ gameOf, onChanged }: Options): GameActions {
   const client = useClient();
   const repairTask = useTask("scaler.repair");
   const updateTask = useTask("scaler.update");
-  const closeTask = useTask("launch.close_steam_and_retry");
-  const flow = useConfirmations();
   const [active, setActive] = useState<{ id: string; kind: ScalerKind | "takeover" | "mako" } | null>(null);
   const [launching, setLaunching] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [takeoverFor, setTakeoverFor] = useState<string | null>(null);
-  const [mustClose, setMustClose] = useState<MustClose | null>(null);
 
   const titleOf = (id: string) => gameOf(id)?.display_title ?? id;
+  const flow = useChangeFlow(active ? titleOf(active.id) : "");
 
   // The functions below are rebuilt on every render; the stable callbacks handed out call the latest.
   const latest = useRef<Record<string, (id: string) => unknown>>({});
   // A run that ends after a newer one started (answering "try again") must not clear the newer one.
   const runs = useRef(0);
 
-  async function afterFailure(error: unknown, id: string, retry: () => Promise<void>, change: MustClose["change"]) {
-    if (api.isErrorCode(error, "steam_must_close")) {
-      setMustClose({ game: id, retry, ...(change ? { change } : {}), launcher: "steam" });
-    } else if (api.isErrorCode(error, "launcher_must_close")) {
-      setMustClose({ game: id, retry, launcher: error.params.launcher });
-    } else {
-      setNotice({ tone: "danger", game: id, title: msg("games.notice.failed", { title: titleOf(id) }), body: message(error) });
-    }
-  }
-
-  /** The launch change that closing Steam first would let the action skip. */
-  function changeFor(id: string, kind: ScalerKind | "takeover" | "mako"): MustClose["change"] {
-    const game = gameOf(id);
-    if (!game) return undefined;
-    if (kind === "takeover") {
-      const dll = game.foreign.find((entry) => entry.proxy_dll)?.proxy_dll;
-      return dll ? { kind: "remove_dll_override", dll } : undefined;
-    }
-    const slot = game.upscaling;
-    if (slot.kind === "opti_scaler" || slot.kind === "anr_fg") return { kind: "add_dll_override", dll: slot.proxy_dll };
-    return undefined;
+  function afterFailure(error: unknown, id: string) {
+    setNotice({ tone: "danger", game: id, title: msg("games.notice.failed", { title: titleOf(id) }), body: message(error) });
   }
 
   async function runScaler(id: string, kind: ScalerKind): Promise<void> {
@@ -116,10 +84,10 @@ export function useGameActions({ gameOf, onChanged }: Options): GameActions {
     setActive({ id, kind });
     setNotice(null);
     try {
-      const outcome = await flow.run((confirmations) => task.start({ id, confirmations }));
+      const outcome = await flow.confirmed((confirmations) => task.start({ id, confirmations }));
       if (outcome.status === "done") onChanged(id);
     } catch (error) {
-      await afterFailure(error, id, () => runScaler(id, kind), changeFor(id, kind));
+      afterFailure(error, id);
     } finally {
       if (runs.current === run) setActive(null);
     }
@@ -130,7 +98,9 @@ export function useGameActions({ gameOf, onChanged }: Options): GameActions {
     setActive({ id, kind: "takeover" });
     setNotice(null);
     try {
-      const result = await client.call("tools.takeover", { id });
+      const outcome = await flow.guard(() => client.call("tools.takeover", { id }));
+      if (outcome.status === "stopped") return;
+      const result = outcome.value;
       onChanged(id);
       setNotice({
         tone: result.manual_steps.length > 0 ? "warn" : "info",
@@ -140,7 +110,7 @@ export function useGameActions({ gameOf, onChanged }: Options): GameActions {
         actions: result.manual_steps.length > 0 ? [{ label: msg("games.notice.details"), tab: "details" }] : [{ label: msg("games.notice.setUp"), tab: "upscale" }],
       });
     } catch (error) {
-      await afterFailure(error, id, () => runTakeover(id), changeFor(id, "takeover"));
+      afterFailure(error, id);
     } finally {
       if (runs.current === run) setActive(null);
     }
@@ -151,10 +121,10 @@ export function useGameActions({ gameOf, onChanged }: Options): GameActions {
     setActive({ id, kind: "mako" });
     setNotice(null);
     try {
-      await client.call(method, { id });
-      onChanged(id);
+      const outcome = await flow.guard(() => client.call(method, { id }));
+      if (outcome.status === "done") onChanged(id);
     } catch (error) {
-      await afterFailure(error, id, () => runMako(id, method), undefined);
+      afterFailure(error, id);
     } finally {
       if (runs.current === run) setActive(null);
     }
@@ -187,28 +157,6 @@ export function useGameActions({ gameOf, onChanged }: Options): GameActions {
   const makoImport = useCallback((id: string) => void latest.current.makoImport?.(id), []);
   const makoEnable = useCallback((id: string) => void latest.current.makoEnable?.(id), []);
 
-  // "Close Steam myself": poll the launchers until Steam is closed, then run the action again.
-  const waiting = mustClose?.waiting ? mustClose : null;
-  useEffect(() => {
-    if (!waiting) return undefined;
-    let stopped = false;
-    const timer = setInterval(() => {
-      void client.call("launch.launchers").then((launchers) => {
-        if (stopped) return;
-        const steam = launchers.find((entry) => entry.launcher === "steam");
-        if (steam && !steam.running) {
-          stopped = true;
-          setMustClose(null);
-          void waiting.retry();
-        }
-      }, () => undefined);
-    }, 1000);
-    return () => {
-      stopped = true;
-      clearInterval(timer);
-    };
-  }, [client, waiting]);
-
   // What the card shows while an action of this page runs.
   let activeView: GameActions["active"] = null;
   if (active) {
@@ -230,23 +178,7 @@ export function useGameActions({ gameOf, onChanged }: Options): GameActions {
 
   const dialogs = (
     <>
-      <ConfirmationDialog
-        question={flow.pending}
-        title={active ? titleOf(active.id) : ""}
-        onAnswer={flow.answer}
-        onCloseSteamMyself={() => {
-          const current = active;
-          flow.answer(false);
-          if (current && (current.kind === "repair" || current.kind === "update")) {
-            setMustClose({ game: current.id, launcher: "steam", waiting: true, retry: () => runScaler(current.id, current.kind as ScalerKind) });
-          }
-        }}
-        onTryAgain={() => {
-          const current = active;
-          flow.answer(false);
-          if (current && (current.kind === "repair" || current.kind === "update")) void runScaler(current.id, current.kind);
-        }}
-      />
+      {flow.dialog}
       {takeoverGame && takeoverTool ? (
         <ConfirmDialog
           open
@@ -269,84 +201,6 @@ export function useGameActions({ gameOf, onChanged }: Options): GameActions {
         >
           <p>{msg("games.takeover.body", { tool: msg(`foreign.${takeoverTool}`), title: takeoverGame.display_title })}</p>
         </ConfirmDialog>
-      ) : null}
-      {mustClose ? (
-        mustClose.launcher === "steam" ? (
-          <ConfirmDialog
-            open
-            title={t("dialog.steamClose.title")}
-            onClose={() => setMustClose(null)}
-            busy={closeTask.status === "running"}
-            actions={
-              mustClose.waiting
-                ? [{ label: t("action.cancel"), default: true, onClick: () => setMustClose(null) }]
-                : [
-                    { label: t("action.cancel"), onClick: () => setMustClose(null) },
-                    mustClose.change
-                      ? {
-                          label: msg("games.confirm.steam.closeRetry"),
-                          variant: "install",
-                          default: true,
-                          loading: closeTask.status === "running",
-                          onClick: () => {
-                            const current = mustClose;
-                            if (!current.change) return;
-                            void closeTask
-                              .start({ id: current.game, change: current.change })
-                              .then(
-                                () => {
-                                  setMustClose(null);
-                                  return current.retry();
-                                },
-                                (error: unknown) => {
-                                  setMustClose(null);
-                                  setNotice({ tone: "danger", game: current.game, title: msg("games.notice.failed", { title: titleOf(current.game) }), body: message(error) });
-                                },
-                              );
-                          },
-                        }
-                      : {
-                          label: msg("games.confirm.steam.retry"),
-                          variant: "install",
-                          default: true,
-                          onClick: () => {
-                            const current = mustClose;
-                            setMustClose(null);
-                            void current.retry();
-                          },
-                        },
-                  ]
-            }
-            secondaryLeft={
-              mustClose.waiting || !mustClose.change
-                ? undefined
-                : { label: t("dialog.steamClose.closeMyself"), onClick: () => setMustClose({ ...mustClose, waiting: true }) }
-            }
-          >
-            <p>{mustClose.waiting ? msg("games.confirm.steam.waiting") : msg("games.confirm.steam.retryBody")}</p>
-            {mustClose.waiting || closeTask.status === "running" ? <ProgressBar label={t("dialog.steamClose.waiting")} /> : null}
-          </ConfirmDialog>
-        ) : (
-          <ConfirmDialog
-            open
-            title={t("dialog.launcherClose.title", { launcher: t(`launcher.${mustClose.launcher}`) })}
-            onClose={() => setMustClose(null)}
-            actions={[
-              { label: t("action.cancel"), default: true, onClick: () => setMustClose(null) },
-              {
-                label: msg("games.confirm.launcher.retry"),
-                variant: "install",
-                onClick: () => {
-                  const current = mustClose;
-                  setMustClose(null);
-                  void current.retry();
-                },
-              },
-            ]}
-          >
-            <p>{msg("games.confirm.launcher.body", { launcher: t(`launcher.${mustClose.launcher}`) })}</p>
-          </ConfirmDialog>
-        )
       ) : null}
     </>
   );

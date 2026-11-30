@@ -134,7 +134,11 @@ describe("plan, confirm and apply", () => {
     const bar = await chooseFsr4(user, "Lossy");
     await user.click(within(bar).getByRole("button", { name: "Switch to FSR 4.1 Lossy" }));
     const dialog = await screen.findByRole("dialog", { name: "Before you use FSR 4.1 Lossy" });
-    expect(within(dialog).getByText(/fsr4-rx7000\/WARNING\.txt/)).toBeInTheDocument();
+    // the upstream text itself, scrollable, with the file it came from as secondary information
+    const text = await within(dialog).findByRole("region", { name: "WARNING.txt, as its author wrote it" });
+    expect(text).toHaveTextContent("LOSSY BUILD - READ ME FIRST");
+    expect(text).toHaveAttribute("tabindex", "0");
+    expect(within(dialog).getByText(/From .*fsr4-rx7000\/WARNING\.txt/)).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Show file" })).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Use Exact instead" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -296,23 +300,30 @@ describe("Steam and the launchers", () => {
     expect(state.fake.stateOf(state.game.id).backend).toBe("fsr3");
   });
 
-  it("turns a steam_must_close error into the same question and tries again", async () => {
+  it("closes Steam through the shared flow after a steam_must_close error and tries again with the answers given", async () => {
     const user = userEvent.setup();
     const state = setup();
+    let steamClosed = false;
     const original = state.transport.handlers["scaler.apply"] as NonNullable<(typeof state.transport.handlers)["scaler.apply"]>;
     state.transport.handlers["scaler.apply"] = (params) => {
-      const closed = params.confirmations.some((c) => c.kind === "close_steam");
       const downloaded = params.confirmations.some((c) => c.kind === "download");
-      if (downloaded && !closed) throw api.makeRpcError("steam_must_close", {});
+      if (downloaded && !steamClosed) throw api.makeRpcError("steam_must_close", { can_close: true });
       return original(params);
     };
+    state.transport.handlers["steam.shutdown"] = () => {
+      steamClosed = true;
+      return true;
+    };
+    state.transport.handlers["steam.start"] = () => null;
     renderPanel(state);
     await choose(user, /^FSR 3/);
     await user.click(await screen.findByRole("button", { name: "Install FSR 3" }));
     await user.click(within(await screen.findByRole("dialog", { name: "Need to download 1 file" })).getByRole("button", { name: "Download and continue" }));
     await user.click(within(await screen.findByRole("dialog", { name: "Steam has to close to apply this" })).getByRole("button", { name: "Close Steam and apply" }));
     expect(await screen.findByTestId("upscale-done")).toBeInTheDocument();
-    expect(confirmationsOf(state.called("scaler.apply").at(-1))).toContain("close_steam");
+    // the download was not asked again, and Steam is started again afterwards
+    expect(confirmationsOf(state.called("scaler.apply").at(-1))).toContain("download");
+    expect(state.called("steam.start").length).toBe(1);
   });
 
   it("waits for Heroic to be closed by the user and continues by itself", async () => {

@@ -256,20 +256,6 @@ export default {
   "details.danger.notDone": "未完成：{steps}。",
 
   // 標準流程的對話框
-  "details.flow.steamBody": "Steam 保管著遊戲的啟動選項，必須關閉後才能修改。完成後會再把 Steam 開起來。",
-  "details.flow.antiCheatBody": "替有反作弊的遊戲加入檔案，可能導致線上遊戲被停權。本工具無法替你確認這一點。",
-  "details.flow.antiCheatConfirm": "我了解風險，仍要繼續",
-  "details.flow.experimentalBody": "這是實驗性功能，不一定每款遊戲都能用。你隨時可以再移除。",
-  "details.flow.warningTitle": "請先閱讀這項說明",
-  "details.flow.warningBody": "這項變更適用一次性的提醒（{key}）。讀過之後再繼續。",
-  "details.flow.warningConfirm": "我了解，繼續",
-  "details.flow.thirdPartyTitle": "會下載其他公司的檔案",
-  "details.flow.thirdPartyBody": "建置時會從顯示卡驅動程式與著色器工具的開發者那裡下載檔案。同意的話再繼續。",
-  "details.flow.thirdPartyConfirm": "同意並繼續",
-  "details.flow.unverifiedTitle": "下載的檔案無法驗證",
-  "details.flow.unverifiedBody": "沒有任何來源記錄 {key}（{size}）的雜湊值。只在你信任它的來源時才使用。",
-  "details.flow.unverifiedConfirm": "仍要使用",
-  "details.flow.unknownQuestion": "這項變更需要一個此畫面不認得的確認。",
 
   // 共用檔案還沒有文字的錯誤
 } satisfies Record<string, string>;

@@ -65,14 +65,14 @@ describe("the first-run guide", () => {
     expect(screen.getByText(/Only detected, never downloaded/)).toBeInTheDocument();
     await next(user);
 
-    // 4 ONE consent for the batch: names, sizes and a total; nothing has been downloaded yet
+    // 4 ONE consent for the batch: names, sizes and a total (the Renderer's size from mako.status); nothing has been downloaded yet
     const table = await screen.findByRole("table", { name: "Files to download" });
     expect(within(table).getByText("MAKO Renderer")).toBeInTheDocument();
     expect(within(table).getByText(/FSR 4\.1 DLL/)).toBeInTheDocument();
-    expect(within(table).getByRole("row", { name: /Total/ })).toHaveTextContent("9 MB and more of unknown size");
+    expect(within(table).getByRole("row", { name: /Total/ })).toHaveTextContent("51 MB");
     expect(methodsCalled(transport)).not.toContain("components.download");
     expect(methodsCalled(transport)).not.toContain("mako.install");
-    await user.click(screen.getByRole("button", { name: /Download and install \(9 MB and more of unknown size\)/ }));
+    await user.click(screen.getByRole("button", { name: /Download and install \(51 MB\)/ }));
 
     // the installs run in sequence with per-item results
     const list = await screen.findByRole("list", { name: "Progress per component" });

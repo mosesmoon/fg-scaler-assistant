@@ -115,6 +115,8 @@ describe("MAKO Renderer: install, update and uninstall", () => {
     const dialog = await screen.findByRole("dialog", { name: "Need to download 1 file" });
     expect(within(dialog).getByText("MAKO Renderer")).toBeInTheDocument();
     expect(within(dialog).getByText("github.com/eugeniosegala/MAKO")).toBeInTheDocument();
+    // the size comes from mako.status (download_size), the store has no row for the Renderer
+    expect(within(dialog).getAllByText(/^4[0-2] MB$/).length).toBeGreaterThan(0);
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(methodsCalled(transport)).not.toContain("mako.install");

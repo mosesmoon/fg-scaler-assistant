@@ -106,7 +106,8 @@ function Content() {
       .finally(onChanged);
   };
 
-  const makoSize = (components.data ?? []).find((component) => component.key === "mako-renderer")?.size ?? 0;
+  // The Renderer's download size: what `mako.status` says (the native asset of the manifest), else the store row.
+  const makoSize = mako.data?.download_size ?? (components.data ?? []).find((component) => component.key === "mako-renderer")?.size ?? 0;
   const fgRows = list.filter((component) => metaOf(component.key).group === "fg");
   const srRows = list.filter((component) => metaOf(component.key).group === "sr");
   const legacyIndex = srRows.findIndex((component) => component.key === "helixsr-legacy");

@@ -8,7 +8,7 @@ import { Banner, Button, Checkbox, ConceptPanel, ConfirmDialog, EmptyState, Plan
 import { useClient } from "../client";
 import { useRuntime, type RpcState } from "../hooks";
 import { useMessages } from "../messages";
-import { ConfirmationDialog } from "./ConfirmationDialog";
+import { ConfirmationDialog } from "../ConfirmationDialog";
 import { useUpscaleError } from "./errors";
 import { HxFrameGeneration } from "./HxFrameGeneration";
 import { InstalledBlock } from "./InstalledBlock";
@@ -350,9 +350,10 @@ export function UpscaleColumn({ game, options, info, onChanged, onOpenUpdates, o
         />
       </div>
 
+      {operation.closeDialog}
       <ConfirmationDialog
         confirmation={operation.pending}
-        game={game}
+        gameName={game.display_title}
         backend={selection ?? ""}
         launchLines={launchLinesOf(msg, readyPlan)}
         onAnswer={operation.answer}
