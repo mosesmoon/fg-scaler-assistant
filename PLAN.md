@@ -257,3 +257,15 @@ G1（UI/UX 設計審核）：**已核准（2026-11-30）**。使用者回覆「�
 - T53：Steam 捷徑現在可透過 Steam 用戶端即時寫入（`SteamClient.Apps.SetShortcutLaunchOptions`，讀回 `strShortcutLaunchOptions`；呼叫名稱來自 DMFG 與 Heroic 的原始碼，兩處一致）。未對真實 Steam 用戶端驗證（遺留風險，須在遊戲模式實機確認）。
 - T52：錄影開關只能讀不能寫（啟動設定層還沒有「寫入任意啟動選項字串」的函式；T51 接手外部安裝時若也需要，於 5b 之後補一個小任務）。Flatpak bundle 放在元件庫 key `mako-flatpak`。`MakoExtraError`／`MakoError` 沒有 serde 匯出，介面層需自行把變體對應到翻譯文字（T60 處理：統一的錯誤 DTO）。
 - 2026-11-30：GitHub 已改名並推送：https://github.com/mosesmoon/fg-scaler-assistant （`main` = Rust，`legacy-python` = 舊 Python 版，舊 Releases 保留）。首次 CI 通過。
+
+## Windows 版（v1 之後，尚未排程）
+2026-11-30 與使用者討論後的方向，Linux 版 v1 完成並實機驗證後再規劃：
+- **補幀欄位改由 OptiScaler 的補幀提供**（FSR 3 補幀、XeSS 補幀、把遊戲的 DLSS 補幀抽換成 FSR 3），取代 Linux 版的 MAKO。**這個功能只做在 Windows 版，不加進 Linux 版**（使用者決定）。
+  - 需要：`optiscaler` 元件多取出 `libxess_fg.dll`、`libxell.dll`、`dlssg_to_fsr3_amd_is_better.dll`；安裝引擎納入這些檔案；`OptiScaler.ini` 的 `[FrameGen]`（0.9 起為 `FGInput`／`FGOutput`，可用值要對 ini 註解核對）。
+  - 限制：只適用於有內建升頻的 DirectX 12 遊戲。其他遊戲只做偵測與引導（Lossless Scaling 本體、AMD AFMF、NVIDIA Smooth Motion），不接管它們的設定。
+- **升頻**：沿用現有引擎。`WINEDLLOVERRIDES` 與啟動選項管理在 Windows 不需要。
+- **不適用**：MAKO（Linux Vulkan layer，無 Windows 版；其工具不能管理 Lossless Scaling 本體）、lsfg-vk／decky-lsfg-vk（同為 Linux layer）、Lutris、Flatpak、Decky。
+- **啟動器**：Steam、Heroic（路徑不同）。
+- **前置重構**：把 `/proc` 程序掃描、sysfs GPU 偵測、Wine 路徑轉換、啟動器路徑抽成平台介面。
+- **待查**：HelixSR 在 Windows 上是否可用與安裝方式。
+- 使用者另有獨立構想「MAKO for Windows」（把 MAKO 引擎移植到 Windows），屬另一個專案，與本專案無相依。
