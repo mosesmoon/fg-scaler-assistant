@@ -184,7 +184,7 @@ key：`mako-renderer`（含 flatpak bundle、arch pkg）、`optiscaler`、`optis
 | 5a | T50 | ✅ 完成並合併（sonnet；合併後 917 項測試通過）|
 | 5b | T53 | ✅ 完成並合併（sonnet；合併後 925 項測試通過）|
 | 5b | T52 | ✅ 完成並合併（sonnet；合併後 975 項測試通過）|
-| 5b | T51 | 進行中（兩度因用量上限中斷，非驗收失敗；worktree 被清除，重新啟動）|
+| 5b | T51 | ✅ 完成並合併（opus；兩度因用量上限中斷後重新啟動，非驗收失敗；合併後 Rust 1074 項、前端 118 項測試通過）|
 | 6 | T60(G1) T61 | 待辦 |
 | 7 | T70 T71 T72 T76 T73 T74 | 待辦 |
 | 8 | T75 T80 T81 T82 T84 | 待辦 |
@@ -269,3 +269,14 @@ G1（UI/UX 設計審核）：**已核准（2026-11-30）**。使用者回覆「�
 - **前置重構**：把 `/proc` 程序掃描、sysfs GPU 偵測、Wine 路徑轉換、啟動器路徑抽成平台介面。
 - **待查**：HelixSR 在 Windows 上是否可用與安裝方式。
 - 使用者另有獨立構想「MAKO for Windows」（把 MAKO 引擎移植到 Windows），屬另一個專案，與本專案無相依。
+
+### 第 5b 波回報摘要
+- T51：`GameDto` 未加欄位（既有測試以完整 struct 字面值建構），細節改由 `upscale_info(game)` 提供；新增 `UpscaleSlot::AnrFg`、`WarningCode::InterruptedInstall`。「接手」的實際行為是還原對方的安裝並建議改用本工具重裝，不是沿用對方的檔案。
+- T51 未測到的路徑（遺留風險）：HelixSR 2.0+ 的服務層流程（bridge 無法注入假物件）、完整的 HelixSR 下載建置、AMD Lite 下載（AMD 需要 Referer／User-Agent，服務層自行下載，未對真實伺服器測）、Lutris。
+- T51 回報的底層缺口（待補，列為 T54）：
+  1. `foreign::detect_foreign` 會把本工具裝的 HelixSR 1.x drop-in 與 ANR FG 當成外部安裝（服務層以 `foreign_is_ours` 繞過）。
+  2. `layout::find_exe` 會把含 `OptiScaler.ini` 的 `fgsa-takeover-backup/` 當成 exe 資料夾（服務層以 `correct_layout` 繞過）。
+  3. 啟動設定層對原本沒有 `LaunchOptions` 的 Steam 遊戲，加入再移除後會留下空的 `LaunchOptions ""`（內容等價但檔案非逐位元組相同）。
+  4. 啟動設定層沒有「寫入任意啟動選項字串」的函式：接手時 fgmod 包裝等片段只能列為手動步驟；T52 的錄影開關也因此不能寫。
+  5. `leftovers::remove_leftovers` 是永久刪除，設計文件要求移到垃圾桶。
+  6. `variants::applicable` 把 AMD 原生 FSR 4 在 RDNA 1 以外都視為可用（設計與舊工具限 RX 9000；`combo` 已另行擋下）。
