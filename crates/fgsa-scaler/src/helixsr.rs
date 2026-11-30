@@ -62,6 +62,20 @@ pub const HLX_DLL: &str = "amd_fidelityfx_upscaler_dx12.dll";
 pub const HLX_MAGIC: &[u8] = b"HLXFSR4D";
 /// Marker inside HLX FSR 4's DLL.
 pub const HLX_MARK: &[u8] = b"HLX FSR 4 (";
+/// HelixSR Scaler's folder inside a game (and inside the package's `helixsr-scaler`).
+pub const OPTI_FOLDER: &str = "OptiScaler";
+/// HelixSR's own frame generation (3.4 and newer), relative to the `.exe` folder / the package.
+pub const CUSTOM_FG_DIR: &str = "OptiScaler/custom/HelixSR-FG";
+/// The frame generation provider DLL of 3.4's custom frame generation (the file whose presence
+/// means the files are there).
+pub const CUSTOM_FG_DLL: &str = "OptiScaler/custom/HelixSR-FG/dlssg/nvngx_dlssg.dll";
+/// Settings of 3.4's custom frame generation (`[DlssFrameGeneration]`).
+pub const CUSTOM_FG_INI: &str = "OptiScaler/custom/HelixSR-FG/dlssg/helixsr.ini";
+/// HLX FSR 4 Full (3.4: one file) inside HelixSR Scaler's folder.
+pub const HLX_FULL_DLL: &str =
+    "OptiScaler/custom/HLX FSR 4 Full/ffx/amd_fidelityfx_upscaler_dx12.dll";
+/// Footer magic (at -24 bytes) of HLX FSR 4 Full's single-file DLL.
+pub const HLX_FULL_MAGIC: &[u8] = b"HLXFULL2";
 /// Release files for building frame generation (2.0).
 pub const FG_SETUP: &str = "setup/fg/fg_setup.py";
 /// Footer magic of a DLL that carries the network.
@@ -89,6 +103,10 @@ pub const MODERN_VERSION: [u32; 3] = [2, 0, 0];
 pub const PRESET_K_VERSION: [u32; 3] = [3, 2, 1];
 /// First version with the optional Vulkan kernels.
 pub const VULKAN_VERSION: [u32; 3] = [3, 3, 0];
+/// First version with HelixSR's own (custom) frame generation.
+pub const CUSTOM_FG_VERSION: [u32; 3] = [3, 4, 0];
+/// Most generated frames per real frame HelixSR's custom frame generation makes (6x).
+pub const CUSTOM_FG_MAX_MULTIPLIER: u8 = 6;
 
 const SCAN_BYTES: u64 = 4 << 20;
 const SCALER_SCAN_BYTES: u64 = 64 << 20;
@@ -237,6 +255,37 @@ pub enum Layout {
     Ngx,
 }
 
+/// HLX FSR 4 Full's single-file DLL carries its data (`HLXFULL2` footer, HelixSR 3.4).
+pub fn hlx_full_built(path: &Path) -> bool {
+    footer_is(path, 24, HLX_FULL_MAGIC)
+}
+
+/// The kind of frame generation a release has.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FrameGenKind {
+    /// None (1.x, 3.0 - 3.3, or a 3.4 package without its frame generation files).
+    #[default]
+    None,
+    /// HelixSR 2.0: NVIDIA's DLSS Frame Generation run by HelixSR, built by the setup into
+    /// `HelixSR-fsrfg/helixsr-fg`, switched through the release's installer.
+    Dlssg,
+    /// HelixSR 3.4 and newer: HelixSR's own frame generation (2x to 6x), shipped in HelixSR
+    /// Scaler's package (`OptiScaler/custom/HelixSR-FG`), switched in `OptiScaler.ini`.
+    Custom,
+}
+
+/// What a release's frame generation can do.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FrameGenCaps {
+    /// The kind.
+    pub kind: FrameGenKind,
+    /// Largest multiplier (`1 + generated frames`); 0 when there is none, 2 for 2.0's.
+    pub max_multiplier: u8,
+    /// Dynamic multi frame generation is supported (3.4: `[DLSSG] OverrideForceDMFG`).
+    pub dynamic: bool,
+}
+
 /// A way HelixSR can be installed into a game.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -293,6 +342,10 @@ pub struct HelixSrFolder {
     pub vulkan_option: bool,
     /// The setup built the Vulkan kernels (`helixsr_setup.json` says so).
     pub vulkan_built: bool,
+    /// What the release's frame generation is and can do.
+    pub frame_gen: FrameGenCaps,
+    /// HLX FSR 4 Full as a single file is in HelixSR Scaler's package (3.4).
+    pub hlx_full: bool,
     /// HelixSR's DLL in the release.
     pub dll: PathBuf,
     /// HLX FSR 4's DLL (3.0 and newer), when the release has it.
@@ -386,8 +439,17 @@ impl HelixSrFolder {
             .all(|name| base.join(name).is_file())
     }
 
-    /// HelixSR's setup built frame generation (HelixSR 2.0).
+    /// The kind of frame generation the release has.
+    pub fn frame_gen_kind(&self) -> FrameGenKind {
+        self.frame_gen.kind
+    }
+
+    /// Frame generation is ready to be switched on from the release's side: HelixSR 2.0's setup
+    /// built it, or 3.4's files are in HelixSR Scaler's package (nothing to build).
     pub fn fg_ready(&self) -> bool {
+        if self.frame_gen.kind == FrameGenKind::Custom {
+            return true;
+        }
         let Some(dir) = self.dll.parent().map(|p| p.join(FG_DIR)) else {
             return false;
         };
@@ -490,6 +552,23 @@ pub fn inspect(folder: &Path) -> Option<HelixSrFolder> {
         built: preset_k_built,
     };
     let vulkan_option = layout == Layout::Ngx && at_least(&tuple, VULKAN_VERSION);
+    let scaler_pkg = folder.join(SCALER_PKG);
+    let custom_fg = layout == Layout::Ngx
+        && at_least(&tuple, CUSTOM_FG_VERSION)
+        && scaler_pkg.join(CUSTOM_FG_DLL).is_file();
+    let frame_gen = match (layout, custom_fg) {
+        (_, true) => FrameGenCaps {
+            kind: FrameGenKind::Custom,
+            max_multiplier: CUSTOM_FG_MAX_MULTIPLIER,
+            dynamic: true,
+        },
+        (Layout::Modern, false) => FrameGenCaps {
+            kind: FrameGenKind::Dlssg,
+            max_multiplier: 2,
+            dynamic: false,
+        },
+        _ => FrameGenCaps::default(),
+    };
     Some(HelixSrFolder {
         path: folder.to_path_buf(),
         network_built: has_network(&dll),
@@ -498,12 +577,14 @@ pub fn inspect(folder: &Path) -> Option<HelixSrFolder> {
         preset_k,
         vulkan_option,
         vulkan_built: vulkan_option && vulkan_recorded(folder),
+        frame_gen,
+        hlx_full: layout == Layout::Ngx && scaler_pkg.join(HLX_FULL_DLL).is_file(),
         version,
         layout,
         dll,
         hlx_dll,
         bridge,
-        scaler_pkg: folder.join(SCALER_PKG),
+        scaler_pkg,
     })
 }
 

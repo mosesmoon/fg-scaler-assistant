@@ -198,16 +198,16 @@
       ]
     },
     "helixsr": {
-      "version": "3.3.0",
-      "supported": "1.8.0 - 3.3.x verified (layouts ported from Scaler Assistant 1.0.8). 3.4.x is available upstream but has not been checked yet.",
+      "version": "3.4.1",
+      "supported": "1.8.0 - 3.3.x verified; 3.4.x supported from the release's files but not yet verified on real hardware [UNVERIFIED]",
       "notes": "HelixSR Freeware License: official GitHub release asset only, never mirrored. The client downloads it and runs HelixSR's own setup on the user's machine.",
       "experimental": false,
       "assets": [
         {
-          "name": "HelixSR-3.3.0.zip",
-          "url": "https://github.com/lonewolf0622/HelixSR/releases/download/v3.3.0/HelixSR-3.3.0.zip",
-          "sha256": "7d6c0a4adeb5237004fc6fbe211d39705d62d49f23c51cc8f4ea987281d0a56b",
-          "size": 279492763,
+          "name": "HelixSR-3.4.1.zip",
+          "url": "https://github.com/lonewolf0622/HelixSR/releases/download/v3.4.1/HelixSR-3.4.1.zip",
+          "sha256": "31ab3fcee0aa385712c123c6717dc579c60aeaeff40f705dbe91753f96ac46da",
+          "size": 294792182,
           "archive": "zip",
           "members": [],
           "when": null

@@ -102,6 +102,42 @@ pub const SETTINGS: [Setting; 6] = [
     },
 ];
 
+/// Settings only HelixSR 3.4 and newer document in `helixsr.ini` (the 3.4.1 template lists
+/// them). Kept apart from [`SETTINGS`] so the table the form shows for older releases is the
+/// same; [`all`] has both and every function of this module handles both.
+pub const SETTINGS_34: [Setting; 2] = [
+    Setting {
+        section: "Upscaling",
+        key: "DeepReuse",
+        kind: Kind::Choice,
+        values: &["exact", "1:2", "1:4"],
+        default: DEFAULT,
+        min_version: Some([3, 4, 0]),
+    },
+    Setting {
+        section: "Upscaling",
+        key: "NetworkResolution",
+        kind: Kind::Choice,
+        values: &["full", "fast"],
+        default: DEFAULT,
+        min_version: Some([3, 4, 0]),
+    },
+];
+
+/// Every setting this module knows: [`SETTINGS`], then [`SETTINGS_34`].
+pub fn all() -> impl Iterator<Item = &'static Setting> {
+    SETTINGS.iter().chain(SETTINGS_34.iter())
+}
+
+/// The settings a release of this version reads (those without a minimum always).
+pub fn settings_for(version: &[u32]) -> impl Iterator<Item = &'static Setting> {
+    let version = version.to_vec();
+    all().filter(move |s| {
+        s.min_version
+            .is_none_or(|min| version.as_slice() >= min.as_slice())
+    })
+}
+
 /// Failures while reading or writing the file.
 #[derive(Debug, Error)]
 pub enum SettingsError {
@@ -132,7 +168,7 @@ static ENTRY: LazyLock<Option<Regex>> =
     LazyLock::new(|| Regex::new(r"^\s*([A-Za-z0-9_]+)\s*=\s*(.*?)\s*$").ok());
 
 fn setting_for(key: &str) -> Option<&'static Setting> {
-    SETTINGS.iter().find(|s| s.key.eq_ignore_ascii_case(key))
+    all().find(|s| s.key.eq_ignore_ascii_case(key))
 }
 
 fn section_of(line: &str) -> Option<String> {
@@ -263,7 +299,7 @@ pub fn write(path: &Path, values: &BTreeMap<String, String>) -> Result<(), Setti
     if lines.is_empty() {
         lines.push(HEADER.to_owned());
     }
-    for setting in &SETTINGS {
+    for setting in all() {
         let Some((_, raw)) = values
             .iter()
             .find(|(key, _)| key.eq_ignore_ascii_case(setting.key))

@@ -8,6 +8,10 @@
 //!   user's own HelixSR folder.
 //! * HelixSR 2.0 and newer (HelixSR Scaler or the FSR drop-in) is installed by the release's
 //!   own installer ([`Bridge`]); the result is verified on disk afterwards.
+//! * HelixSR's frame generation: 2.0's is switched through the installer; 3.4's (shipped in
+//!   HelixSR Scaler's package, `FrameGenKind::Custom`) is switched and configured by writing
+//!   `OptiScaler.ini` directly, because the shipped installers cannot do it (see
+//!   `docs/upstream/helixsr-3.4.md`). [`set_frame_generation`] dispatches on the release.
 //!
 //! Every file operation of this module is a step of a transaction: a file that would be
 //! replaced or removed is first moved into a staging folder that is deleted once everything
@@ -32,7 +36,8 @@ use walkdir::WalkDir;
 
 use crate::bridge::{Bridge, BridgeError, Command, InstallRequest, InstallWay};
 use crate::dlloverride::needs_override;
-use crate::helixsr::{self, HelixSrFolder, Layout, Problem};
+use crate::helixsr::{self, FrameGenKind, HelixSrFolder, Layout, Problem};
+use crate::hxscaler::{self, FgChoice};
 use crate::hxsettings::{self, SettingsError};
 use crate::ini::{self, IniError};
 use crate::issues::{self, InstallState, original, present};
@@ -472,19 +477,47 @@ fn fg_of(exe: &Path, helix_dir: &str) -> FgState {
             .unwrap_or_default()
             .to_lowercase()
     };
-    let picked = value("FGInput") == "nvngxfg" && value("FGNvngxReplacement") == "helixsr";
+    // HelixSR's provider under any of its names (2.0 `HelixSR`, 3.0 - 3.3 `HelixFG`, 3.4
+    // `HelixSR-FG`), as other tools and older installers wrote it
+    let picked = value("FGInput") == hxscaler::FG_INPUT_ON
+        && hxscaler::is_helixsr_provider(&value("FGNvngxReplacement"));
     FgState {
         on: picked && files,
         files,
     }
 }
 
-/// HelixSR's frame generation in the game: `Some` only for a HelixSR Scaler install of
-/// HelixSR 2.0 (HelixSR 3.0 and newer have none).
+/// HelixSR 3.4's custom frame generation in a game with HelixSR Scaler: on when
+/// `OptiScaler.ini` picks it and its files are in the game.
+fn custom_fg_of(exe: &Path) -> FgState {
+    let files = exe.join(helixsr::CUSTOM_FG_DLL).is_file();
+    FgState {
+        on: files && hxscaler::fg_choice(exe) == Some(FgChoice::HelixSr),
+        files,
+    }
+}
+
+/// HelixSR's frame generation in the game. HelixSR 2.0's Scaler install: `Some` always. A 3.x
+/// (ngx) Scaler install: `Some` only when it has HelixSR 3.4's frame generation files
+/// (`OptiScaler/custom/HelixSR-FG`, recorded in `HelixSR-Scaler.files`); HelixSR 3.0 - 3.3
+/// have none.
 pub fn frame_generation_state(layout: &GameLayout) -> Option<FgState> {
     let exe = layout.exe_dir.as_deref()?;
     let record = hscaler_record(exe)?;
-    (!record.ngx).then(|| fg_of(exe, record.helix_dir()))
+    if !record.ngx {
+        return Some(fg_of(exe, record.helix_dir()));
+    }
+    let state = custom_fg_of(exe);
+    (state.files || record.files.iter().any(|f| f == helixsr::CUSTOM_FG_DLL)).then_some(state)
+}
+
+/// The frame generation settings of a game with HelixSR 3.4's frame generation (multiplier,
+/// dynamic mode, cap, scene change, latency pacing, pause in menu), `None` without it.
+/// Missing files and keys read as the defaults.
+pub fn custom_frame_generation_config(layout: &GameLayout) -> Option<hxscaler::FgConfig> {
+    let exe = layout.exe_dir.as_deref()?;
+    frame_generation_state(layout).filter(|_| hscaler_record(exe).is_some_and(|r| r.ngx))?;
+    Some(hxscaler::read_fg_config(exe))
 }
 
 fn over_game_file(record: &Record, store: &Path, name: &str) -> bool {
@@ -508,7 +541,11 @@ fn scaler_state(exe: &Path, record: ScalerFiles) -> HxState {
     if !(helixsr::is_optiscaler(&exe.join(&record.name)) && helixsr::is_helixsr(&dll)) {
         issues.push(HxIssue::FilesReplaced);
     }
-    let fg = fg_of(exe, record.helix_dir());
+    let fg = if record.ngx {
+        custom_fg_of(exe)
+    } else {
+        fg_of(exe, record.helix_dir())
+    };
     HxState {
         way: Some(HxWay::Scaler),
         version: helixsr::dll_version(&dll),
@@ -717,43 +754,99 @@ pub fn hx_state(layout: &GameLayout, folder: Option<&HelixSrFolder>) -> HxState 
 /// Why HelixSR's frame generation cannot be switched here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum FgBlock {
-    /// The HelixSR folder is not a 2.0 release (only HelixSR 2.0 has frame generation).
+    /// The HelixSR folder has no frame generation (neither HelixSR 2.0's nor 3.4's).
     NoFolder,
-    /// HelixSR Scaler of HelixSR 2.0 is not installed in the game.
+    /// HelixSR Scaler (of the release's kind: 2.0, or a 3.x install for 3.4) is not installed
+    /// in the game.
     NotInstalled,
     /// The game has no DLSS Frame Generation (`sl.dlss_g.dll`) to replace.
     NoDlssFrameGen,
-    /// HelixSR's setup has not built frame generation (and the game has none of its files).
+    /// HelixSR 2.0: the setup has not built frame generation (and the game has none of its
+    /// files). HelixSR 3.4: nothing is built; this says the frame generation files are not in
+    /// the game (the install is older than 3.4 or the files were deleted): update HelixSR
+    /// Scaler in the game.
     NotBuilt,
 }
 
-/// Why [`set_frame_generation`] would refuse. `NotBuilt` only blocks switching it on.
+/// Why [`set_frame_generation`] would refuse (for the release's [`FrameGenKind`]). `NotBuilt`
+/// only blocks switching it on (2.0); 3.4 is gated on HelixSR Scaler's install, the game's
+/// DLSS Frame Generation and the frame generation files being in the game.
 pub fn frame_generation_block(layout: &GameLayout, folder: &HelixSrFolder) -> Option<FgBlock> {
-    if folder.layout != Layout::Modern {
-        return Some(FgBlock::NoFolder);
+    match folder.frame_gen_kind() {
+        FrameGenKind::Custom => custom_block(layout),
+        FrameGenKind::Dlssg => {
+            let Some(fg) = frame_generation_state(layout) else {
+                return Some(FgBlock::NotInstalled);
+            };
+            if !layout.dlss_fg {
+                return Some(FgBlock::NoDlssFrameGen);
+            }
+            if !fg.files && !folder.fg_ready() {
+                return Some(FgBlock::NotBuilt);
+            }
+            None
+        }
+        FrameGenKind::None => Some(FgBlock::NoFolder),
     }
-    let Some(fg) = frame_generation_state(layout) else {
+}
+
+/// HelixSR Scaler's 3.x install record, when the game has one.
+fn ngx_record(layout: &GameLayout) -> Option<ScalerFiles> {
+    hscaler_record(layout.exe_dir.as_deref()?).filter(|r| r.ngx)
+}
+
+fn custom_block(layout: &GameLayout) -> Option<FgBlock> {
+    let Some(exe) = layout
+        .exe_dir
+        .as_deref()
+        .filter(|_| ngx_record(layout).is_some())
+    else {
         return Some(FgBlock::NotInstalled);
     };
     if !layout.dlss_fg {
         return Some(FgBlock::NoDlssFrameGen);
     }
-    if !fg.files && !folder.fg_ready() {
+    if !exe.join(helixsr::CUSTOM_FG_DLL).is_file() {
         return Some(FgBlock::NotBuilt);
     }
     None
 }
 
-/// Switches HelixSR's frame generation on or off in a game with HelixSR Scaler (HelixSR 2.0),
-/// through the release's own installer (it only changes `OptiScaler.ini`'s `[FrameGen]` choice
-/// and, when they are missing, copies frame generation's files from the HelixSR folder).
-/// Returns the installer's messages.
+/// Switches HelixSR's frame generation on or off in a game with HelixSR Scaler.
+///
+/// * HelixSR 2.0 ([`FrameGenKind::Dlssg`]): through the release's own installer (it only
+///   changes `OptiScaler.ini`'s `[FrameGen]` choice and, when they are missing, copies frame
+///   generation's files from the HelixSR folder). Returns the installer's messages.
+/// * HelixSR 3.4 ([`FrameGenKind::Custom`]): the installer cannot switch it, so
+///   `OptiScaler.ini` is written directly ([`hxscaler::set_fg`]); `bridge` is not used and no
+///   message is returned. On needs the game's DLSS Frame Generation and the files in the game;
+///   off only needs the HelixSR Scaler install (and leaves another frame generation the user
+///   picked alone).
 pub fn set_frame_generation(
     layout: &GameLayout,
     folder: &HelixSrFolder,
     on: bool,
     bridge: &Bridge<'_>,
 ) -> Result<Vec<String>, HxInstallError> {
+    if folder.frame_gen_kind() == FrameGenKind::Custom {
+        match custom_block(layout) {
+            Some(FgBlock::NotInstalled) => {
+                return Err(HxInstallError::FrameGenerationUnavailable(
+                    FgBlock::NotInstalled,
+                ));
+            }
+            Some(block) if on => return Err(HxInstallError::FrameGenerationUnavailable(block)),
+            _ => {}
+        }
+        let exe = layout
+            .exe_dir
+            .as_deref()
+            .ok_or(HxInstallError::FrameGenerationUnavailable(
+                FgBlock::NotInstalled,
+            ))?;
+        hxscaler::set_fg(exe, on).map_err(scaler_error)?;
+        return Ok(Vec::new());
+    }
     match frame_generation_block(layout, folder) {
         Some(FgBlock::NotBuilt) if !on => {}
         Some(block) => return Err(HxInstallError::FrameGenerationUnavailable(block)),
@@ -767,6 +860,55 @@ pub fn set_frame_generation(
         ))?;
     let answer = bridge.run(folder, &Command::ScalerFg { game: exe, on })?;
     Ok(answer.messages)
+}
+
+/// Why [`set_custom_frame_generation_config`] refused.
+#[derive(Debug, thiserror::Error)]
+pub enum FgConfigWriteError {
+    /// Frame generation is not available in this game.
+    #[error("frame generation is unavailable: {0:?}")]
+    Unavailable(FgBlock),
+    /// A value is out of range, or a file could not be read or written.
+    #[error(transparent)]
+    Settings(#[from] hxscaler::HxScalerError),
+}
+
+/// Writes the frame generation settings of a game with HelixSR 3.4's frame generation
+/// (multiplier, dynamic mode, cap, scene change, latency pacing, pause in menu): the same gate
+/// as switching it on, minus the game's DLSS Frame Generation (settings can be prepared
+/// before). Every value is checked before anything is written.
+pub fn set_custom_frame_generation_config(
+    layout: &GameLayout,
+    folder: &HelixSrFolder,
+    config: &hxscaler::FgConfig,
+) -> Result<(), FgConfigWriteError> {
+    if folder.frame_gen_kind() != FrameGenKind::Custom {
+        return Err(FgConfigWriteError::Unavailable(FgBlock::NoFolder));
+    }
+    let exe = layout
+        .exe_dir
+        .as_deref()
+        .filter(|_| ngx_record(layout).is_some())
+        .ok_or(FgConfigWriteError::Unavailable(FgBlock::NotInstalled))?;
+    if !exe.join(helixsr::CUSTOM_FG_DLL).is_file() {
+        return Err(FgConfigWriteError::Unavailable(FgBlock::NotBuilt));
+    }
+    hxscaler::write_fg_config(exe, config)?;
+    Ok(())
+}
+
+/// A failure of `OptiScaler.ini` as the install functions report it.
+fn scaler_error(error: hxscaler::HxScalerError) -> HxInstallError {
+    use hxscaler::HxScalerError as E;
+    match error {
+        E::Read { path, source } => HxInstallError::Io { path, source },
+        E::Ini(e) => HxInstallError::Ini(e),
+        E::Write(e) => HxInstallError::Fs(e),
+        E::Setting(_) | E::FgConfig(_) => HxInstallError::Io {
+            path: PathBuf::from(hxscaler::OPTI_INI),
+            source: io::Error::new(io::ErrorKind::InvalidInput, error.to_string()),
+        },
+    }
 }
 
 // ---- the transaction -------------------------------------------------------------------------
@@ -1387,6 +1529,24 @@ fn frame_generation_request(
     if way != HxWay::Scaler {
         return Ok(None);
     }
+    if folder.frame_gen_kind() == FrameGenKind::Custom {
+        // HelixSR 3.4: its files come with the package; the choice is written to
+        // `OptiScaler.ini` after the installer ran (the installer ignores `--fg`)
+        return match requested {
+            Some(true) if !layout.dlss_fg => Err(HxInstallError::FrameGenerationUnavailable(
+                FgBlock::NoDlssFrameGen,
+            )),
+            Some(value) => Ok(Some(value)),
+            None => Ok((current.way == Some(HxWay::Scaler)
+                && layout.dlss_fg
+                && layout
+                    .exe_dir
+                    .as_deref()
+                    .and_then(hxscaler::fg_choice)
+                    .is_some_and(|choice| choice == FgChoice::HelixSr))
+            .then_some(true)),
+        };
+    }
     match requested {
         Some(true) => {
             if folder.layout != Layout::Modern {
@@ -1453,6 +1613,14 @@ pub struct HxOutcome {
     pub override_add: Option<String>,
     /// The DLL name whose `WINEDLLOVERRIDES` entry the caller should take out.
     pub override_remove: Option<String>,
+    /// HelixSR Scaler way: HelixSR's frame generation was on in the game before the install
+    /// (`OptiScaler.ini` picked it, under any of its provider names); `None` when the game had
+    /// no HelixSR Scaler install or no `OptiScaler.ini`. The release's installer turns it off
+    /// on an update (3.0 - 3.3 to 3.4: its provider name is gone), so a caller that did not
+    /// ask for a state can put this one back with [`set_frame_generation`].
+    pub fg_before: Option<bool>,
+    /// HelixSR's frame generation is on in the game after the install (`None` as above).
+    pub fg_after: Option<bool>,
 }
 
 impl HxOutcome {
@@ -1475,6 +1643,8 @@ impl HxOutcome {
             messages: Vec::new(),
             override_add: plan.override_add.clone(),
             override_remove: plan.override_remove.clone(),
+            fg_before: None,
+            fg_after: None,
         }
     }
 }
@@ -2252,6 +2422,10 @@ fn install_modern(
     let way = plan.way;
     let exe = plan.exe_dir.as_deref();
     let mut out = HxOutcome::new(plan);
+    let fg_on = |exe: &Path| hxscaler::fg_choice(exe).map(|c| c == FgChoice::HelixSr);
+    if way == HxWay::Scaler && current.way == Some(HxWay::Scaler) {
+        out.fg_before = exe.and_then(fg_on);
+    }
     // What was installed another way (earlier HelixSR ways) is taken out first, so the
     // installer finds the game as the game ships; so is HelixSR Scaler when it gets another
     // OptiScaler file name or moves to another layout (2.0's HelixSR-fsrfg to 3.x's HelixSR).
@@ -2309,6 +2483,14 @@ fn install_modern(
         return Err(HxInstallError::NotInstalledByBridge(way));
     }
     if way == HxWay::Scaler {
+        // HelixSR 3.4's frame generation: its installer cannot switch it, the choice goes into
+        // `OptiScaler.ini` here (a request, or the state an update keeps)
+        if let (Some(exe), Some(on), FrameGenKind::Custom) = (exe, plan.fg, folder.frame_gen_kind())
+            && exe.join(hxscaler::OPTI_INI).is_file()
+        {
+            hxscaler::set_fg(exe, on).map_err(scaler_error)?;
+        }
+        out.fg_after = exe.and_then(fg_on);
         let previous = current
             .optiscaler_name
             .clone()

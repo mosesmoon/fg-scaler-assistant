@@ -50,6 +50,10 @@ if command == "install":
     if args["--way"] == "scaler":
         name = args.get("--scaler-name", "dxgi.dll")
         files = []
+        pkg_ini = Path(args["--scaler"]) / "OptiScaler.ini"   # HelixSR 3.4's package has a template
+        old_ini = None
+        if (t / "HelixSR-Scaler.files").exists() and (t / "OptiScaler.ini").is_file():
+            old_ini = (t / "OptiScaler.ini").read_text()   # an update keeps the game's settings
         if (t / "HelixSR-Scaler.files").exists():   # an update: the earlier install out first
             for rel in (t / "HelixSR-Scaler.files").read_text().splitlines():
                 if rel and not rel.startswith(("#", "name=")) and (t / rel).is_file():
@@ -77,9 +81,19 @@ if command == "install":
         (t / helix).mkdir(exist_ok=True)
         shutil.copyfile(release / helix / helix_dll, t / helix / helix_dll)
         files.append(helix + "/" + helix_dll)
-        (t / "OptiScaler.ini").write_text(
-            "[HelixSR]\nInt8=auto\n\n[Upscalers]\nDx11Upscaler=auto\nDx12Upscaler=auto\n"
-            "VulkanUpscaler=auto\n\n[FSR]\nUpscalerIndex=auto\n")
+        if pkg_ini.is_file():
+            ini = old_ini if old_ini is not None else pkg_ini.read_text()
+            if old_ini is not None:   # the installer's fg_clear: frame generation of an older provider off
+                m = re.search(r"(?m)^FGNvngxReplacement=(.*)$", ini)
+                if m and m.group(1).strip().lower() in ("helixfg", "nukems", "helixsr"):
+                    if re.search(r"(?mi)^FGInput=nvngxfg\s*$", ini):
+                        ini = re.sub(r"(?m)^FGInput=.*$", "FGInput=auto", ini)
+                    ini = re.sub(r"(?m)^FGNvngxReplacement=.*$", "FGNvngxReplacement=auto", ini)
+            (t / "OptiScaler.ini").write_text(ini)
+        else:
+            (t / "OptiScaler.ini").write_text(
+                "[HelixSR]\nInt8=auto\n\n[Upscalers]\nDx11Upscaler=auto\nDx12Upscaler=auto\n"
+                "VulkanUpscaler=auto\n\n[FSR]\nUpscalerIndex=auto\n")
         files.append("OptiScaler.ini")
         if ngx:   # made when the game starts; removed with HelixSR Scaler
             (t / helix / "helixsr.ini").write_text("[HelixSR]\n")
@@ -118,6 +132,10 @@ if command == "install":
 elif command == "scaler-fg":
     t = exe_dir(args["--game"])
     on = args["--on"] == "true"
+    if ngx:   # HelixSR 3.4's installer cannot switch its frame generation (nor can 3.0 - 3.3 without theirs)
+        print(json.dumps({"protocol": 1, "ok": False, "messages": [],
+                          "error": "frame generation is not set up: use Set up frame generation first"}))
+        raise SystemExit(1)
     fg = t / "HelixSR-fsrfg" / "helixsr-fg"
     if on and not fg.is_dir():
         fg.mkdir(parents=True)
@@ -138,6 +156,21 @@ else:
 pub fn write_bridge(path: impl AsRef<Path>) {
     write(path, FAKE_BRIDGE.trim_start_matches('\n'));
 }
+
+/// Stand-in for the `OptiScaler.ini` template of HelixSR Scaler 2.3.1 (HelixSR 3.4): the
+/// sections and keys the tool reads, all on `auto`, frame generation off with the provider
+/// pointing at `HelixSR-FG` (own text; LF line ends as the real template has).
+pub const OPTI_INI_34: &str = "[HelixSR]\n; Faster int8 math\nInt8=auto\n\n; HLX DLSS DeepReuse\nDeepReuse=auto\n\n\
+PauseFGInMenu=auto\n\nVulkanComputeQueue=auto\n\nWaveSize=auto\n\nQuickFlow=auto\n\n\
+[Upscalers]\nDx11Upscaler=auto\nDx12Upscaler=auto\nVulkanUpscaler=auto\n\n\
+[FSR]\nUpscalerIndex=auto\n\n\
+[FrameGen]\n; Selected FG Input/Source\nFGInput=auto\nFGOutput=auto\nFGNvngxReplacement=HelixSR-FG\n\n\
+[DLSSG]\nInterpolationCount=auto\nOverrideInterpolationCount=auto\nOverrideForceDMFG=auto\n\
+ForceDMFG=auto\nFramerateTargetDMFG=auto\n";
+
+/// Stand-in for `OptiScaler/custom/HelixSR-FG/dlssg/helixsr.ini` of HelixSR 3.4 (CRLF).
+pub const FG_INI_34: &str = "; HelixSR frame generation (read when the game starts)\r\n\
+[DlssFrameGeneration]\r\nMaxGeneratedFrames = 5\r\nSceneChange = on\r\nLatencyPacing = on\r\n";
 
 /// A stand-in `HelixSR` DLL: `MZ`, the version marker `\0HelixSR <version>\0`, and (when
 /// `built`) the appended weights, pack and `HXSRNET1` trailer with the three little-endian u64
@@ -174,6 +207,19 @@ pub fn hlx_dll(built: bool) -> Vec<u8> {
         body.extend_from_slice(&(data.len() as u64).to_le_bytes());
         body.extend_from_slice(&1u64.to_le_bytes());
     }
+    body
+}
+
+/// A stand-in for HLX FSR 4 Full's single file (HelixSR 3.4): the `HLXFULL2` trailer, no
+/// `HLX FSR 4 (` marker.
+pub fn hlx_full_dll() -> Vec<u8> {
+    let mut body = b"MZ".to_vec();
+    body.extend_from_slice(&[0; 64]);
+    body.extend_from_slice(b"ffxCreateContext HLX FSR 4 Full stand-in");
+    body.extend_from_slice(&[0; 64]);
+    body.extend_from_slice(b"HLXFULL2");
+    body.extend_from_slice(&50u64.to_le_bytes());
+    body.extend_from_slice(&1u64.to_le_bytes());
     body
 }
 
@@ -274,6 +320,10 @@ pub struct HelixNgx {
     pub hlx_builder: bool,
     /// HelixSR Scaler's custom upscalers (HLX FSR 4 Full, HLX FSR 4 for Vulkan).
     pub custom: bool,
+    /// HelixSR 3.4's package: its own frame generation in `OptiScaler/custom/HelixSR-FG`, the
+    /// 3.4 `OptiScaler.ini` template, HLX FSR 4 Full as a single file (`custom` is implied).
+    /// The release has no `setup/fg`, as the real one.
+    pub frame_gen: bool,
 }
 
 impl Default for HelixNgx {
@@ -286,6 +336,7 @@ impl Default for HelixNgx {
             preset_k: false,
             hlx_builder: true,
             custom: false,
+            frame_gen: false,
         }
     }
 }
@@ -317,6 +368,34 @@ pub fn make_helixsr_ngx(folder: &Path, options: &HelixNgx) -> PathBuf {
         ] {
             write(opti.join(relative), b"MZ HLX FSR 4 (4.1.2) stand-in");
         }
+    }
+    if options.frame_gen {
+        let package = folder.join("helixsr-scaler");
+        write(package.join("OptiScaler.ini"), OPTI_INI_34);
+        write(
+            package.join("OptiScaler/amd_fidelityfx_upscaler_dx12.dll"),
+            hlx_dll(true),
+        );
+        write(
+            package.join("OptiScaler/custom/HLX FSR 4 Full/ffx/amd_fidelityfx_upscaler_dx12.dll"),
+            hlx_full_dll(),
+        );
+        write(
+            package.join("OptiScaler/custom/HLX FSR 4 Full/ffx/hlx_fsr4.ini"),
+            "[HLX]\nDeepReuse = exact\n",
+        );
+        write(
+            package.join("OptiScaler/custom/HLX FSR 4/ffx_vk/amd_fidelityfx_upscaler_vk.dll"),
+            b"MZ HLX FSR 4 (4.1.2) stand-in",
+        );
+        write(
+            package.join("OptiScaler/custom/HelixSR-FG/dlssg/nvngx_dlssg.dll"),
+            b"MZ HelixSR-FG stand-in",
+        );
+        write(
+            package.join("OptiScaler/custom/HelixSR-FG/dlssg/helixsr.ini"),
+            FG_INI_34,
+        );
     }
     if options.hlx_builder {
         mkdir(folder.join("setup/hlxfsr4"));

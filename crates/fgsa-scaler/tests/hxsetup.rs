@@ -2171,3 +2171,163 @@ fn tool_dirs_layout() {
     });
     assert_eq!(tools.timeouts.build, Duration::from_secs(1));
 }
+
+// ---- HelixSR 3.4: frame generation ships in the package, nothing to build for it -------------
+
+fn release_zip_v34(version: &str) -> Vec<u8> {
+    let top = format!("HelixSR-{version}/");
+    let files: Vec<(String, Vec<u8>, u32)> = vec![
+        (
+            format!("{top}helixsr-setup.sh"),
+            b"#!/bin/sh\n".to_vec(),
+            0o755,
+        ),
+        (
+            format!("{top}HelixSR/helixsr.dll"),
+            helixsr_dll(version, false, b""),
+            0o644,
+        ),
+        (
+            format!("{top}HLX-FSR4/amd_fidelityfx_upscaler_dx12.dll"),
+            hlx_dll(true),
+            0o644,
+        ),
+        (
+            format!("{top}helixsr-scaler/OptiScaler.dll"),
+            b"MZ OptiScaler HelixSR Scaler v2.3.1".to_vec(),
+            0o644,
+        ),
+        (
+            format!("{top}helixsr-scaler/OptiScaler/custom/HelixSR-FG/dlssg/nvngx_dlssg.dll"),
+            b"MZ HelixSR-FG stand-in".to_vec(),
+            0o644,
+        ),
+        (
+            format!("{top}setup/helixsr_setup.py"),
+            SCRIPT.to_vec(),
+            0o755,
+        ),
+        (format!("{top}setup/helixsr_bridge.py"), Vec::new(), 0o644),
+        (
+            format!("{top}setup/lib/setup_vk_shaders.py"),
+            Vec::new(),
+            0o644,
+        ),
+        (
+            format!("{top}setup/preset-k/helixsr.dll"),
+            b"MZ preset K".to_vec(),
+            0o644,
+        ),
+    ];
+    zip_of(&files)
+}
+
+#[test]
+fn helixsr_3_4_builds_the_network_only_and_frame_generation_needs_nothing() {
+    let mut setup = Setup::new();
+    setup
+        .world
+        .publish("3.4.1", release_zip_v34("3.4.1"), false);
+    let runner = FakeRunner::new(Kind::V33); // the 3.4 setup prints and builds like 3.3's
+    let tools = setup.tools(false);
+    let (folder, report) = setup
+        .run_with(&tools, &runner, None, &consent(), &mut quiet())
+        .unwrap();
+    let inspected = helixsr::inspect(&folder).unwrap();
+    assert_eq!(inspected.version.as_deref(), Some("3.4.1"));
+    assert!(inspected.network_built && inspected.hlx_built && inspected.ready());
+    assert_eq!(report.outcome, BuildOutcome::Built);
+    // `--status` says fg=0 (no setup/fg) and that stays so: not a reason to build again
+    assert!(!report.status.fg && report.status.network);
+    assert!(report.fg_custom && !report.fg_offered);
+    assert!(hxsetup::has_custom_fg(&folder) && !hxsetup::has_fg(&folder));
+    assert!(!hxsetup::has_hlx(&folder));
+    assert_eq!(report.status.hlx, None);
+    // no DXC 1.9.2609 and no compiler options for HLX FSR 4; no `--fg-only`
+    let build = &runner.builds()[0];
+    assert!(
+        !build.contains("--dxc2609-dir")
+            && !build.contains("--wine")
+            && !build.contains("--fg-only")
+    );
+    let (_, report) = setup
+        .run_with(&tools, &runner, None, &consent(), &mut quiet())
+        .unwrap();
+    assert_eq!(report.outcome, BuildOutcome::UpToDate);
+    assert_eq!(runner.builds().len(), 1);
+}
+
+#[test]
+fn helixsr_3_4_rebuild_conditions_and_downloads() {
+    let mut setup = Setup::new();
+    setup
+        .world
+        .publish("3.4.1", release_zip_v34("3.4.1"), false);
+    let release = setup.world.latest();
+    let folder =
+        hxsetup::install(&release, &setup.root(), &setup.world.opener(), &mut quiet()).unwrap();
+    let status = |network, fg| hxsetup::Status {
+        network,
+        fg,
+        hlx: None,
+    };
+    let options = BuildOptions::default();
+    // fg=0 never makes a build due; the network does, and so do the options asked for
+    assert!(hxsetup::plan_build(&folder, &options, &status(true, false)).is_none());
+    let plan = hxsetup::plan_build(&folder, &options, &status(false, false)).unwrap();
+    assert!(!plan.fg_only && !plan.hlx_compilers && !plan.vulkan && !plan.preset_k);
+    let both = BuildOptions {
+        vulkan: true,
+        preset_k: true,
+        consent_third_party_downloads: true,
+    };
+    let plan = hxsetup::plan_build(&folder, &both, &status(true, false)).unwrap();
+    assert!(!plan.fg_only && plan.vulkan && plan.preset_k);
+    // what the consent has to cover: NVIDIA's DLL and DXC 1.9.2607, nothing for frame
+    // generation, nothing from AMD, no DXC 1.9.2609 for Windows
+    let downloads = hxsetup::downloads(&folder, &options);
+    assert_eq!(
+        downloads,
+        hxsetup::Downloads {
+            nvidia_dlss: true,
+            dxc_2607: true,
+            ..hxsetup::Downloads::default()
+        }
+    );
+    assert!(hxsetup::downloads(&folder, &both).dxc_2609_linux_vulkan);
+    // the older generations that did build them
+    let v2 = setup.root().join("v2");
+    write(v2.join("setup/fg/fg_setup.py"), "");
+    assert!(hxsetup::downloads(&v2, &options).nvidia_frame_generation);
+    let v3 = setup.root().join("v3");
+    mkdir(v3.join("setup/hlxfsr4"));
+    let old = hxsetup::downloads(&v3, &options);
+    assert!(old.dxc_2609 && old.amd_driver && !old.nvidia_frame_generation);
+}
+
+#[test]
+fn helixsr_3_4_status_line_parses() {
+    let mut setup = Setup::new();
+    setup
+        .world
+        .publish("3.4.1", release_zip_v34("3.4.1"), false);
+    let folder = hxsetup::install(
+        &setup.world.latest(),
+        &setup.root(),
+        &setup.world.opener(),
+        &mut quiet(),
+    )
+    .unwrap();
+    let runner = FakeRunner::new(Kind::V33);
+    let tools = setup.tools(false);
+    // nothing built yet: network=0 fg=0 hlx=1 k=0 (hlx is None: the release has no builder)
+    let status = hxsetup::status(&folder, &tools, &runner);
+    assert_eq!(
+        status,
+        hxsetup::Status {
+            network: false,
+            fg: false,
+            hlx: None
+        }
+    );
+}
