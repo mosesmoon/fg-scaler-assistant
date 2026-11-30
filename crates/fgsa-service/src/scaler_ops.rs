@@ -3851,8 +3851,10 @@ impl Service {
     /// Undoes another tool's install so this tool can manage the game: its backups are put back,
     /// its files moved into `fgsa-takeover-backup/`, its `OptiScaler.ini` keys restored and its
     /// `WINEDLLOVERRIDES` entry removed through the launch layer. Other launch fragments (a
-    /// wrapper, an environment variable) come back as [`ManualStep`]s: the launch layer has no
-    /// function to write an exact options string.
+    /// wrapper, an environment variable) are stripped from the Steam or shortcut options with
+    /// [`foreign::strip_fragment`] and the launch layer's raw write; they come back as
+    /// [`ManualStep`]s only for Heroic and Lutris games (no options string) or when the write
+    /// is refused.
     pub fn takeover(&mut self, id: &GameId) -> Result<TakeoverResult, ScalerError> {
         let (game, layout) = self.work_game(id)?;
         let found = match (&layout.exe_dir, &game.folder) {
@@ -3908,6 +3910,7 @@ impl Service {
             }
             let mut launch_removed = Vec::new();
             let mut manual_steps = Vec::new();
+            let mut others: Vec<String> = Vec::new();
             for fragment in &fragments {
                 let is_override = foreign::launch_fragment_in(fragment)
                     .iter()
@@ -3934,10 +3937,46 @@ impl Service {
                     .is_some_and(|r| r.contains(fragment.as_str()));
                 if removed {
                     launch_removed.push(fragment.clone());
-                } else if still_there || raw.is_none() {
+                } else if is_override {
+                    if still_there || raw.is_none() {
+                        manual_steps.push(ManualStep::RemoveLaunchFragment {
+                            text: fragment.clone(),
+                        });
+                    }
+                } else if raw.is_none() {
+                    // Heroic and Lutris: no options string to edit.
                     manual_steps.push(ManualStep::RemoveLaunchFragment {
                         text: fragment.clone(),
                     });
+                } else if still_there {
+                    others.push(fragment.clone());
+                }
+            }
+            // Wrappers and variables of the other tool: stripped from the options as they are
+            // now (the override entry is out already) and written back exactly.
+            if !others.is_empty() {
+                let now = self.launch_view(id).ok().and_then(|v| v.raw);
+                let mut text = now.clone().unwrap_or_default();
+                let mut present = Vec::new();
+                for fragment in &others {
+                    let found = foreign::launch_fragment_in(&text)
+                        .into_iter()
+                        .find(|f| f.text == *fragment);
+                    if let Some(found) = found {
+                        text = foreign::strip_fragment(&text, &found);
+                        present.push(fragment.clone());
+                    }
+                }
+                if !present.is_empty() {
+                    if self.set_launch_options_raw(id, &text).is_ok() {
+                        launch_removed.extend(present);
+                    } else {
+                        manual_steps.extend(
+                            present
+                                .into_iter()
+                                .map(|text| ManualStep::RemoveLaunchFragment { text }),
+                        );
+                    }
                 }
             }
             Ok(TakeoverResult {
