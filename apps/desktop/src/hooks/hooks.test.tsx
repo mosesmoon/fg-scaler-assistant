@@ -125,7 +125,7 @@ describe("useTask", () => {
       transport.emit({ type: "progress", task_id: params.task_id, stage: "steam", done: 25, total: 100, text_key: "progress.games.scan.steam" });
       transport.emit({ type: "progress", task_id: "someone-else", stage: "x", done: 99, total: 100, text_key: "k" });
       await gate.promise;
-      return { scanned: true, scanned_at: 1, counts: { all: 0, configured: 0, not_configured: 0, needs_attention: 0, running: 0, steam: 0, heroic: 0, lutris: 0 }, launchers: [], foreign_games: 0, mako_installed: true, warnings: [] };
+      return { scanned: true, scanned_at: 1, counts: { all: 0, configured: 0, not_configured: 0, needs_attention: 0, running: 0, steam: 0, heroic: 0, lutris: 0 }, launchers: [], foreign_games: 0, mako_installed: true, warnings: [], mako_sync: [] };
     };
     const { result } = renderHook(() => useTask("games.scan"), { wrapper: clientWrapper(transport) });
     expect(result.current.status).toBe("idle");

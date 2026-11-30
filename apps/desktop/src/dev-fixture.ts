@@ -92,6 +92,7 @@ export function fixtureSummary(games: ReadonlyArray<Game> = fixtureGames, scanne
     foreign_games: 0,
     mako_installed: true,
     warnings: [],
+    mako_sync: [],
   };
 }
 

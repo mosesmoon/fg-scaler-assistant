@@ -188,7 +188,8 @@ key：`mako-renderer`（含 flatpak bundle、arch pkg）、`optiscaler`、`optis
 | 6a | T54 | ✅ 完成並合併（sonnet；第六項由協調者補完；合併後 1089 項測試通過）|
 | 6a | T61 | ✅ 完成並合併（sonnet；合併後 Rust 1175 項、前端 135 項測試通過）|
 | 6a | T44 | ✅ 完成並合併（sonnet；中途依協調者裁決採方案 A）|
-| 6b | T60 T45 T55 | 進行中 |
+| 6b | T60 T45 T55 | ✅ 完成並合併（sonnet×3；合併後 Rust 1267 項、前端 224 項測試通過）|
+| 6c | T56 | 進行中 |
 | 7 | T70 T71 T72 T76 T73 T74 | 待辦 |
 | 8 | T75 T80 T81 T82 T84 | 待辦 |
 | 9 | T90 | 待辦 |
@@ -309,3 +310,11 @@ G1（UI/UX 設計審核）：**已核准（2026-11-30）**。使用者回覆「�
 - 2026-11-30：新增 **T55（6b，sonnet／medium）**：`fgsa-steam` 的 CEF 測試偶發失敗（連跑 8 次約 1 次，失敗的測試不固定，都在連線模擬用戶端時）。合併 T44 後的整合關卡發現，與 T44 無關。需判斷問題在通訊程式還是測試的模擬伺服器，並修正。
 - T44：HelixSR 3.4 的底層支援完成。補幀設定為有型別的 `FgConfig`（倍數 2–6、動態倍數與目標幀率、上限、場景切換、延遲節奏、選單中暫停），每項帶 `verified` 標記。3.4 的補幀不需建置與下載，建置時只下載 NVIDIA 的 DLSS DLL 與 DXC。未新增 `FgBlock` 變體（服務層有完整比對），「遊戲內缺補幀檔案」暫用 `NotBuilt`，由 T45 一併處理。
 - T55：偶發失敗的原因全在測試檔，通訊程式 `cef.rs` 沒有問題、未修改。三個測試缺陷：(1) 模擬伺服器沒把 HTTP 請求讀完就關閉連線，核心因此送出 RST，客戶端有時還沒讀到回應；(2) 「已關閉的埠」測試釋放埠後被平行的其他測試佔用；(3) 寫出假 `steam` 腳本後立刻執行，平行測試 fork 時繼承了寫入中的檔案描述元，exec 得到 ETXTBSY。修正後預設執行緒數連跑 500 次、單執行緒 60 次、64 執行緒 150 次全過（修正前約 10% 失敗）。真實 Steam 用戶端不受影響。
+
+### 第 6b 波回報摘要
+- T60：Tauri 2 桌面殼完成。單一 `rpc` 指令在行程內呼叫 `Backend`；事件以 `fgsa://event` 轉送；執行狀態輪詢只在視窗使用中才跑（浮水印開啟時視窗隱藏仍以 5 秒慢速輪詢，否則浮水印永遠不會出現：這是對原規格的唯一偏離）。在 Wayland 工作階段會自動以 XWayland 重新啟動整個程式，浮水印才能定位、置頂、點穿；代價是主視窗在分數縮放下可能較模糊，`FGSA_NATIVE_WAYLAND=1` 可關閉（浮水印隨之停用）。實測：以空的暫時 HOME 啟動 15 秒未當掉，畫面正常、偵測到 GPU、首次啟動頁出現。**未驗證**：浮水印視窗本身（建立、位置、點穿）、多螢幕、封面圖的 asset 協定、單一實例、視窗狀態還原。
+- T60 回報的後端缺口（列為 T56）：沒有「啟動器是否執行中／寫入方式」的 RPC；首次啟動旗標只存在 webview 的 localStorage。
+- T45：HelixSR 3.4 補幀接線完成（78 個 RPC 方法）。新增 `scaler.hx_frame_generation`、`scaler.hx_set_frame_generation_config`、`games.change_write_target`；MAKO 與 HelixSR 補幀同時開啟回傳警告、不擋。`Service::open` 自行載入內建版本清單與相容性資料；`scan()` 自動做 MAKO 路徑同步；`runtime()` 只掃一次程序。`helixsr.build` 改為先下載並解開發布檔才詢問第三方下載同意（清單取決於發布檔內容），未同意前不建置。
+- T45 回報的既有缺陷（列為 T56）：`foreign::detect_foreign` 把經由上游 bridge 安裝的 HelixSR Scaler（紀錄寫「installed by HelixSR Desktop」等）當成外部安裝，導致之後的計畫／套用／更新全被 `ForeignInstall` 擋下。舊 Scaler 助手的行為是與 HelixSR 自己的 setup／App 互通，這類安裝應視為原生可管理。
+- 協調者整合修正：T60 的假資料與兩個測試補上 T45 新增的 `ScanSummaryDto.mako_sync`。
+- T55：見上（CEF 測試偶發失敗，原因在測試檔）。
