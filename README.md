@@ -16,7 +16,7 @@ Linux gamers who run Windows games through Proton or Wine, on a desktop or on a 
 
 ## Status
 
-**Pre-release, under development (version 0.1.0). No release has been published yet.** Everything is built and covered by automated tests on test data, but large parts have not been tried on real hardware or in a real Decky Loader: installing MAKO Renderer through its own installer, HelixSR through its real bridge, HelixSR 3.4 frame generation, Valve's Steam Deck build, AMD FSR 4.1.2 Lite, ANR FG, the game-start notice, the Decky plugin and the packages. The app marks these as **Unverified** or **Experimental**. What must be checked before a release is listed in [docs/verification-checklist.zh-TW.md](docs/verification-checklist.zh-TW.md) (Traditional Chinese).
+**Pre-release, under development (version 0.1.0). No release has been published yet.** The features described here are built and covered by automated tests on test data, but large parts have not been tried on real hardware or in a real Decky Loader: installing MAKO Renderer through its own installer, HelixSR through its real bridge, HelixSR 3.4 frame generation, Valve's Steam Deck build, AMD FSR 4.1.2 Lite, ANR FG, the game-start notice, the Decky plugin and the packages. The app marks these as **Unverified** or **Experimental**. What must be checked before a release is listed in [docs/verification-checklist.zh-TW.md](docs/verification-checklist.zh-TW.md) (Traditional Chinese).
 
 ## Features
 
