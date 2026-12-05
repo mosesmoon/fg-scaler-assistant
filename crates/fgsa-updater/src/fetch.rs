@@ -10,6 +10,52 @@ use sha2::{Digest, Sha256};
 
 const USER_AGENT: &str = "fg-scaler-assistant";
 
+/// Host of AMD's driver downloads. It answers a request without a browser-like `User-Agent`
+/// and an amd.com `Referer` with a redirect to a web page instead of the file.
+pub const AMD_DRIVERS_HOST: &str = "drivers.amd.com";
+/// The `Referer` AMD's driver server wants.
+pub const AMD_REFERER: &str = "https://www.amd.com/";
+/// The `User-Agent` AMD's driver server wants.
+pub const AMD_USER_AGENT: &str = "Mozilla/5.0";
+
+/// How long one response body may take in total. `ureq` has no idle timeout, only this total,
+/// so it has to cover the largest download on a slow line (AMD's 1.7 GB driver installer).
+const BODY_TIMEOUT: Duration = Duration::from_secs(6 * 60 * 60);
+
+/// The headers a request for `url` is sent with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RequestHeaders {
+    /// The `User-Agent`.
+    pub user_agent: &'static str,
+    /// The `Referer`, when the server needs one.
+    pub referer: Option<&'static str>,
+}
+
+fn host_of(url: &str) -> &str {
+    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or(rest);
+    let host = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, host)| host);
+    host.split(':').next().unwrap_or(host)
+}
+
+/// The headers [`UreqOpener`] sends for `url`: this tool's own `User-Agent`, except for AMD's
+/// driver server, which only serves the file to a browser-like request coming from amd.com.
+pub fn request_headers(url: &str) -> RequestHeaders {
+    if host_of(url).eq_ignore_ascii_case(AMD_DRIVERS_HOST) {
+        RequestHeaders {
+            user_agent: AMD_USER_AGENT,
+            referer: Some(AMD_REFERER),
+        }
+    } else {
+        RequestHeaders {
+            user_agent: USER_AGENT,
+            referer: None,
+        }
+    }
+}
+
 /// Errors from downloading.
 #[derive(Debug, thiserror::Error)]
 pub enum FetchError {
@@ -64,16 +110,21 @@ pub struct UreqOpener;
 
 impl Opener for UreqOpener {
     fn open(&self, url: &str) -> Result<Box<dyn Read>, FetchError> {
+        let headers = request_headers(url);
         let agent: ureq::Agent = ureq::Agent::config_builder()
             .timeout_connect(Some(Duration::from_secs(30)))
             .timeout_recv_response(Some(Duration::from_secs(60)))
-            .timeout_recv_body(Some(Duration::from_secs(120)))
-            .user_agent(USER_AGENT)
+            .timeout_recv_body(Some(BODY_TIMEOUT))
+            .user_agent(headers.user_agent)
             .build()
             .into();
-        let response = agent
+        let mut request = agent
             .get(url)
-            .header("Accept", "application/vnd.github+json, */*")
+            .header("Accept", "application/vnd.github+json, */*");
+        if let Some(referer) = headers.referer {
+            request = request.header("Referer", referer);
+        }
+        let response = request
             .call()
             .map_err(|e| FetchError::Http(e.to_string()))?;
         Ok(Box::new(response.into_body().into_reader()))

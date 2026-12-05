@@ -35,10 +35,10 @@ pub const INSTALLER_URL: &str =
     "https://drivers.amd.com/drivers/whql-amd-software-adrenalin-edition-26.10.1-win11-c.exe";
 /// The installer's size in bytes (`Content-Length`, checked 2026-11-27).
 pub const INSTALLER_SIZE: u64 = 1_782_243_424;
-/// The `Referer` AMD's server wants.
-pub const REFERER: &str = "https://www.amd.com/";
-/// The `User-Agent` AMD's server wants.
-pub const USER_AGENT: &str = "Mozilla/5.0";
+/// The `Referer` AMD's server wants (sent by `fgsa_updater::fetch::UreqOpener` for this host).
+pub const REFERER: &str = fgsa_updater::fetch::AMD_REFERER;
+/// The `User-Agent` AMD's server wants (sent by `fgsa_updater::fetch::UreqOpener` for this host).
+pub const USER_AGENT: &str = fgsa_updater::fetch::AMD_USER_AGENT;
 /// AMD's software EULA, which using the DLL means accepting.
 pub const EULA_URL: &str = "https://www.amd.com/en/legal/eula/amd-software-eula.html";
 /// The DLL's name inside the installer and in the store.

@@ -103,3 +103,43 @@ fn get_text_respects_cap() {
         Err(FetchError::NotUtf8)
     ));
 }
+
+#[test]
+fn amd_driver_downloads_get_the_headers_the_server_wants() {
+    use fgsa_updater::fetch::{AMD_REFERER, AMD_USER_AGENT, request_headers};
+    for url in [
+        "https://drivers.amd.com/drivers/whql-amd-software-adrenalin-edition-26.10.1-win11-c.exe",
+        "https://DRIVERS.AMD.COM:443/drivers/x.exe?a=b",
+    ] {
+        let headers = request_headers(url);
+        assert_eq!(headers.user_agent, AMD_USER_AGENT, "{url}");
+        assert_eq!(headers.referer, Some(AMD_REFERER), "{url}");
+    }
+    // Everything else is asked as this tool, without a referer; a host that merely contains
+    // or ends a path with the name does not count.
+    for url in [
+        "https://github.com/optiscaler/OptiScaler/releases/download/v0.9.4/a.7z",
+        "https://example.com/drivers.amd.com/x.exe",
+        "https://drivers.amd.com.example.com/x.exe",
+        "https://www.amd.com/en/support",
+    ] {
+        let headers = request_headers(url);
+        assert_eq!(headers.user_agent, "fg-scaler-assistant", "{url}");
+        assert_eq!(headers.referer, None, "{url}");
+    }
+}
+
+/// Asks AMD's server for the real installer and reads only its first bytes. Needs the network:
+/// run with `cargo test -p fgsa-updater --test fetch -- --ignored`.
+#[test]
+#[ignore = "needs the network"]
+fn amd_driver_server_serves_the_installer_live() {
+    use fgsa_updater::fetch::{Opener, UreqOpener};
+    use std::io::Read;
+    let mut reader = UreqOpener
+        .open("https://drivers.amd.com/drivers/whql-amd-software-adrenalin-edition-26.10.1-win11-c.exe")
+        .unwrap();
+    let mut head = [0u8; 2];
+    reader.read_exact(&mut head).unwrap();
+    assert_eq!(&head, b"MZ", "a Windows executable, not a web page");
+}
