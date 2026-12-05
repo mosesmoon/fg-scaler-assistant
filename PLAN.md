@@ -390,3 +390,22 @@ G1（UI/UX 設計審核）：**已核准（2026-11-30）**。使用者回覆「�
   - 介面語言取自 WebKit 的 `navigator.languages`（跟 `LC_CTYPE`），在 `LANG=zh_TW`、`LC_CTYPE=en_US` 的桌面顯示英文。改為由殼層回報訊息語系（`LANGUAGE`→`LC_ALL`→`LC_MESSAGES`→`LANG`），浮水印視窗經共用儲存取得。
   - `log.mako.sync.ok` 在沒有變更時仍顯示「已更新」，改為「已檢查 MAKO 設定檔」。
 - **未做**：未以使用者真實家目錄啟動（會觸發一次性舊資料匯入）；未按下載；Wayland 原生、浮水印實際顯示、Decky 實機、AppImage（缺 `squashfs-tools`）皆未驗證。見 `docs/verification-checklist.zh-TW.md`。
+
+### MAKO 5.5.0 支援與 AppImage（2026-12-05）
+使用者要求：安裝 `squashfs-tools` 後建置 AppImage；比對上游 MAKO／HelixSR 的新功能；做 MAKO 5.5.0 支援。HelixSR 上游最新仍是 3.4.1（與清單一致），未動。
+
+- **AppImage（協調者）**：`squashfs-tools` 由使用者授權安裝。本機的 appimagetool（2023 版）自己傳 `-mkfs-time` 給 mksquashfs，與 `SOURCE_DATE_EPOCH` 衝突；`packaging/appimage/build.sh` 改為只在輸出含該衝突訊息時，去掉變數重新打包（檔案時間已先正規化）。連續建置兩次雜湊相同。AppImage 已建出並可解開，尚未實際執行。
+- **清單與設定（協調者）**：
+  - `manifest.json` 的 `mako-renderer` 改為 5.5.0；三個檔案的 SHA-256 與 GitHub 的 asset digest 一致。下載主壓縮檔比對：安裝清單（`inventory.rs`）的每個路徑都在；`mako-cli` 內含 `prepare-mako-fg`、`launch-profile`。**未在實機安裝執行**，清單標記 `[UNVERIFIED]`。
+  - 設定世代新增 `V5_5`：`anti_lag`（需重啟，放在「節奏與限制」）與 MAKO 監控介面 6 個鍵（新區段 `overlay`；位置與水平列位置依樣式擇一顯示）。規則新增 `overlay_on`／`overlay_bar`／`overlay_not_bar`（Rust、桌面、Decky 三處同步）。只在安裝的 Renderer ≥ 5.5 時出現。未納入：`zink_gamescope_composition`（屬啟動腳本設定，本工具不產生該腳本）。
+- **T96（sonnet／high，未升級）**：Remote Play 覆寫跟上 5.5 的 CLI。新增 `steamrt64` 用戶端（優先於 `ubuntu12_64`）、容器進入點前置腳本（與上游逐字相同，協調者以程式比對確認）、經主機 loader 的直譯器檢查、`ld-linux*` 串流偵測、`steam_updated` 狀態、`remote_play.reapply`（搬到新用戶端／Steam 更新後重新套用）。
+  - 與上游不同：先寫新包裝再退役舊的；失敗時全部復原（上游會停在「已移除未重套」）；`disable` 仍只還原第一次 `enable` 做的事。
+  - 以安裝的 `remote_play_core.py` 是否含 `CONTAINER_CLIENT_DIRECTORY` 判斷是否啟用新邏輯；5.0.x 行為不變。
+  - 未做：啟動時自動重新套用（上游 Qt／Decky 會做）；目前只在使用者按「重新套用」或再次啟用時進行。
+- **T95（sonnet／high，未升級）**：
+  - MAKO FG 著色器準備：讀 `~/.cache/mako-render/mako-fg/prepared.json` 與鎖檔判斷狀態；`mako.fg_shaders`／`mako.prepare_fg_shaders`；由本工具安裝或更新 Renderer 成功後自動開始一次（失敗只記錄）。桌面在「元件與更新」的 MAKO 區塊，Decky 在 MAKO 頁。啟動方式為 `env -i PATH=… HOME=… setsid mako-cli prepare-mako-fg --background`。
+  - 重設設定檔：`mako.reset_settings`。與上游不同：只把本工具 schema 擁有的鍵寫回預設值（不刪鍵），並移除 `handheld`／`docked`；只關掉本工具管理的著色器效果，其他 `effects` 項目保留。預設值是引擎預設（目標 120 FPS），不是 Decky 的 90 FPS。
+- **流程問題**：兩個 worktree 都從 `origin/main`（b12a801）而非本機 `main` 分出，T95 的說明卻以本機新提交為前提；中途通知 T95 先合併 `main`，最後兩者皆乾淨合併。之後分派前要先推送，或在說明中指定基底。
+- **整合關卡通過**：Rust 1362、桌面 562、Decky 162、UI 161、Decky Python 45；後端自我檢查 86 個方法。升級紀錄：無。
+- **未驗證**：以上全部未在真實的 MAKO 5.5、Steam、Steam Runtime 容器或 Decky 上執行。
+- **另外發現**：每日上游檢查排程自 12/1 起失敗，原因是 repo 設定不允許 GitHub Actions 建立 PR（更新內容已在 `upstream-update` 分支）；需使用者到 repo 設定開啟。
