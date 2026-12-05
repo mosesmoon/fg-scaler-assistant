@@ -4,7 +4,7 @@
 
 - **測試機：** 一台 CachyOS 桌面電腦（建議 AMD 顯示卡；如果能再借到 NVIDIA 或 Intel 的機器，在 F、H、K 各項多測一次更好），以及一台 Steam Deck（遊戲模式與桌面模式都要用）。每一項開頭的標記表示在哪裡做：【桌面】【Deck】【兩者】。
 - **測試遊戲：** 準備幾款不重要的遊戲：一款 Direct3D 12（最好有 DLSS 補幀）、一款 Direct3D 11、一款 Vulkan，一款有 FSR 3.1 DLL 的，再加一款 Heroic 的與一款 Lutris 的。不要拿有反作弊的線上遊戲來試。
-- **版本：** 以 `manifest/manifest.json` 為準（MAKO Renderer 5.0.0、OptiScaler 0.9.4、HelixSR 3.4.1、FSR 4.1 DLL `dll-2026-11-05`、ANR FG V.B20）。上游已有較新的版本（OptiScaler 0.9.5、FSR 4 `dll-2026-11-22` 等），那些不在這份清單的範圍。
+- **版本：** 以 `manifest/manifest.json` 為準（MAKO Renderer 5.5.0、OptiScaler 0.9.4、HelixSR 3.4.1、FSR 4.1 DLL `dll-2026-11-05`、ANR FG V.B20）。上游已有較新的版本（OptiScaler 0.9.5、FSR 4 `dll-2026-11-22` 等），那些不在這份清單的範圍。
 
 ## 事前準備與回報方式
 
@@ -35,12 +35,12 @@ Steam 的設定也先備份：`cp -a <Steam>/userdata/<id>/config ~/steam-config
 
 ## A　MAKO Renderer 透過上游安裝程式安裝
 
-背景：MAKO 5.0.0 的壓縮檔自帶安裝程式；本程式只負責下載、驗證、呼叫它，再清點結果。實際呼叫上游安裝程式，從來沒有在真實機器上試過。
+背景：MAKO 5.5.0 的壓縮檔自帶安裝程式；本程式只負責下載、驗證、呼叫它，再清點結果。實際呼叫上游安裝程式，從來沒有在真實機器上試過。
 
 ### A1　全新安裝並顯示版本【桌面】【Deck】
 
 - **做什麼：** 先確認機器上沒有 MAKO（沒有 `~/.local/bin/mako-launch`、沒有 `~/.local/share/mako-render`）。在「元件與更新」頁按 MAKO Renderer 的下載或安裝，同意下載，等它完成。
-- **通過的樣子：** 進度依序顯示下載與驗證、安裝、設定；完成後顯示「MAKO Renderer 5.0.0 已安裝」。`~/.local/bin/mako-launch`、`mako-cli` 存在；`~/.local/lib/libmako-render.so` 存在；`~/.local/share/vulkan/implicit_layer.d/VkLayer_MAKO_render.json` 存在；`~/.local/share/mako-render/installer/installed-files.sha256` 存在。全程沒有要求 root。頁面顯示的版本等於實際安裝的版本（`mako-cli` 沒有 `--version`，版本是從安裝狀態檔或 `libmako-render.so` 取得的）。`vulkaninfo` 能列出 MAKO 的圖層。
+- **通過的樣子：** 進度依序顯示下載與驗證、安裝、設定；完成後顯示「MAKO Renderer 5.5.0 已安裝」。`~/.local/bin/mako-launch`、`mako-cli` 存在；`~/.local/lib/libmako-render.so` 存在；`~/.local/share/vulkan/implicit_layer.d/VkLayer_MAKO_render.json` 存在；`~/.local/share/mako-render/installer/installed-files.sha256` 存在。全程沒有要求 root。頁面顯示的版本等於實際安裝的版本（`mako-cli` 沒有 `--version`，版本是從安裝狀態檔或 `libmako-render.so` 取得的）。`vulkaninfo` 能列出 MAKO 的圖層。
 - **失敗時回報：** `~/fgsa.log`、活動紀錄、上面那幾個路徑的 `ls -lR` 結果、`~/.local/share/mako-render/installer/` 底下的檔案、`vulkaninfo --summary` 的輸出。
 
 ### A2　解除安裝【桌面】
