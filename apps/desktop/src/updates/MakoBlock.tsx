@@ -68,6 +68,9 @@ export function MakoBlock({ status, lossless, size, onChanged }: MakoBlockProps)
   const noBuild = policy.kind === "can_install" && update.kind === "not_installed" && !update.can_install;
   const owner = policy.kind === "managed_by_system_package" || policy.kind === "managed_by_decky" || policy.kind === "conflict" || policy.kind === "unknown_owner";
   const canUninstall = policy.kind === "can_update" && status.installed;
+  // A Decky plugin that is installed without a Renderer of its own: it blocks nothing, but its own
+  // install button would replace what this tool installs.
+  const idlePlugin = policy.kind === "can_install" || policy.kind === "can_update" ? status.installs.find((found) => found.kind.startsWith("decky_") && !found.complete) : undefined;
 
   const runInstall = () => {
     setConsent(false);
@@ -108,7 +111,8 @@ export function MakoBlock({ status, lossless, size, onChanged }: MakoBlockProps)
         <StatusPill status="working" operation={msg(`updates.mako.stage.${stage}`)} />
       );
   } else if (removing) pill = <StatusPill status="working" operation={msg("updates.mako.removing")} />;
-  else if (policy.kind === "managed_by_system_package" || policy.kind === "managed_by_decky") pill = <StatusPill status="managedBySystem" />;
+  else if (policy.kind === "managed_by_system_package") pill = <StatusPill status="managedBySystem" />;
+  else if (policy.kind === "managed_by_decky") pill = <StatusPill status="managedBySystem" label={msg("status.managedByDecky")} />;
   else if (policy.kind === "conflict" || policy.kind === "unknown_owner") pill = <StatusPill status="noProfile" label={msg(policy.kind === "conflict" ? "updates.mako.conflict" : "updates.mako.unknownOwner")} />;
   else if (!status.installed) pill = <StatusPill status="notDownloaded" />;
   else if (update.kind === "update_available") pill = <StatusPill status="updateAvailable" />;
@@ -162,6 +166,11 @@ export function MakoBlock({ status, lossless, size, onChanged }: MakoBlockProps)
           {owners}
         </p>
       ) : null}
+      {idlePlugin ? (
+        <p className="upd-note" data-testid="mako-idle-plugin">
+          {msg("updates.mako.idlePlugin", { plugin: msg(`updates.mako.kind.${idlePlugin.kind}`) })}
+        </p>
+      ) : null}
       {policy.kind === "conflict" ? (
         <Banner tone="warn" title={msg("updates.mako.conflictTitle", { plugin: pluginName(policy.plugin, msg) })} body={msg("updates.mako.conflictBody")} />
       ) : null}
@@ -171,7 +180,7 @@ export function MakoBlock({ status, lossless, size, onChanged }: MakoBlockProps)
             what:
               status.installs.length === 0
                 ? msg("updates.mako.kind.none")
-                : status.installs.map((found) => `${msg(`updates.mako.kind.${found.kind}`)}${found.version ? ` ${found.version}` : ""}${found.complete ? "" : ` (${msg("updates.mako.incomplete")})`}`).join(" · "),
+                : status.installs.map((found) => `${msg(`updates.mako.kind.${found.kind}`)}${found.version ? ` ${found.version}` : ""}${found.complete ? "" : ` (${msg(found.kind.startsWith("decky_") ? "updates.mako.pluginOnly" : "updates.mako.incomplete")})`}`).join(" · "),
           })}
         </li>
         {status.installed ? (

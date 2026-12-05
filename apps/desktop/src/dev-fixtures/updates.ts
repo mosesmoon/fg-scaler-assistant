@@ -14,6 +14,7 @@ type Downloads = NonNullable<Extract<api.Confirmation, { kind: "third_party_down
 /** The states MAKO Renderer can be in, by what its policy lets this tool do. */
 export type MakoScenario =
   | "can_install"
+  | "idle_plugin"
   | "no_build"
   | "can_update"
   | "up_to_date"
@@ -115,6 +116,9 @@ export function makoStatusFor(scenario: MakoScenario, config: MakoStatus["config
   switch (scenario) {
     case "can_install":
       return { ...base, installed: false, installs: [], policy: { kind: "can_install" }, version: null, generation: null, update: { kind: "not_installed", can_install: true }, config: "missing", launcher: null, cli: null };
+    case "idle_plugin":
+      // The MAKO Decky plugin folder exists but it never installed a Renderer: installable.
+      return { ...makoStatusFor("can_install"), installs: [{ kind: "decky_mako", version: null, complete: false, managed: false }] };
     case "no_build":
       return { ...makoStatusFor("can_install"), update: { kind: "not_installed", can_install: false } };
     case "can_update":

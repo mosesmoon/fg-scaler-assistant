@@ -71,6 +71,7 @@ export const zhTW: Readonly<Record<keyof typeof en, string>> = {
   "status.building": "建置中",
   "status.ready": "就緒",
   "status.managedBySystem": "由系統管理",
+  "status.managedByDecky": "由 Decky 外掛管理",
   "status.offline": "離線",
   "status.verifyFailed": "核對失敗",
   "status.upstreamNewer": "上游已有 {version}，等待清單更新",

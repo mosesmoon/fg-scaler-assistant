@@ -1260,7 +1260,9 @@ fn preflight_install(env: &MakoEnv, paths: &Paths) -> Result<(), RemotePlayError
         });
     }
     let detection = install::detect(env, None);
-    if let Some(MakoInstall::DeckyManaged { plugin, .. }) = detection.decky() {
+    if let Some(MakoInstall::DeckyManaged { plugin, .. }) = detection.decky()
+        && install::idle_decky_plugin(&detection).is_none()
+    {
         return Err(RemotePlayError::ManagedByDecky { plugin: *plugin });
     }
     if detection.native().is_none() {

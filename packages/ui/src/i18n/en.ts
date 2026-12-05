@@ -77,6 +77,7 @@ export const en = {
   "status.building": "Building",
   "status.ready": "Ready",
   "status.managedBySystem": "Managed by system",
+  "status.managedByDecky": "Managed by Decky plugin",
   "status.offline": "Offline",
   "status.verifyFailed": "Verification failed",
   "status.upstreamNewer": "Upstream has {version}, waiting for the list",

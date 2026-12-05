@@ -84,6 +84,16 @@ describe("MAKO Renderer: the action each policy allows", () => {
     await makoIn("decky");
     expect(names(makoRow())).toEqual([]);
     expect(within(makoRow()).getByTestId("mako-owner")).toHaveTextContent("MAKO Decky");
+    expect(within(makoRow()).getByText("Managed by Decky plugin")).toBeInTheDocument();
+    expect(within(makoRow()).queryByText("Managed by system")).toBeNull();
+  });
+
+  it("a Decky plugin without its own Renderer: Install is offered, with a note about the plugin", async () => {
+    await makoIn("idle_plugin");
+    expect(names(makoRow())).toContain("Install");
+    expect(within(makoRow()).queryByTestId("mako-owner")).toBeNull();
+    expect(within(makoRow()).getByTestId("mako-idle-plugin")).toHaveTextContent("has not installed a Renderer");
+    expect(within(makoRow()).getByText(/its Renderer is not installed/)).toBeInTheDocument();
   });
 
   it("an install of this tool next to a Decky plugin: shows the conflict warning and offers no action", async () => {

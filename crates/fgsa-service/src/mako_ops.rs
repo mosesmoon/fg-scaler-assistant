@@ -1094,7 +1094,7 @@ impl Service {
             .map(|steam| steam.library_folders())
             .unwrap_or_default();
         MakoStatusDto {
-            installed: !detection.is_empty(),
+            installed: detection.has_renderer(),
             installs,
             policy: MakoPolicy::from(&policy),
             generation: version.map(|v| v.generation().into()),

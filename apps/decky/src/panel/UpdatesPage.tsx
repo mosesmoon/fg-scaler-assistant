@@ -88,7 +88,7 @@ function ListRow({ name, version, tag, status }: { name: string; version: string
   );
 }
 
-function makoRow(status: MakoStatus): { version: string; pill: React.ReactNode } {
+function makoRow(status: MakoStatus, msg: Msg): { version: string; pill: React.ReactNode } {
   const update = status.update;
   const installed = status.version ?? "";
   switch (update.kind) {
@@ -99,6 +99,7 @@ function makoRow(status: MakoStatus): { version: string; pill: React.ReactNode }
     case "not_installed":
       return { version: "", pill: <StatusPill status="notDownloaded" /> };
     case "managed_elsewhere":
+      return { version: installed, pill: update.by.kind === "decky" ? <StatusPill status="managedBySystem" label={msg("status.managedByDecky")} /> : <StatusPill status="managedBySystem" /> };
     case "blocked":
       return { version: installed, pill: <StatusPill status="managedBySystem" /> };
     case "newer_upstream":
@@ -148,7 +149,7 @@ export function UpdatesPage({ games }: { games: ReadonlyArray<GameDto> }) {
     void helix.refetch();
   };
 
-  const makoInfo = mako.data ? makoRow(mako.data) : null;
+  const makoInfo = mako.data ? makoRow(mako.data, msg) : null;
   const makoUpdate2 = mako.data?.update;
   const canInstallMako = makoUpdate2?.kind === "update_available" || (makoUpdate2?.kind === "not_installed" && makoUpdate2.can_install);
 

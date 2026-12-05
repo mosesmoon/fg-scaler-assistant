@@ -96,6 +96,8 @@ export default {
   "updates.mako.kind.decky_unknown": "a Decky plugin",
   "updates.mako.kind.none": "no install",
   "updates.mako.incomplete": "incomplete",
+  "updates.mako.pluginOnly": "its Renderer is not installed",
+  "updates.mako.idlePlugin": "{plugin} is installed but has not installed a Renderer, so this tool can install and update it. If you later use that plugin's own install button, it replaces the copy installed here.",
   "updates.mako.plugin.mako_decky": "MAKO Decky",
   "updates.mako.plugin.decky_multi_frame_gen": "Decky Framegen",
   "updates.mako.plugin.unknown": "a Decky plugin",

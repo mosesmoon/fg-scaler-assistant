@@ -1529,7 +1529,7 @@ pub fn game_dto(
 
 /// True when any MAKO Renderer install (standalone, system package or Decky) is present.
 pub fn mako_installed(env: &ServiceEnv) -> bool {
-    !fgsa_mako::install::detect(&env.mako_env(), None).is_empty()
+    fgsa_mako::install::detect(&env.mako_env(), None).has_renderer()
 }
 
 /// The list header from a scan and its assembled games.

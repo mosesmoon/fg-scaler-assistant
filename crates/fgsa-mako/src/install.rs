@@ -294,6 +294,22 @@ impl Detection {
     pub fn is_empty(&self) -> bool {
         self.installs.is_empty()
     }
+
+    /// True when a Renderer is actually installed: a standalone install, the
+    /// system package, or a Decky plugin's own payload. A Decky plugin folder
+    /// without a payload is listed in [`Detection::installs`] but is no
+    /// Renderer.
+    pub fn has_renderer(&self) -> bool {
+        self.installs.iter().any(|install| {
+            !matches!(
+                install,
+                MakoInstall::DeckyManaged {
+                    payload_present: false,
+                    ..
+                }
+            )
+        })
+    }
 }
 
 fn is_version_token(text: &str) -> bool {
@@ -473,8 +489,9 @@ pub enum InstallPolicy {
         /// The installed version, when known.
         version: Option<String>,
     },
-    /// A Decky plugin manages the Renderer. Do not install a second copy and
-    /// warn about two managers.
+    /// A Decky plugin installed its own Renderer. Do not install a second copy
+    /// and warn about two managers. (A plugin folder without a Renderer does
+    /// not count: see [`idle_decky_plugin`].)
     ManagedByDecky {
         /// Which plugin.
         plugin: DeckyPlugin,
@@ -502,11 +519,19 @@ pub fn policy(detection: &Detection) -> InstallPolicy {
             version: version.clone(),
         };
     }
+    // A plugin folder alone manages nothing: only a plugin that installed its
+    // own Renderer (its payload exists, or it owns the active layer manifest)
+    // is a second manager. Without one this tool may install and update.
+    let decky_owns_layer = detection.ownership == Some(LayerOwner::Decky);
     let plugin = match decky {
-        Some(MakoInstall::DeckyManaged { plugin, .. }) => Some(*plugin),
+        Some(MakoInstall::DeckyManaged {
+            plugin,
+            payload_present,
+            ..
+        }) if *payload_present || decky_owns_layer => Some(*plugin),
         _ => None,
     };
-    if native.is_some() && (plugin.is_some() || detection.ownership == Some(LayerOwner::Decky)) {
+    if native.is_some() && (plugin.is_some() || decky_owns_layer) {
         return InstallPolicy::Conflict {
             plugin: plugin.unwrap_or(DeckyPlugin::Unknown),
             layer_owner: detection.ownership,
@@ -529,6 +554,21 @@ pub fn policy(detection: &Detection) -> InstallPolicy {
         }
         _ if detection.ownership == Some(LayerOwner::Unknown) => InstallPolicy::UnknownOwner,
         _ => InstallPolicy::CanInstall,
+    }
+}
+
+/// The Decky plugin that is installed without a Renderer of its own, when
+/// there is one. It does not stop this tool from installing or updating, but
+/// its own "Install MAKO Renderer" button would later replace the files this
+/// tool installed, so the UI warns about it.
+pub fn idle_decky_plugin(detection: &Detection) -> Option<DeckyPlugin> {
+    match detection.decky() {
+        Some(MakoInstall::DeckyManaged {
+            plugin,
+            payload_present: false,
+            ..
+        }) if detection.ownership != Some(LayerOwner::Decky) => Some(*plugin),
+        _ => None,
     }
 }
 

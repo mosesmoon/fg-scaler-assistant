@@ -553,7 +553,7 @@ fn decky_payload_without_a_plugin_folder_is_still_decky_managed() {
 }
 
 #[test]
-fn a_decky_plugin_without_a_renderer_blocks_installing() {
+fn a_decky_plugin_without_a_renderer_does_not_block_installing() {
     let sb = Sandbox::new();
     put(
         &sb.env.home.join("homebrew/plugins/Mako/plugin.json"),
@@ -568,10 +568,32 @@ fn a_decky_plugin_without_a_renderer_blocks_installing() {
             ..
         })
     ));
+    // Nothing of the plugin is installed, so there is nothing to protect.
+    assert_eq!(policy(&detection), InstallPolicy::CanInstall);
+    assert_eq!(idle_decky_plugin(&detection), Some(DeckyPlugin::MakoDecky));
+}
+
+#[test]
+fn a_standalone_install_next_to_an_idle_decky_plugin_can_be_updated() {
+    let sb = Sandbox::new();
+    make_native(&sb, "5.0.0");
+    put(
+        &sb.env.home.join("homebrew/plugins/Mako/plugin.json"),
+        b"{}",
+    );
+    let detection = detect(&sb.env, None);
     assert!(matches!(
         policy(&detection),
-        InstallPolicy::ManagedByDecky { .. }
+        InstallPolicy::CanUpdate { .. }
     ));
+    assert_eq!(idle_decky_plugin(&detection), Some(DeckyPlugin::MakoDecky));
+}
+
+#[test]
+fn a_decky_plugin_with_its_renderer_is_not_idle() {
+    let sb = Sandbox::new();
+    make_decky(&sb, Some("Mako"), "5.0.0");
+    assert_eq!(idle_decky_plugin(&detect(&sb.env, None)), None);
 }
 
 #[test]

@@ -537,17 +537,21 @@ fn enable_refuses_a_system_package() {
 
 #[test]
 fn enable_refuses_when_a_decky_plugin_manages_mako() {
+    // A plugin that installed its own Renderer (its launcher exists) is a
+    // second manager, whichever plugin it is, and so is a Decky payload
+    // without a plugin folder.
     let sb = Sb::new();
     put(&sb.home().join("homebrew/plugins/Mako/plugin.json"), b"{}");
+    put(&sb.env.prefix().join("bin/mako-run"), b"#!/bin/bash\n");
     assert!(matches!(
         refused(&sb, |_| out(0, "", "")),
         RemotePlayError::ManagedByDecky {
             plugin: DeckyPlugin::MakoDecky
         }
     ));
-    // Decky MultiFrameGen too, and a Decky payload without a plugin folder.
     let sb = Sb::new();
     fs::create_dir_all(sb.home().join("homebrew/plugins/Decky MultiFrameGen")).unwrap();
+    put(&sb.env.prefix().join("bin/mako-run"), b"#!/bin/bash\n");
     assert!(matches!(
         refused(&sb, |_| out(0, "", "")),
         RemotePlayError::ManagedByDecky {
@@ -562,6 +566,15 @@ fn enable_refuses_when_a_decky_plugin_manages_mako() {
             plugin: DeckyPlugin::Unknown
         }
     ));
+}
+
+#[test]
+fn a_decky_plugin_without_its_own_renderer_does_not_block_enabling() {
+    let sb = Sb::new();
+    put(&sb.home().join("homebrew/plugins/Mako/plugin.json"), b"{}");
+    let calls = Calls::default();
+    let runner = scripted(&calls, |_| out(0, "", ""));
+    assert!(rp::enable(&sb.env, &runner).is_ok());
 }
 
 #[test]

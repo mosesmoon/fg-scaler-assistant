@@ -96,6 +96,8 @@ export default {
   "updates.mako.kind.decky_unknown": "某個 Decky 外掛",
   "updates.mako.kind.none": "沒有安裝",
   "updates.mako.incomplete": "不完整",
+  "updates.mako.pluginOnly": "尚未安裝它的 Renderer",
+  "updates.mako.idlePlugin": "{plugin}已安裝，但沒有安裝 Renderer，所以可以由本工具安裝與更新。之後若改用該外掛自己的安裝按鈕，會蓋掉這裡安裝的這一份。",
   "updates.mako.plugin.mako_decky": "MAKO Decky",
   "updates.mako.plugin.decky_multi_frame_gen": "Decky Framegen",
   "updates.mako.plugin.unknown": "某個 Decky 外掛",

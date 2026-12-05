@@ -1548,6 +1548,26 @@ fn status_of_a_machine_without_mako() {
 }
 
 #[test]
+fn a_decky_plugin_without_its_renderer_leaves_mako_installable() {
+    // The MAKO Decky plugin folder exists, but it never installed its Renderer.
+    let fx = Fx::new();
+    write(fx.home().join("homebrew/plugins/Mako/plugin.json"), b"{}");
+    let (mut service, _) = fx.service();
+    service.set_mako_component(Some(component("5.5.0", true)));
+    let status = service.mako_status();
+    assert!(!status.installed);
+    assert_eq!(status.policy, MakoPolicy::CanInstall);
+    assert_eq!(
+        status.update,
+        MakoUpdate::NotInstalled { can_install: true }
+    );
+    // The plugin is still listed, as not complete, so the UI can warn about it.
+    assert_eq!(status.installs.len(), 1);
+    assert_eq!(status.installs[0].kind, MakoInstallKind::DeckyMako);
+    assert!(!status.installs[0].complete);
+}
+
+#[test]
 fn status_reports_the_installed_version_its_capabilities_and_the_update() {
     let mut fx = Fx::new();
     fx.witcher();

@@ -409,3 +409,10 @@ G1（UI/UX 設計審核）：**已核准（2026-11-30）**。使用者回覆「�
 - **整合關卡通過**：Rust 1362、桌面 562、Decky 162、UI 161、Decky Python 45；後端自我檢查 86 個方法。升級紀錄：無。
 - **未驗證**：以上全部未在真實的 MAKO 5.5、Steam、Steam Runtime 容器或 Decky 上執行。
 - **另外發現**：每日上游檢查排程自 12/1 起失敗，原因是 repo 設定不允許 GitHub Actions 建立 PR（更新內容已在 `upstream-update` 分支）；需使用者到 repo 設定開啟。
+
+### 「由 Decky 管理」判定修正（協調者，2026-12-05）
+使用者實機回報：只裝了 MAKO Decky 2.0.0 外掛資料夾、它的 Renderer 從未安裝，本工具卻顯示「由系統管理」且不給安裝。使用者核准放寬原決策（「偵測到 MAKO Decky 只使用、不覆蓋」）如下：
+- 只有外掛資料夾、沒有它的 payload，且圖層不屬於 Decky：不算第二個管理者，政策回到 `CanInstall`／`CanUpdate`；`mako_status().installed` 與 `mako_installed` 改用 `Detection::has_renderer()`（先前只要偵測到外掛就當成已安裝）。Remote Play 的檢查同步放寬（上游 CLI 本來就不看外掛資料夾）。
+- 外掛已裝自己的 Renderer：維持只使用、不覆蓋；與獨立安裝並存仍判定為衝突。
+- 介面：Decky 管理時標籤改為「由 Decky 外掛管理」（桌面與 Decky 更新頁）；只有外掛時顯示提示「之後若用該外掛自己的安裝按鈕會蓋掉這一份」，偵測列寫「尚未安裝它的 Renderer」。
+- 已用使用者機器的真實狀態呼叫唯讀的 `mako.status` 確認：`can_install`、未安裝、可安裝 5.5.0。實際安裝仍未執行。
