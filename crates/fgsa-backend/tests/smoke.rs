@@ -72,6 +72,8 @@ fn samples(out_dir: &str) -> BTreeMap<&'static str, Value> {
             "mako.uninstall",
             json!({ "purge_configuration": false, "task_id": "smoke" }),
         ),
+        ("mako.fg_shaders", none.clone()),
+        ("mako.prepare_fg_shaders", none.clone()),
         ("mako.enable", game.clone()),
         (
             "mako.disable",
@@ -84,6 +86,7 @@ fn samples(out_dir: &str) -> BTreeMap<&'static str, Value> {
             "mako.apply_settings",
             json!({ "id": GAME, "power_set": "base", "values": { "multiplier": 2 } }),
         ),
+        ("mako.reset_settings", game.clone()),
         ("mako.runtime", none.clone()),
         ("mako.shaders", game.clone()),
         ("mako.set_shaders", json!({ "id": GAME, "enabled": [] })),

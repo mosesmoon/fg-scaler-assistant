@@ -1,6 +1,6 @@
 // Fake backend of the `mako` area: the settings schema (every field kind and rule kind), the values
 // of the three setting sets, apply with the backend's validation errors, and the shader catalogue.
-// Owns `mako.settings`, `mako.apply_settings`, `mako.shaders`, `mako.set_shaders`,
+// Owns `mako.settings`, `mako.apply_settings`, `mako.reset_settings`, `mako.shaders`, `mako.set_shaders`,
 // `mako.set_shader_params` only (`mako.enable` / `disable` / `import` / `status` belong to another area).
 
 import { api } from "@fgsa/ui";
@@ -296,6 +296,19 @@ const fixture: DevFixture = ({ games }) => {
       }
       const restart = changed.some((key) => makoSchema.some((entry) => entry.fields.some((candidate) => candidate.id === key && candidate.needs_restart)));
       return { profile: profileOf(id), power_set, changed, needs_restart: restart };
+    },
+    "mako.reset_settings": ({ id }) => {
+      const state = stateOf(id);
+      const defaults = profileDefaults();
+      const changed = Object.keys(defaults).filter((key) => state.base[key] !== defaults[key]);
+      const removed = state.handheld !== null || state.docked !== null;
+      const cleared = state.enabled.length > 0;
+      state.base = defaults;
+      state.handheld = null;
+      state.docked = null;
+      state.enabled = [];
+      const restart = changed.some((key) => makoSchema.some((entry) => entry.fields.some((candidate) => candidate.id === key && candidate.needs_restart)));
+      return { profile: profileOf(id), changed, power_sets_removed: removed, shaders_cleared: cleared, needs_restart: restart };
     },
     "mako.shaders": ({ id }) => shadersOf(stateOf(id)),
     "mako.set_shaders": ({ id, enabled }) => {

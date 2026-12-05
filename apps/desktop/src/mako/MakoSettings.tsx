@@ -38,7 +38,7 @@ export function MakoSettings({ game, onChanged }: { game: GameDto; onChanged(): 
   return <Editor key={game.id} game={game} onChanged={onChanged} />;
 }
 
-type Notice = { kind: "applied"; restart: boolean } | { kind: "nothing" };
+type Notice = { kind: "applied"; restart: boolean } | { kind: "nothing" } | { kind: "reset"; restart: boolean };
 
 function Editor({ game, onChanged }: { game: GameDto; onChanged(): void }) {
   const msg = useMessages();
@@ -59,6 +59,9 @@ function Editor({ game, onChanged }: { game: GameDto; onChanged(): void }) {
   const [applying, setApplying] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [blocked, setBlocked] = useState<PowerSetId | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const [resetError, setResetError] = useState<string | undefined>(undefined);
 
   const sections = data?.sections;
   const base = useMemo(() => (data && sections ? shownValues(data.values, sections) : {}), [data, sections]);
@@ -143,6 +146,25 @@ function Editor({ game, onChanged }: { game: GameDto; onChanged(): void }) {
     }
   }
 
+  /** Puts the game's profile back to the defaults; the panel reloads and the staged edits are dropped. */
+  async function reset(): Promise<void> {
+    if (resetting) return;
+    setResetting(true);
+    setResetError(undefined);
+    try {
+      const result = await client.call("mako.reset_settings", { id: game.id });
+      await Promise.all([settings.refetch(), shaderRpc.refetch()]);
+      discard();
+      setNotice({ kind: "reset", restart: result.needs_restart });
+      onChanged();
+    } catch (failure) {
+      setResetError(errorText(failure));
+    } finally {
+      setResetting(false);
+      setConfirmReset(false);
+    }
+  }
+
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && count > 0 && !applying) {
       event.preventDefault();
@@ -175,6 +197,9 @@ function Editor({ game, onChanged }: { game: GameDto; onChanged(): void }) {
           onBlocked={setBlocked}
         />
         <Tag kind="neutral" label={msg("mako.profile", { name: data.profile })} />
+        <Button size="sm" variant="ghost" icon="refresh" data-testid="mako-reset" disabled={applying || resetting} onClick={() => setConfirmReset(true)}>
+          {msg("mako.reset.action")}
+        </Button>
       </div>
       <p className="mako-intro">{msg("mako.intro", { name: data.profile })}</p>
       {game.running ? (
@@ -187,9 +212,21 @@ function Editor({ game, onChanged }: { game: GameDto; onChanged(): void }) {
           icon="check-c"
           dismissible
           onDismiss={() => setNotice(null)}
-          title={notice.kind === "nothing" ? msg("mako.applied.nothing") : notice.restart ? msg("mako.applied.restart") : msg("mako.applied.live")}
+          title={
+            notice.kind === "nothing"
+              ? msg("mako.applied.nothing")
+              : notice.kind === "reset"
+                ? msg("mako.reset.done")
+                : notice.restart
+                  ? msg("mako.applied.restart")
+                  : msg("mako.applied.live")
+          }
+          body={notice.kind === "reset" && notice.restart ? msg("mako.applied.restart") : undefined}
           data-testid="mako-notice"
         />
+      ) : null}
+      {resetError ? (
+        <Banner tone="danger" title={msg("mako.reset.failed")} body={resetError} dismissible onDismiss={() => setResetError(undefined)} data-testid="mako-reset-error" />
       ) : null}
       {settings.error ? <Banner tone="warn" title={errorText(settings.error)} action={<Button size="sm" onClick={() => void settings.refetch()}>{msg("action.retry")}</Button>} /> : null}
 
@@ -254,6 +291,20 @@ function Editor({ game, onChanged }: { game: GameDto; onChanged(): void }) {
         ]}
       >
         {msg("mako.switch.body", { count, target: blocked ? msg(`power.${blocked}`) : "" })}
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={confirmReset}
+        onClose={() => setConfirmReset(false)}
+        title={msg("mako.reset.title", { profile: data.profile })}
+        icon="refresh"
+        tone="warning"
+        actions={[
+          { label: msg("action.cancel"), default: true, onClick: () => setConfirmReset(false) },
+          { label: msg("mako.reset.confirm"), variant: "remove", loading: resetting, onClick: () => void reset() },
+        ]}
+      >
+        {msg("mako.reset.body", { profile: data.profile })}
       </ConfirmDialog>
     </div>
   );

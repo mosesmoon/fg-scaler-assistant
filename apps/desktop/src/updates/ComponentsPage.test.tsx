@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@fgsa/ui";
@@ -6,6 +6,7 @@ import { ComponentsPage } from "../pages/ComponentsPage";
 import { deferred, methodsCalled } from "../test/helpers";
 import { outdatedGames, renderPage, setMakoScenario, transportFor, updatesDev } from "./testkit";
 import type { MakoScenario } from "../dev-fixtures/updates";
+import { fgShaderTiming } from "./FgShaders";
 
 const picker = vi.hoisted(() => ({ pickFolder: vi.fn(async (): Promise<string | null> => null), canPickFolder: vi.fn(() => false) }));
 vi.mock("../platform", async (importOriginal) => ({ ...(await importOriginal<typeof import("../platform")>()), ...picker }));
@@ -104,6 +105,100 @@ describe("MAKO Renderer: the action each policy allows", () => {
     await open(transport);
     const create = await within(await screen.findByRole("group", { name: "MAKO Renderer" })).findByRole("button", { name: "Create configuration" });
     expect(create).toBeEnabled();
+  });
+});
+
+describe("MAKO FG shaders (MAKO Renderer 5.5 and later)", () => {
+  const original = { ...fgShaderTiming };
+  afterEach(() => Object.assign(fgShaderTiming, original));
+  const fgLine = () => within(makoRow()).queryByTestId("mako-fg-shaders");
+
+  it("is not shown without a Renderer or below generation 5.5", async () => {
+    for (const scenario of ["can_install", "can_update", "up_to_date", "system_package"] as const) {
+      const transport = await makoIn(scenario);
+      expect(fgLine(), scenario).toBeNull();
+      expect(methodsCalled(transport)).not.toContain("mako.fg_shaders");
+      cleanup();
+    }
+  });
+
+  it("says Not prepared with a Prepare button, starts the preparation and follows it to Ready", async () => {
+    fgShaderTiming.pollMs = 20;
+    const user = userEvent.setup();
+    const transport = transportFor();
+    setMakoScenario(transport, "current");
+    updatesDev(transport).fgAdvance = true;
+    await open(transport);
+    const line = await within(makoRow()).findByTestId("mako-fg-shaders");
+    expect(line).toHaveTextContent("MAKO FG shaders: Not prepared");
+    await user.click(within(line).getByRole("button", { name: "Prepare" }));
+    expect(transport.calls.filter((call) => call.method === "mako.prepare_fg_shaders")).toHaveLength(1);
+    await waitFor(() => expect(fgLine()).toHaveTextContent(/MAKO FG shaders: Preparing \(\d of 4\)/));
+    expect(within(fgLine() as HTMLElement).queryByRole("button")).toBeNull();
+    await waitFor(() => expect(fgLine()).toHaveTextContent("MAKO FG shaders: Ready"));
+  });
+
+  it("shows the reason of a failure with Retry, and Retry starts it again", async () => {
+    const user = userEvent.setup();
+    const transport = transportFor();
+    setMakoScenario(transport, "current");
+    updatesDev(transport).fgShaders = { state: "failed", completed_steps: 1, total_steps: 4, seconds: 2.5, finished_at: 5, error: "device lost" };
+    await open(transport);
+    const line = await within(makoRow()).findByTestId("mako-fg-shaders");
+    expect(line).toHaveTextContent("MAKO FG shaders: Failed (device lost)");
+    await user.click(within(line).getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(fgLine()).toHaveTextContent("Preparing (0 of 4)"));
+  });
+
+  it("shows the progress of a preparation that is already running, without a button", async () => {
+    const transport = transportFor();
+    setMakoScenario(transport, "current");
+    updatesDev(transport).fgShaders = { state: "preparing", completed_steps: 2, total_steps: 4, seconds: null, finished_at: null, error: null };
+    await open(transport);
+    const line = await within(makoRow()).findByTestId("mako-fg-shaders");
+    expect(line).toHaveTextContent("MAKO FG shaders: Preparing (2 of 4)");
+    expect(within(line).queryByRole("button")).toBeNull();
+  });
+
+  it("offers Prepare when ready and nothing when this build has no MAKO FG", async () => {
+    const transport = transportFor();
+    setMakoScenario(transport, "current");
+    updatesDev(transport).fgShaders = { state: "ready", completed_steps: 4, total_steps: 4, seconds: 3, finished_at: 9, error: null };
+    await open(transport);
+    expect(await within(makoRow()).findByTestId("mako-fg-shaders")).toHaveTextContent("MAKO FG shaders: Ready");
+    expect(within(fgLine() as HTMLElement).getByRole("button", { name: "Prepare" })).toBeEnabled();
+    cleanup();
+    const other = transportFor();
+    setMakoScenario(other, "current");
+    updatesDev(other).fgShaders = { state: "unavailable", completed_steps: 0, total_steps: 0, seconds: null, finished_at: null, error: "no MAKO FG support" };
+    await open(other);
+    expect(await within(makoRow()).findByTestId("mako-fg-shaders")).toHaveTextContent("Not supported by this build of MAKO Renderer");
+  });
+
+  it("says when the preparation could not be started", async () => {
+    const user = userEvent.setup();
+    const transport = transportFor();
+    setMakoScenario(transport, "current");
+    updatesDev(transport).fgPrepareFails = true;
+    await open(transport);
+    const line = await within(makoRow()).findByTestId("mako-fg-shaders");
+    await user.click(within(line).getByRole("button", { name: "Prepare" }));
+    expect(await within(makoRow()).findByRole("alert")).toHaveTextContent("could not be started");
+    cleanup();
+    const refused = transportFor();
+    setMakoScenario(refused, "current");
+    updatesDev(refused).fgPrepare = "needs_newer_renderer";
+    await open(refused);
+    await user.click(within(await within(makoRow()).findByTestId("mako-fg-shaders")).getByRole("button", { name: "Prepare" }));
+    expect(await within(makoRow()).findByTestId("mako-fg-shaders")).toHaveTextContent("could not be started");
+  });
+
+  it("is worded in Traditional Chinese", async () => {
+    const transport = transportFor();
+    setMakoScenario(transport, "current");
+    updatesDev(transport).fgShaders = { state: "preparing", completed_steps: 1, total_steps: 4, seconds: null, finished_at: null, error: null };
+    await open(transport, "zh-TW");
+    expect(await within(makoRow()).findByTestId("mako-fg-shaders")).toHaveTextContent("MAKO 補幀著色器：準備中（1／4）");
   });
 });
 

@@ -1033,7 +1033,7 @@ impl Service {
     }
 
     /// The directory MAKO expects the bundled shader sources in.
-    fn shader_dir(&self) -> PathBuf {
+    pub(crate) fn shader_dir(&self) -> PathBuf {
         self.env
             .mako_env()
             .prefix()

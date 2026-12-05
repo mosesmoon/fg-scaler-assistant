@@ -27,6 +27,7 @@ use fgsa_mako::config::{
     self, CommandRunner, ConfValue, DEFAULT_PROFILE_NAME, GameKey, GameProfile, HostRunner,
     MakoConfig, MakoConfigError,
 };
+use fgsa_mako::fg_shaders::{self, PreparationState};
 use fgsa_mako::install::{
     self, ConfigStatus, DeckyPlugin, Detection, HostCommandRunner, InstallPolicy, MakoInstall,
     MakoInstallError,
@@ -36,6 +37,8 @@ use fgsa_mako::runtime::{self, RunningGame, RuntimeSummary};
 use fgsa_mako::settings::{
     self, Field, FieldKind, Generation, Section, SettingError, SettingValue, Values,
 };
+use fgsa_mako::shader_params;
+use fgsa_mako::shaders::{self, ShaderError};
 use fgsa_mako::update::{
     self, ConfigInit, ConfigInitError, ManagedBy, UpdateError, UpdateProgress, UpdateStatus,
 };
@@ -123,6 +126,9 @@ pub enum MakoError {
     /// A value was rejected before anything was written.
     #[error(transparent)]
     Settings(#[from] SettingError),
+    /// The profile's shaders could not be switched off (the profile is back as it was).
+    #[error(transparent)]
+    Shaders(#[from] ShaderError),
     /// This tool already manages MAKO for the game.
     #[error("MAKO is already managed for {0}")]
     AlreadyManaged(GameId),
@@ -537,6 +543,68 @@ impl From<&Result<ConfigInit, ConfigInitError>> for MakoInitialConfig {
     }
 }
 
+/// Where the preparation of MAKO FG's shaders stands (5.5+).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export, export_to = "../../../packages/ui/src/generated/")]
+pub enum MakoFgShaderState {
+    /// No usable record: the shaders compile at the next game launch.
+    NotPrepared,
+    /// A preparation is running.
+    Preparing,
+    /// The shaders are prepared.
+    Ready,
+    /// The last preparation failed.
+    Failed,
+    /// This Renderer build has no MAKO FG support.
+    Unavailable,
+}
+
+impl From<PreparationState> for MakoFgShaderState {
+    fn from(state: PreparationState) -> Self {
+        match state {
+            PreparationState::NotPrepared => MakoFgShaderState::NotPrepared,
+            PreparationState::Preparing => MakoFgShaderState::Preparing,
+            PreparationState::Ready => MakoFgShaderState::Ready,
+            PreparationState::Failed => MakoFgShaderState::Failed,
+            PreparationState::Unavailable => MakoFgShaderState::Unavailable,
+        }
+    }
+}
+
+/// The saved preparation of MAKO FG's shaders.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../packages/ui/src/generated/")]
+pub struct MakoFgShadersDto {
+    /// Where it stands.
+    pub state: MakoFgShaderState,
+    /// Steps done.
+    pub completed_steps: u32,
+    /// Steps in all.
+    pub total_steps: u32,
+    /// How long the last finished preparation took.
+    pub seconds: Option<f64>,
+    /// When it finished (Unix seconds).
+    #[ts(type = "number | null")]
+    pub finished_at: Option<u64>,
+    /// What failed, in the Renderer's own words (for `failed` and `unavailable`).
+    pub error: Option<String>,
+}
+
+/// What asking for a preparation of MAKO FG's shaders did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+#[ts(export, export_to = "../../../packages/ui/src/generated/")]
+pub enum MakoFgShaderStart {
+    /// `mako-cli prepare-mako-fg` was started in the background (it returns at once when the
+    /// record already matches the install, or when another preparation is running).
+    Started,
+    /// `mako-cli` was not found: MAKO Renderer is not installed.
+    NotInstalled,
+    /// The installed Renderer is older than 5.5 and has no shader preparation.
+    NeedsNewerRenderer,
+}
+
 /// What installing or updating the Renderer did.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "../../../packages/ui/src/generated/")]
@@ -704,6 +772,22 @@ pub struct MakoSettingsApplied {
     pub power_set: settings::PowerSet,
     /// The profile keys whose value changed (empty: nothing was written).
     pub changed: Vec<String>,
+    /// Some changed setting takes effect at the next game start.
+    pub needs_restart: bool,
+}
+
+/// What [`Service::mako_reset_settings`] did.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../packages/ui/src/generated/")]
+pub struct MakoSettingsReset {
+    /// The profile reset.
+    pub profile: String,
+    /// The profile keys whose value changed or that were added.
+    pub changed: Vec<String>,
+    /// The profile's separate `handheld`/`docked` settings were removed.
+    pub power_sets_removed: bool,
+    /// Shaders of the profile were switched off (their registrations and parameters stay).
+    pub shaders_cleared: bool,
     /// Some changed setting takes effect at the next game start.
     pub needs_restart: bool,
 }
@@ -1063,11 +1147,56 @@ impl Service {
             self.mako_backends.installer.as_ref(),
             progress,
         )?;
+        // Compile MAKO FG's shaders now rather than at the first game launch. The install is
+        // done whatever happens here.
+        match self.mako_prepare_fg_shaders() {
+            Ok(MakoFgShaderStart::Started) => {
+                log::info!("MAKO FG shader preparation started after the install");
+            }
+            Ok(other) => {
+                log::info!("MAKO FG shader preparation not started after the install: {other:?}");
+            }
+            Err(error) => {
+                log::warn!("could not start MAKO FG shader preparation: {error}");
+            }
+        }
         Ok(MakoInstallReport {
             from: version_text(report.from.as_ref()),
             to: report.to.to_string(),
             config: (&report.config).into(),
         })
+    }
+
+    /// The saved preparation of MAKO FG's shaders (`prepared.json` in the shared cache below the
+    /// user's home). A missing, damaged or interrupted record is `not_prepared`.
+    pub fn mako_fg_shaders(&self) -> MakoFgShadersDto {
+        let status = fg_shaders::read_status(&self.env.home);
+        MakoFgShadersDto {
+            state: status.state.into(),
+            completed_steps: status.completed_steps,
+            total_steps: status.total_steps,
+            seconds: status.seconds,
+            finished_at: status.finished_at,
+            error: status.error,
+        }
+    }
+
+    /// Starts `mako-cli prepare-mako-fg --background` of the installed Renderer, detached: it
+    /// compiles MAKO FG's shaders into the cache the games share and returns at once when the
+    /// record already matches the install or another preparation runs. Does not wait for it.
+    /// Starts nothing without `mako-cli` or below generation 5.5. A program that cannot be
+    /// started is [`MakoError::Host`].
+    pub fn mako_prepare_fg_shaders(&self) -> Result<MakoFgShaderStart, MakoError> {
+        let Some(cli) = mako_launch::find_mako_cli(&self.env.home, &path_dirs(&self.env)) else {
+            return Ok(MakoFgShaderStart::NotInstalled);
+        };
+        let generation = installed_version(&self.mako_detect()).map(|version| version.generation());
+        if !generation.is_some_and(fg_shaders::supported) {
+            return Ok(MakoFgShaderStart::NeedsNewerRenderer);
+        }
+        self.actions
+            .spawn(&fg_shaders::prepare_argv(&cli, &self.env.home))?;
+        Ok(MakoFgShaderStart::Started)
     }
 
     /// Removes the standalone Renderer with its own uninstaller. Profiles and MAKO's
@@ -1545,6 +1674,60 @@ impl Service {
         Ok(applied(changed))
     }
 
+    /// Puts the game's own profile back to the defaults, as MAKO Decky's "reset profile" does:
+    /// every setting this tool owns for the installed generation is written with its default
+    /// (explicitly, as [`Service::mako_apply_settings`] pins a value the user sets), the
+    /// separate `handheld`/`docked` tables are removed and the profile's shaders are switched
+    /// off. The profile's name and process matches, keys this tool does not know, the shaders'
+    /// registrations and parameters, the global section and the other profiles stay.
+    ///
+    /// Saved through MAKO's validator like every other write (the configuration is put back
+    /// when MAKO rejects it) and put back as well when the shaders cannot be switched off.
+    pub fn mako_reset_settings(&mut self, id: &GameId) -> Result<MakoSettingsReset, MakoError> {
+        let game = self
+            .game(id)
+            .cloned()
+            .ok_or_else(|| MakoError::UnknownGame(id.clone()))?;
+        let mut config = self.open_mako_config(None)?;
+        let profile = game_profile(&config, &game)?;
+        let generation = installed_version(&self.mako_detect())
+            .map_or(Generation::V4_0, |version| version.generation());
+        let backup = ConfigBackup::take(&config);
+        let reset = config.reset_profile(&profile.name, reset_values(generation))?;
+        if !reset.changed.is_empty() || reset.removed_power_sets {
+            config.save()?;
+        }
+        let conf_path =
+            shader_params::profile_conf_path(&config, &profile.name, &self.env.dirs.config_home);
+        let shaders_cleared = match self.clear_profile_shaders(&conf_path) {
+            Ok(cleared) => cleared,
+            Err(error) => {
+                backup.restore();
+                return Err(error.into());
+            }
+        };
+        Ok(MakoSettingsReset {
+            needs_restart: reset
+                .changed
+                .iter()
+                .any(|key| settings::field(key).is_some_and(|field: &Field| field.needs_restart)),
+            profile: profile.name,
+            changed: reset.changed,
+            power_sets_removed: reset.removed_power_sets,
+            shaders_cleared,
+        })
+    }
+
+    /// Switches off the enabled shaders of a vkBasalt config (the other entries of its
+    /// `effects` line, the registrations and the parameters stay). False when none was on.
+    fn clear_profile_shaders(&self, conf_path: &Path) -> Result<bool, ShaderError> {
+        if shaders::enabled(conf_path)?.is_empty() {
+            return Ok(false);
+        }
+        shaders::set_enabled(conf_path, &self.shader_dir(), &[] as &[&str])?;
+        Ok(true)
+    }
+
     // ---- running games ----------------------------------------------------------------------
 
     /// What MAKO is doing in each running game of the last scan, for the 3-second poll: Steam
@@ -1683,6 +1866,24 @@ fn effective_values(config: &MakoConfig, profile: &str, set: settings::PowerSet)
             settings::effective_values_over(&default, &own, Some(&table))
         }
     }
+}
+
+/// What a reset writes into a profile: the default of every setting this tool owns that a
+/// renderer of `generation` has. The model picker is virtual; the keys behind it exist from 5.0.
+fn reset_values(generation: Generation) -> Vec<(String, ConfValue)> {
+    let mut keys: Vec<&str> = schema_for(generation)
+        .iter()
+        .flat_map(|section| section.fields.iter().map(|field| field.id))
+        .filter(|id| *id != settings::FG_MODEL_KEY)
+        .collect();
+    keys.push("frame_generation_enabled");
+    if generation >= Generation::V5_0 {
+        keys.extend(["frame_generation_model", "performance_mode"]);
+    }
+    let defaults = settings::defaults();
+    keys.into_iter()
+        .filter_map(|key| Some((key.to_owned(), conf_value(defaults.get(key)?))))
+        .collect()
 }
 
 /// The schema without the fields a renderer of `generation` does not have.

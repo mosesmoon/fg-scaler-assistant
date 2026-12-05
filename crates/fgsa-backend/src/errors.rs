@@ -588,6 +588,7 @@ impl From<MakoError> for RpcError {
             }
             MakoError::NoPowerSets => RpcError::new(ErrorCode::NoPowerSets),
             MakoError::Settings(error) => setting_error(error),
+            MakoError::Shaders(error) => shader_error(error),
             MakoError::AlreadyManaged(game) => {
                 RpcError::new(ErrorCode::AlreadyManaged).with("game", game)
             }
