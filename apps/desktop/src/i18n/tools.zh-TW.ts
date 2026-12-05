@@ -67,6 +67,14 @@ const messages = {
   "tools.remotePlay.disabled.steam_replaced_client": "Steam 已經自行換回用戶端",
   "tools.remotePlay.disabled.steam_replaced_clientBody": "Steam 更新時放回了它自己的用戶端，所以沒有需要還原的檔案。這項設定的檔案已清理。",
   "tools.remotePlay.disabled.nothing_to_remove": "沒有需要移除的項目",
+  "tools.remotePlay.steamUpdated": "Steam 更新了串流用戶端",
+  "tools.remotePlay.steamUpdatedBody": "Steam 把 MAKO 的包裝程式換成了較新的用戶端。請先結束所有串流，再按「重新套用」把設定放回去；也可以按「移除」。",
+  "tools.remotePlay.newerClient": "Steam 改用較新的串流用戶端",
+  "tools.remotePlay.newerClientBody": "設定還在舊的用戶端上。請先結束所有串流，再按「重新套用」把它移過去。",
+  "tools.remotePlay.reapply": "重新套用",
+  "tools.remotePlay.reapplied.unchanged": "不需要變更",
+  "tools.remotePlay.reapplied.moved_to_newer_client": "Remote Play 已改用 Steam 較新的用戶端",
+  "tools.remotePlay.reapplied.after_steam_update": "Steam 更新後已重新設定 Remote Play",
 
   // ---- 診斷 ----
   "tools.diag.title": "診斷",

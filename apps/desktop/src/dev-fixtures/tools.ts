@@ -48,6 +48,8 @@ const fixture: DevFixture = ({ transport, games }) => {
     running: [],
     profile_name: "Remote Play",
     conflict: false,
+    steam_updated: false,
+    newer_client: false,
     launcher: null,
     configuration: null,
     unsupported: null,
@@ -124,6 +126,12 @@ const fixture: DevFixture = ({ transport, games }) => {
         configuration: "/home/player/.config/mako/conf.toml",
       };
       return { client: "/home/player/.steam/steam/ubuntu12_32/steamui/streaming_client", launcher: remote.launcher ?? "", configuration: remote.configuration ?? "" };
+    },
+    "remote_play.reapply": () => {
+      if (remote.running.length > 0) throw api.makeRpcError("remote_play_failed", { reason: "stream_running", pids: remote.running });
+      const reason = remote.steam_updated ? "after_steam_update" : remote.newer_client ? "moved_to_newer_client" : "unchanged";
+      remote = { ...remote, conflict: false, steam_updated: false, newer_client: false };
+      return reason;
     },
     "remote_play.disable": () => {
       if (remote.running.length > 0) throw api.makeRpcError("remote_play_failed", { reason: "stream_running", pids: remote.running });

@@ -102,6 +102,7 @@ fn samples(out_dir: &str) -> BTreeMap<&'static str, Value> {
         ),
         ("remote_play.status", none.clone()),
         ("remote_play.enable", none.clone()),
+        ("remote_play.reapply", none.clone()),
         ("remote_play.disable", none.clone()),
         ("recording.get", game.clone()),
         ("recording.set", json!({ "id": GAME, "mode": null })),

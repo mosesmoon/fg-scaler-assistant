@@ -30,6 +30,16 @@ profile_name: string | null,
  */
 conflict: boolean, 
 /**
+ * MAKO 5.5: Steam replaced the wrapper with a newer client and the override can be
+ * installed over it again (the conflict is of that kind, and the reapply action fixes it).
+ */
+steam_updated: boolean, 
+/**
+ * MAKO 5.5: the wrapper sits in the older client directory while Steam launches the newer
+ * one; the reapply action moves it.
+ */
+newer_client: boolean, 
+/**
  * Launcher the wrapper starts.
  */
 launcher: string | null, 

@@ -8,6 +8,7 @@ export type FlatpakUndoReport = api.ResultOf<"flatpak.undo">;
 export type RemotePlayDto = api.ResultOf<"remote_play.status">;
 export type RemotePlayEnabled = api.ResultOf<"remote_play.enable">;
 export type RemotePlayDisabled = api.ResultOf<"remote_play.disable">;
+export type RemotePlayReapplied = api.ResultOf<"remote_play.reapply">;
 export type DiagnosticsDto = api.ResultOf<"diagnostics.run">;
 export type DiagnosticFinding = DiagnosticsDto["findings"][number];
 export type TakeoverResult = api.ResultOf<"tools.takeover">;

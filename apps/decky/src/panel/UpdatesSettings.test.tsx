@@ -161,7 +161,7 @@ function openSettings(extra: api.MockHandlers = {}) {
     "settings.get": () => settings(),
     "settings.set": (patch) => settings(patch as Partial<api.SettingsDto>),
     "app.gpu": () => ({ gpus: [], main: { vendor: "amd", family: null, name: "AMD Custom GPU 0932", apu: true, fsr4_pack: "igpu_rdna2" } }) as never,
-    "remote_play.status": () => ({ installed: false, managed: false, available: true, running: [], profile_name: null, conflict: false, launcher: null, configuration: null, unsupported: null, recorded: false }),
+    "remote_play.status": () => ({ installed: false, managed: false, available: true, running: [], profile_name: null, conflict: false, steam_updated: false, newer_client: false, launcher: null, configuration: null, unsupported: null, recorded: false }),
     "helixsr.status": () => helix({ folder: null, ready: false }),
     ...extra,
   });
@@ -202,7 +202,7 @@ describe("the settings page", () => {
   it("sets up and removes Remote Play for MAKO", async () => {
     let installed = false;
     const transport = openSettings({
-      "remote_play.status": () => ({ installed, managed: installed, available: true, running: [], profile_name: null, conflict: false, launcher: null, configuration: null, unsupported: null, recorded: installed }),
+      "remote_play.status": () => ({ installed, managed: installed, available: true, running: [], profile_name: null, conflict: false, steam_updated: false, newer_client: false, launcher: null, configuration: null, unsupported: null, recorded: installed }),
       "remote_play.enable": () => {
         installed = true;
         return { client: "c", launcher: "l", configuration: "x" };
@@ -220,8 +220,31 @@ describe("the settings page", () => {
     await waitFor(() => expect(callsTo(transport, "remote_play.disable")).toHaveLength(1));
   });
 
+  it("offers to reapply Remote Play after Steam updated its streaming client", async () => {
+    let updated = true;
+    const transport = openSettings({
+      "remote_play.status": () => ({ installed: !updated, managed: true, available: true, running: [], profile_name: null, conflict: updated, steam_updated: updated, newer_client: false, launcher: null, configuration: null, unsupported: null, recorded: true }),
+      "remote_play.reapply": () => {
+        updated = false;
+        return "after_steam_update";
+      },
+    });
+    expect(await screen.findByText("Steam updated its streaming client. End any stream, then reapply.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Reapply Remote Play" }));
+    await waitFor(() => expect(callsTo(transport, "remote_play.reapply")).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Reapply Remote Play" })).not.toBeInTheDocument());
+  });
+
+  it("does not offer to reapply a Remote Play setup this app did not make", async () => {
+    openSettings({
+      "remote_play.status": () => ({ installed: false, managed: true, available: true, running: [], profile_name: null, conflict: true, steam_updated: true, newer_client: false, launcher: null, configuration: null, unsupported: null, recorded: false }),
+    });
+    expect(await screen.findByText("Another MAKO plugin is also set up for Remote Play.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Reapply Remote Play" })).not.toBeInTheDocument();
+  });
+
   it("says why Remote Play cannot be set up", async () => {
-    openSettings({ "remote_play.status": () => ({ installed: false, managed: false, available: false, running: [], profile_name: null, conflict: false, launcher: null, configuration: null, unsupported: "flatpak_steam", recorded: false }) });
+    openSettings({ "remote_play.status": () => ({ installed: false, managed: false, available: false, running: [], profile_name: null, conflict: false, steam_updated: false, newer_client: false, launcher: null, configuration: null, unsupported: "flatpak_steam", recorded: false }) });
     expect(await screen.findByText("Not supported with Flatpak Steam")).toBeInTheDocument();
     expect(screen.getByRole("switch", { name: "Remote Play with MAKO" })).toBeDisabled();
   });
