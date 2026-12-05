@@ -38,6 +38,23 @@
 //! filled in. It is not compiled here (MAKO's CLI does that with the system
 //! interpreter); the interpreter check only runs the import probe MAKO uses.
 //!
+//! # MAKO 5.5: Steam's newer streaming client
+//!
+//! A Renderer that ships MAKO 5.5's `remote_play_core.py` (detected by the
+//! installed file, as 5.0 behaves differently) prefers
+//! `Steam/steamrt64/streaming_client`, which Steam runs inside the Steam
+//! Runtime container, over the legacy `Steam/ubuntu12_64/streaming_client`.
+//! The wrapper there starts with [`CONTAINER_LAUNCH_PROLOGUE`] (a POSIX shell
+//! prologue that starts the host Python through the host loader, and falls
+//! back to the verified original client without MAKO), the interpreter check
+//! runs through that loader, and `running_pids` also recognises a stream
+//! started through the loader. An override that exists is always managed in
+//! the directory it is in. [`reapply`] moves an override from the legacy
+//! client to the newer one, and installs it again over a newer client after
+//! Steam replaced the wrapper ([`RemotePlayStatus::steam_updated`]). For an
+//! older Renderer none of this applies: only the legacy client is used and a
+//! replaced wrapper stays a conflict to remove by hand.
+//!
 //! # Frame recording
 //!
 //! Recording is opt-in per launch: `MAKO_RECORD_FRAMES=1` (burst) or `=ring`
@@ -51,6 +68,7 @@ use std::fs::{self, File};
 use std::io::{self, Read};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Component, Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use fgsa_core::fsx::{self, FsError};
@@ -80,11 +98,66 @@ const MAX_RECORD_BYTES: usize = 4096;
 const STATE_VERSION: i64 = 3;
 const PYTHON: &str = "/usr/bin/python3";
 const PYTHON_PROBE: &str = "import fcntl, hashlib, tomllib; assert hasattr(hashlib, 'file_digest')";
+/// Steam's client directories, in the order MAKO 5.5 prefers them: current
+/// Steam starts Remote Play from `steamrt64` inside the Steam Runtime
+/// container, older clients from `ubuntu12_64`.
+const CLIENT_DIRECTORIES: [&str; 2] = ["steamrt64", "ubuntu12_64"];
+/// The directory whose entry point runs inside the container (the wrapper
+/// then starts with [`CONTAINER_LAUNCH_PROLOGUE`]).
+const CONTAINER_CLIENT_DIRECTORY: &str = "steamrt64";
+/// The host's x86-64 loader, through which the container entry point starts
+/// the host's Python (pressure-vessel exposes the host below `/run/host`).
+pub const HOST_LOADER: &str = "/lib64/ld-linux-x86-64.so.2";
+/// The host's library directories for that Python, in search order.
+pub const HOST_LIBRARIES: [&str; 3] = ["/usr/lib/x86_64-linux-gnu", "/usr/lib64", "/usr/lib"];
+/// The Python the container entry point and the activation check start.
+pub const HOST_PYTHON: &str = PYTHON;
+/// What the Renderer's `remote_play_core.py` mentions when it is MAKO 5.5's:
+/// only then does the CLI that stays beside this module's files know the
+/// `steamrt64` client, so only then are the 5.5 behaviours used.
+const CONTAINER_SUPPORT_MARKER: &[u8] = b"CONTAINER_CLIENT_DIRECTORY";
+/// The Renderer's own copy of the core, relative to the install prefix.
+const CORE_RELATIVE_PATH: &str = "share/mako-render/mako_remote_play/remote_play_core.py";
+const MAX_CORE_BYTES: u64 = 1024 * 1024;
 const PYTHON_TIMEOUT: Duration = Duration::from_secs(5);
 const FLATPAK_STEAM_DATA: &str = ".var/app/com.valvesoftware.Steam";
 const EXPERIMENT_MANIFEST: &str =
     ".local/share/vulkan/implicit_layer.d/VkLayer_MAKO_native_remote_play.json";
 const NO_EFFECTS: &str = "effects = none\n";
+
+/// POSIX sh prologue of the containerized entry point (`CONTAINER_LAUNCH_PROLOGUE`
+/// of MAKO 5.5's `remote_play_core.py`, byte for byte). Python reads it as a
+/// string literal. `sh` starts the host Python only after it proved it can run
+/// and otherwise launches the checksum-verified original without MAKO; every
+/// branch ends in `exec` or `exit`, so `sh` never reaches the Python body.
+pub const CONTAINER_LAUNCH_PROLOGUE: &str = r##"#!/bin/sh
+# MAKO_NATIVE_REMOTE_PLAY_OVERRIDE_V3
+''':'
+check="import fcntl, hashlib, tomllib; assert hasattr(hashlib, 'file_digest')"
+loader=/run/host/lib64/ld-linux-x86-64.so.2
+libraries=/run/host/usr/lib/x86_64-linux-gnu:/run/host/usr/lib64:/run/host/usr/lib
+python=/run/host/usr/bin/python3
+if [ -x "$loader" ] && [ -x "$python" ] &&
+        "$loader" --library-path "$libraries" "$python" -I -c "$check" >/dev/null 2>&1; then
+    exec "$loader" --library-path "$libraries" "$python" -I "$0" "$@"
+fi
+if [ -x /usr/bin/python3 ] && /usr/bin/python3 -I -c "$check" >/dev/null 2>&1; then
+    exec /usr/bin/python3 -I "$0" "$@"
+fi
+original="${0%/*}/streaming_client.mako-original"
+expected=
+if [ -f "$original.sha256" ]; then
+    IFS= read -r expected < "$original.sha256"
+fi
+actual=$(sha256sum "$original" 2>/dev/null) || actual=
+if [ -n "$expected" ] && [ "${actual%% *}" = "$expected" ]; then
+    echo "MAKO Renderer: Remote Play passthrough: host Python unavailable" >&2
+    exec "$original" "$@"
+fi
+echo "MAKO Renderer: Remote Play original validation failed: checksum mismatch" >&2
+exit 126
+'''
+"##;
 
 // ---------------------------------------------------------------------------
 // Types
@@ -194,6 +267,10 @@ pub enum RemotePlayError {
     /// The record names a path this module never writes.
     #[error("record names an unexpected path: {0}")]
     RecordInvalid(PathBuf),
+    /// There is nothing for [`reapply`] to do: the wrapper sits in the client
+    /// Steam launches, or Steam did not replace the client with a newer one.
+    #[error("Remote Play override needs no reapplying")]
+    NothingToReapply,
     /// A file operation failed.
     #[error(transparent)]
     Fs(#[from] FsError),
@@ -234,6 +311,16 @@ pub struct RemotePlayStatus {
     /// The wrapper is gone but a backup or checksum file remains (Steam
     /// replaced the client, or an earlier override left files behind).
     pub conflict: bool,
+    /// MAKO 5.5 only: a [`conflict`](Self::conflict) that [`reapply`] can
+    /// resolve. Steam replaced the wrapper with a newer client while the state
+    /// file, the checksum and the saved original are intact, and the new client
+    /// is a user-owned native executable that differs from that original (a
+    /// copy of the saved original, such as a manual restore, does not qualify).
+    pub steam_updated: bool,
+    /// MAKO 5.5 only: the wrapper is installed in a client directory Steam no
+    /// longer launches (`ubuntu12_64` after Steam moved to `steamrt64`);
+    /// [`reapply`] moves it.
+    pub newer_client: bool,
     /// Launcher recorded in the state file.
     pub launcher: Option<PathBuf>,
     /// Configuration recorded in the state file.
@@ -318,11 +405,13 @@ struct Paths {
 }
 
 impl Paths {
+    /// The paths of the client MAKO manages or, without an override, prefers.
     fn new(env: &MakoEnv) -> Self {
+        Self::for_client(env, select_client(env))
+    }
+
+    fn for_client(env: &MakoEnv, client: PathBuf) -> Self {
         let prefix = env.prefix();
-        let client = env
-            .home
-            .join(".local/share/Steam/ubuntu12_64/streaming_client");
         // MAKO's CLI keeps its state below `~/.config`, whatever XDG says.
         let state_dir = env.home.join(".config/mako-render");
         let conf = env.config_dir().join(CONF_FILE);
@@ -343,6 +432,65 @@ impl Paths {
             conf,
         }
     }
+
+    /// The entry point runs inside the Steam Runtime container.
+    fn containerized(&self) -> bool {
+        self.client
+            .parent()
+            .and_then(Path::file_name)
+            .is_some_and(|n| n == CONTAINER_CLIENT_DIRECTORY)
+    }
+}
+
+/// Steam's `streaming_client` of each directory, in preference order.
+fn candidate_clients(env: &MakoEnv) -> Vec<PathBuf> {
+    let steam = env.home.join(".local/share/Steam");
+    CLIENT_DIRECTORIES
+        .iter()
+        .map(|dir| steam.join(dir).join("streaming_client"))
+        .collect()
+}
+
+/// The legacy client, where MAKO 5.0 and a Steam without `steamrt64` put it.
+fn legacy_client(env: &MakoEnv) -> PathBuf {
+    env.home
+        .join(".local/share/Steam/ubuntu12_64/streaming_client")
+}
+
+/// The Renderer's own `remote_play_core.py` knows the `steamrt64` client
+/// (MAKO 5.5). For an older install every 5.5 behaviour stays off, since its
+/// CLI would not find what 5.5 handling put in `steamrt64`.
+fn supports_container_client(env: &MakoEnv) -> bool {
+    let core = env.prefix().join(CORE_RELATIVE_PATH);
+    is_regular(&core)
+        && fs::metadata(&core).is_ok_and(|m| m.len() <= MAX_CORE_BYTES)
+        && fs::read(&core).is_ok_and(|bytes| contains(&bytes, CONTAINER_SUPPORT_MARKER))
+}
+
+/// The client Steam launches: `steamrt64` when it ships one there (or an
+/// override already replaced it), else the legacy client.
+fn preferred_client(env: &MakoEnv) -> PathBuf {
+    if supports_container_client(env)
+        && let Some(client) = candidate_clients(env)
+            .into_iter()
+            .find(|c| is_native_client(c) || has_marker(c))
+    {
+        return client;
+    }
+    legacy_client(env)
+}
+
+/// Keeps managing an existing override (the client whose backup or checksum
+/// exists); otherwise the preferred client.
+fn select_client(env: &MakoEnv) -> PathBuf {
+    candidate_clients(env)
+        .into_iter()
+        .find(|client| {
+            [".mako-original", ".mako-original.sha256"]
+                .iter()
+                .any(|suffix| fs::symlink_metadata(sibling(client, suffix)).is_ok())
+        })
+        .unwrap_or_else(|| preferred_client(env))
 }
 
 fn sibling(path: &Path, suffix: &str) -> PathBuf {
@@ -715,12 +863,22 @@ fn running_pids(proc_root: &Path, client: &Path, backup: &Path) -> Vec<u32> {
         };
         let exe_text = exe.to_string_lossy();
         let exe = PathBuf::from(exe_text.strip_suffix(" (deleted)").unwrap_or(&exe_text));
-        let is_python = exe
+        let name = exe
             .file_name()
-            .is_some_and(|n| n.to_string_lossy().starts_with("python"));
-        let script = if is_python {
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let is_loader = name.starts_with("ld-linux");
+        let script = if name.starts_with("python") || is_loader {
             fs::read(dir.join("cmdline")).ok().and_then(|raw| {
-                let argument = raw.split(|b| *b == 0).nth(1)?.to_vec();
+                let mut arguments: Vec<&[u8]> = raw.split(|b| *b == 0).collect();
+                if is_loader {
+                    // Container entry point: LOADER --library-path DIRS PYTHON -I SCRIPT ...
+                    arguments.drain(..arguments.len().min(3));
+                }
+                if arguments.len() > 2 && arguments[1] == b"-I" {
+                    arguments.remove(1);
+                }
+                let argument = arguments.get(1)?.to_vec();
                 if argument.is_empty() || argument.starts_with(b"-") {
                     return None;
                 }
@@ -805,17 +963,76 @@ pub fn status(env: &MakoEnv) -> RemotePlayStatus {
     } else {
         None
     };
+    let conflict = !installed && (paths.backup.exists() || paths.checksum.exists());
+    let modern = supports_container_client(env);
     RemotePlayStatus {
         installed,
         managed,
         available: installed || native,
         running,
         profile_name,
-        conflict: !installed && (paths.backup.exists() || paths.checksum.exists()),
+        conflict,
+        steam_updated: conflict && modern && steam_updated(env, &paths),
+        newer_client: installed && modern && preferred_client(env) != paths.client,
         launcher: state.as_ref().map(|s| s.launcher.clone()),
         configuration: state.map(|s| s.configuration),
         unsupported,
     }
+}
+
+/// SHA-256 of a large client, computed once per file identity (device, inode,
+/// size and times): status polls then only stat it.
+fn cached_sha256(path: &Path) -> Option<String> {
+    type Identity = (u64, u64, u64, i64, i64, i64, i64);
+    static DIGESTS: Mutex<BTreeMap<PathBuf, (Identity, String)>> = Mutex::new(BTreeMap::new());
+    let meta = fs::metadata(path).ok()?;
+    let identity = (
+        meta.dev(),
+        meta.ino(),
+        meta.size(),
+        meta.mtime(),
+        meta.mtime_nsec(),
+        meta.ctime(),
+        meta.ctime_nsec(),
+    );
+    let mut cache = DIGESTS.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some((known, digest)) = cache.get(path)
+        && *known == identity
+    {
+        return Some(digest.clone());
+    }
+    let digest = fsx::sha256_file(path).ok()?;
+    cache.insert(path.to_path_buf(), (identity, digest.clone()));
+    Some(digest)
+}
+
+/// A native executable owned by the user and neither setuid nor setgid.
+fn is_user_native_client(env: &MakoEnv, path: &Path) -> bool {
+    is_native_client(path)
+        && match (fs::metadata(path), fs::metadata(&env.home)) {
+            (Ok(file), Ok(home)) => file.uid() == home.uid() && file.mode() & 0o6000 == 0,
+            _ => false,
+        }
+}
+
+/// Steam replaced an enabled override's entry point with a newer client (see
+/// [`RemotePlayStatus::steam_updated`]); `paths` are those of the managed client.
+fn steam_updated(env: &MakoEnv, paths: &Paths) -> bool {
+    if has_marker(&paths.client)
+        || !is_user_native_client(env, &paths.client)
+        || !is_user_native_client(env, &paths.backup)
+        || read_state(&paths.state).is_none()
+    {
+        return false;
+    }
+    let (Some(recorded), Some(saved), Some(current)) = (
+        read_record_text(&paths.checksum),
+        cached_sha256(&paths.backup),
+        cached_sha256(&paths.client),
+    ) else {
+        return false;
+    };
+    saved == recorded.trim() && saved != current
 }
 
 // ---------------------------------------------------------------------------
@@ -850,11 +1067,13 @@ fn python_repr(text: &str) -> String {
     out
 }
 
-/// Fills the template's four path placeholders (`_payload` of the reference).
+/// Fills the template's four path placeholders (`_payload` of the reference);
+/// a containerized entry point gets [`CONTAINER_LAUNCH_PROLOGUE`] in front.
 /// `None` when a placeholder is missing or the marker is not in the first
 /// 256 bytes.
 fn render_payload(
     template: &str,
+    containerized: bool,
     home: &Path,
     launcher: &Path,
     config: &Path,
@@ -879,7 +1098,11 @@ fn render_payload(
             format!("sdr_helper=Path({})", path_text(sdr_helper)),
         ),
     ];
-    let mut payload = template.to_string();
+    let mut payload = if containerized {
+        format!("{CONTAINER_LAUNCH_PROLOGUE}{template}")
+    } else {
+        template.to_string()
+    };
     for (placeholder, value) in &replacements {
         if !payload.contains(placeholder) {
             return None;
@@ -945,10 +1168,14 @@ fn missing_dirs(path: &Path) -> Vec<PathBuf> {
 }
 
 /// Pending record while `enable` works; rolled back on failure.
+#[derive(Default)]
 struct Journal {
     created_files: Vec<PathBuf>,
     created_dirs: Vec<PathBuf>,
     replaced: Vec<ReplacedFile>,
+    /// Files this module owns that were overwritten in place, with their
+    /// earlier content (`None`: the file did not exist).
+    overwritten: Vec<(PathBuf, Option<Vec<u8>>)>,
 }
 
 impl Journal {
@@ -981,7 +1208,24 @@ impl Journal {
         Ok(())
     }
 
+    /// Overwrites a file an earlier `enable` of this module wrote (the record
+    /// already lists it), remembering its content for [`Self::undo`].
+    fn overwrite_owned(&mut self, path: &Path, bytes: &[u8]) -> Result<(), RemotePlayError> {
+        let before = is_regular(path)
+            .then(|| fs::read(path).map_err(io_err(path)))
+            .transpose()?;
+        fsx::atomic_write(path, bytes)?;
+        self.overwritten.push((path.to_path_buf(), before));
+        Ok(())
+    }
+
     fn undo(self) {
+        for (path, before) in self.overwritten.iter().rev() {
+            let _ = match before {
+                Some(bytes) => fsx::atomic_write(path, bytes).map_err(|_| ()),
+                None => fs::remove_file(path).map_err(|_| ()),
+            };
+        }
         remove_owned(&self.created_files, &self.created_dirs, &self.replaced);
     }
 }
@@ -1037,11 +1281,21 @@ fn preflight_install(env: &MakoEnv, paths: &Paths) -> Result<(), RemotePlayError
     Ok(())
 }
 
-fn check_interpreter(runner: &dyn Runner) -> Result<(), RemotePlayError> {
+/// Runs MAKO's import probe through the interpreter the entry point will use:
+/// the system Python, or for the container entry point the host's Python
+/// started through the host loader.
+fn check_interpreter(runner: &dyn Runner, containerized: bool) -> Result<(), RemotePlayError> {
+    let mut argv: Vec<String> = Vec::new();
+    if containerized {
+        argv.extend([
+            HOST_LOADER.to_string(),
+            "--library-path".to_string(),
+            HOST_LIBRARIES.join(":"),
+        ]);
+    }
+    argv.extend([PYTHON, "-I", "-c", PYTHON_PROBE].map(str::to_string));
     let spec = CommandSpec {
-        argv: [PYTHON, "-I", "-c", PYTHON_PROBE]
-            .map(str::to_string)
-            .to_vec(),
+        argv,
         env: Vec::new(),
         timeout: PYTHON_TIMEOUT,
     };
@@ -1110,13 +1364,14 @@ pub fn enable(env: &MakoEnv, runner: &dyn Runner) -> Result<RemotePlayRecord, Re
         .ok_or_else(|| RemotePlayError::TemplateUnavailable(paths.template.clone()))?;
     let payload = render_payload(
         &template,
+        paths.containerized(),
         &env.home,
         &paths.launcher,
         &paths.conf,
         &paths.sdr_helper,
     )
     .ok_or_else(|| RemotePlayError::TemplateUnavailable(paths.template.clone()))?;
-    check_interpreter(runner)?;
+    check_interpreter(runner, paths.containerized())?;
     let pids = running_pids(&paths.proc_root, &paths.client, &paths.backup);
     if !pids.is_empty() {
         return Err(RemotePlayError::StreamRunning { pids });
@@ -1124,11 +1379,7 @@ pub fn enable(env: &MakoEnv, runner: &dyn Runner) -> Result<RemotePlayRecord, Re
     let original_sha256 = fsx::sha256_file(&paths.client)?;
     let wrapper_sha256 = sha256_hex(payload.as_bytes());
 
-    let mut journal = Journal {
-        created_files: Vec::new(),
-        created_dirs: Vec::new(),
-        replaced: Vec::new(),
-    };
+    let mut journal = Journal::default();
     let result = (|| {
         let _lock = acquire_lock(&paths.lock, &mut journal.created_files)?;
         let pids = running_pids(&paths.proc_root, &paths.client, &paths.backup);
@@ -1200,6 +1451,38 @@ fn is_clean_path(path: &Path) -> bool {
     path.is_absolute() && !path.components().any(|c| c == Component::ParentDir)
 }
 
+/// The paths of the client `record` is about, after checking that the record
+/// is data this module could have written: a client of Steam's, valid hashes
+/// and only paths below the client's, the configuration's and the state's
+/// directories.
+fn record_paths(env: &MakoEnv, record: &RemotePlayRecord) -> Result<Paths, RemotePlayError> {
+    let invalid = || RemotePlayError::RecordInvalid(record.client.clone());
+    if !candidate_clients(env).contains(&record.client) {
+        return Err(invalid());
+    }
+    let paths = Paths::for_client(env, record.client.clone());
+    let roots: Vec<&Path> = [
+        record.client.parent(),
+        record.configuration.parent(),
+        paths.state.parent(),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    let owned = |p: &Path| is_clean_path(p) && roots.iter().any(|r| p.starts_with(r));
+    if !is_hex64(&record.original_sha256)
+        || !is_hex64(&record.wrapper_sha256)
+        || !record.created_files.iter().all(|p| owned(p))
+        || !record.created_dirs.iter().all(|p| owned(p))
+        || !record.replaced_files.iter().all(|r| {
+            owned(&r.path) && r.backup == fsx::backup_path(&r.path) && is_hex64(&r.sha256_before)
+        })
+    {
+        return Err(invalid());
+    }
+    Ok(paths)
+}
+
 /// Removes only what `record` says [`enable`] created; restores the original
 /// client from `streaming_client.mako-original` after verifying its hash.
 ///
@@ -1213,30 +1496,9 @@ pub fn disable(
     _runner: &dyn Runner,
     record: &RemotePlayRecord,
 ) -> Result<DisableOutcome, RemotePlayError> {
-    let paths = Paths::new(env);
-    // The record is data from disk: it may only name files this module writes.
-    let backup = sibling(&record.client, ".mako-original");
-    let checksum = sibling(&record.client, ".mako-original.sha256");
-    let roots: Vec<&Path> = [
-        record.client.parent(),
-        record.configuration.parent(),
-        paths.state.parent(),
-    ]
-    .into_iter()
-    .flatten()
-    .collect();
-    let owned = |p: &Path| is_clean_path(p) && roots.iter().any(|r| p.starts_with(r));
-    if record.client != paths.client
-        || !is_hex64(&record.original_sha256)
-        || !is_hex64(&record.wrapper_sha256)
-        || !record.created_files.iter().all(|p| owned(p))
-        || !record.created_dirs.iter().all(|p| owned(p))
-        || !record.replaced_files.iter().all(|r| {
-            owned(&r.path) && r.backup == fsx::backup_path(&r.path) && is_hex64(&r.sha256_before)
-        })
-    {
-        return Err(RemotePlayError::RecordInvalid(record.client.clone()));
-    }
+    let paths = record_paths(env, record)?;
+    let backup = paths.backup.clone();
+    let checksum = paths.checksum.clone();
     let pids = running_pids(&paths.proc_root, &record.client, &backup);
     if !pids.is_empty() {
         return Err(RemotePlayError::StreamRunning { pids });
@@ -1292,6 +1554,322 @@ pub fn disable(
         .collect();
     remove_owned(&lock_last, &record.created_dirs, &record.replaced_files);
     Ok(outcome)
+}
+
+// ---------------------------------------------------------------------------
+// Reapply (MAKO 5.5)
+// ---------------------------------------------------------------------------
+
+/// Why [`reapply`] changes the override.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ReapplyReason {
+    /// The wrapper sat in a client directory Steam no longer launches
+    /// (`ubuntu12_64`); it moved to the newer one (`steamrt64`).
+    MovedToNewerClient,
+    /// Steam replaced the wrapper with a newer client; the override was
+    /// installed over that client again.
+    AfterSteamUpdate,
+}
+
+/// What [`reapply`] did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reapplied {
+    /// Why the override changed.
+    pub reason: ReapplyReason,
+    /// The record of the new setup; it replaces the old one.
+    pub record: RemotePlayRecord,
+}
+
+/// What reapplying would do for the override at `source`, from the disk alone
+/// (`None`: nothing; always `None` for a Renderer older than MAKO 5.5).
+fn reapply_reason_at(env: &MakoEnv, source: &Paths) -> Option<ReapplyReason> {
+    if !supports_container_client(env) {
+        return None;
+    }
+    if has_marker(&source.client) {
+        (preferred_client(env) != source.client).then_some(ReapplyReason::MovedToNewerClient)
+    } else {
+        steam_updated(env, source).then_some(ReapplyReason::AfterSteamUpdate)
+    }
+}
+
+/// What [`reapply`] would do now for the override found on disk.
+pub fn pending_reapply(env: &MakoEnv) -> Option<ReapplyReason> {
+    reapply_reason_at(env, &Paths::new(env))
+}
+
+/// How far [`reapply`] got, so that a failure can put things back.
+#[derive(Default)]
+struct ReapplyProgress {
+    /// Where a stale backup of the old client was set aside, and whether the
+    /// directory for that was created.
+    set_aside: Option<(PathBuf, bool)>,
+    /// The old checksum file was removed.
+    checksum_removed: bool,
+    /// The wrapper was written at the new client.
+    target_wrapped: bool,
+    /// The original was put back over the old wrapper.
+    source_restored: bool,
+}
+
+/// Moves an enabled override to the client Steam launches now, or installs it
+/// again over a newer client Steam put in place of the wrapper (MAKO 5.5's
+/// `refresh`, and `install` after a Steam update). The wrapper keeps the
+/// launcher and configuration of the old setup; `record` is the old setup's
+/// record and the returned one replaces it. Like [`enable`] it writes nothing
+/// before every check passed (the same checks as for a fresh setup, and the
+/// saved original must still verify), writes only through [`fgsa_core::fsx`],
+/// and rolls back when a step fails. The new wrapper is in place before the
+/// old one is retired, so a stream never finds the override missing.
+///
+/// Fails with [`RemotePlayError::NothingToReapply`] when there is nothing to do
+/// (also for a Renderer older than MAKO 5.5, whose CLI does not know the
+/// newer client), and with the refusals of [`enable`] otherwise.
+pub fn reapply(
+    env: &MakoEnv,
+    runner: &dyn Runner,
+    record: &RemotePlayRecord,
+) -> Result<Reapplied, RemotePlayError> {
+    let source = record_paths(env, record)?;
+    let reason = reapply_reason_at(env, &source).ok_or(RemotePlayError::NothingToReapply)?;
+    preflight_install(env, &source)?;
+    let installed = has_marker(&source.client);
+    let state = read_state(&source.state)
+        .filter(|s| s.launcher == record.launcher && s.configuration == record.configuration)
+        .filter(|_| record.launcher == source.launcher)
+        .ok_or_else(|| RemotePlayError::RecordInvalid(source.state.clone()))?;
+    let backup_ok = is_user_native_client(env, &source.backup)
+        && fsx::sha256_file(&source.backup)? == record.original_sha256
+        && read_record_text(&source.checksum).is_some_and(|t| t.trim() == record.original_sha256);
+    if !backup_ok {
+        return Err(RemotePlayError::BackupInvalid(source.backup.clone()));
+    }
+    if installed && fsx::sha256_file(&source.client)? != record.wrapper_sha256 {
+        return Err(RemotePlayError::ClientChanged(source.client.clone()));
+    }
+
+    // The client to install at: what Steam launches now.
+    let target = Paths::for_client(env, preferred_client(env));
+    if target.client != source.client {
+        let existing: Vec<PathBuf> = [&target.backup, &target.checksum]
+            .into_iter()
+            .filter(|p| fs::symlink_metadata(p).is_ok())
+            .cloned()
+            .collect();
+        if !existing.is_empty() {
+            return Err(RemotePlayError::ExistingFiles(existing));
+        }
+    }
+    if fs::symlink_metadata(&target.experiment).is_ok() {
+        return Err(RemotePlayError::ExperimentalManifest(target.experiment));
+    }
+    if !is_native_client(&target.client) {
+        return Err(RemotePlayError::ClientUnavailable(target.client));
+    }
+    let new_original = fs::metadata(&target.client).map_err(io_err(&target.client))?;
+    let home_uid = fs::metadata(&env.home).map_err(io_err(&env.home))?.uid();
+    if new_original.uid() != home_uid || new_original.mode() & 0o6000 != 0 {
+        return Err(RemotePlayError::ClientOwnership(target.client));
+    }
+    let running = |pids: &mut Vec<u32>| {
+        for paths in [&source, &target] {
+            pids.extend(running_pids(&paths.proc_root, &paths.client, &paths.backup));
+        }
+        pids.sort_unstable();
+        pids.dedup();
+    };
+    let mut pids = Vec::new();
+    running(&mut pids);
+    if !pids.is_empty() {
+        return Err(RemotePlayError::StreamRunning { pids });
+    }
+    let conf_dir = record
+        .configuration
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_default();
+    let profile =
+        selected_profile(&record.configuration).map_err(RemotePlayError::Configuration)?;
+    let default_shader = env.config_home.join("vkBasalt/vkBasalt.conf");
+    let settings = launch_settings(&profile, &conf_dir, &default_shader)
+        .map_err(RemotePlayError::Configuration)?;
+    let cache = profile_cache_content(&settings).map_err(RemotePlayError::Configuration)?;
+    let cache_path = conf_dir.join("vkbasalt/current-profile.conf");
+    let template = fs::read_to_string(&source.template)
+        .ok()
+        .filter(|_| is_regular(&source.template))
+        .ok_or_else(|| RemotePlayError::TemplateUnavailable(source.template.clone()))?;
+    let payload = render_payload(
+        &template,
+        target.containerized(),
+        &env.home,
+        &state.launcher,
+        &state.configuration,
+        &source.sdr_helper,
+    )
+    .ok_or_else(|| RemotePlayError::TemplateUnavailable(source.template.clone()))?;
+    check_interpreter(runner, target.containerized())?;
+    let original_sha256 = fsx::sha256_file(&target.client)?;
+    let wrapper_sha256 = sha256_hex(payload.as_bytes());
+    let state_text = {
+        let launcher_text = state.launcher.to_string_lossy();
+        let conf_text = state.configuration.to_string_lossy();
+        let out = StateOut {
+            version: STATE_VERSION,
+            enabled: true,
+            wrapper_sha256: &wrapper_sha256,
+            launcher_path: &launcher_text,
+            configuration_path: &conf_text,
+        };
+        let mut text = serde_json::to_string(&out).map_err(|e| RemotePlayError::Io {
+            path: source.state.clone(),
+            source: io::Error::other(e),
+        })?;
+        text.push('\n');
+        text
+    };
+    // What a rollback needs to put back (all small).
+    let old_wrapper = installed
+        .then(|| fs::read(&source.client).map_err(io_err(&source.client)))
+        .transpose()?;
+    let old_checksum = fs::read(&source.checksum).map_err(io_err(&source.checksum))?;
+    let retire_dir = source
+        .state
+        .parent()
+        .map(|dir| dir.join("retired-streaming-client"))
+        .unwrap_or_default();
+
+    let mut journal = Journal::default();
+    let mut progress = ReapplyProgress::default();
+    let result = (|| {
+        let _lock = acquire_lock(&target.lock, &mut journal.created_files)?;
+        let mut pids = Vec::new();
+        running(&mut pids);
+        if !pids.is_empty() {
+            return Err(RemotePlayError::StreamRunning { pids });
+        }
+        if !installed {
+            // Steam's update left a stale backup of its old client: set it
+            // aside (it goes back if this fails) and drop its checksum.
+            let created = fs::symlink_metadata(&retire_dir).is_err();
+            let aside = fsx::move_aside(&source.backup, &retire_dir)?;
+            progress.set_aside = Some((aside, created));
+            fs::remove_file(&source.checksum).map_err(io_err(&source.checksum))?;
+            progress.checksum_removed = true;
+        }
+        fsx::copy_verified(&target.client, &target.backup)?;
+        journal.created_files.push(target.backup.clone());
+        if fsx::sha256_file(&target.backup)? != original_sha256
+            || fsx::sha256_file(&target.client)? != original_sha256
+        {
+            return Err(RemotePlayError::ClientChanged(target.client.clone()));
+        }
+        journal.write(
+            &target.checksum,
+            format!("{original_sha256}\n").as_bytes(),
+            true,
+        )?;
+        if record.created_files.contains(&cache_path)
+            || record.replaced_files.iter().any(|r| r.path == cache_path)
+        {
+            journal.overwrite_owned(&cache_path, cache.as_bytes())?;
+        } else {
+            journal.write(&cache_path, cache.as_bytes(), false)?;
+        }
+        journal.overwrite_owned(&source.state, state_text.as_bytes())?;
+        // Last for the new client: the moment Steam sees the wrapper
+        // everything it needs exists.
+        let mut pids = Vec::new();
+        running(&mut pids);
+        if !pids.is_empty() {
+            return Err(RemotePlayError::StreamRunning { pids });
+        }
+        if fsx::sha256_file(&target.client)? != original_sha256 {
+            return Err(RemotePlayError::ClientChanged(target.client.clone()));
+        }
+        fsx::atomic_write(&target.client, payload.as_bytes())?;
+        progress.target_wrapped = true;
+        if installed {
+            // Retire the old wrapper: the original goes back, its bookkeeping
+            // goes (the backup last, so a failure can still be undone).
+            fsx::copy_verified(&source.backup, &source.client)?;
+            progress.source_restored = true;
+            if fsx::sha256_file(&source.client)? != record.original_sha256 {
+                return Err(RemotePlayError::ClientChanged(source.client.clone()));
+            }
+            fs::remove_file(&source.checksum).map_err(io_err(&source.checksum))?;
+            progress.checksum_removed = true;
+            fs::remove_file(&source.backup).map_err(io_err(&source.backup))?;
+        }
+        Ok(())
+    })();
+    match result {
+        Ok(()) => {
+            if let Some((aside, created)) = &progress.set_aside {
+                let _ = fs::remove_file(aside);
+                if *created {
+                    let _ = fs::remove_dir(&retire_dir);
+                }
+            }
+            let mut created_files: Vec<PathBuf> = record
+                .created_files
+                .iter()
+                .filter(|p| **p != source.backup && **p != source.checksum)
+                .cloned()
+                .collect();
+            let mut created_dirs = record.created_dirs.clone();
+            let mut replaced_files = record.replaced_files.clone();
+            for path in journal.created_files {
+                if !created_files.contains(&path) {
+                    created_files.push(path);
+                }
+            }
+            for dir in journal.created_dirs {
+                if !created_dirs.contains(&dir) {
+                    created_dirs.push(dir);
+                }
+            }
+            replaced_files.extend(journal.replaced);
+            Ok(Reapplied {
+                reason,
+                record: RemotePlayRecord {
+                    client: target.client,
+                    original_sha256,
+                    wrapper_sha256,
+                    launcher: state.launcher,
+                    configuration: state.configuration,
+                    created_files,
+                    created_dirs,
+                    replaced_files,
+                },
+            })
+        }
+        Err(error) => {
+            // Best effort, newest change first.
+            if progress.target_wrapped {
+                let _ = fsx::copy_verified(&target.backup, &target.client);
+            }
+            if progress.source_restored
+                && let Some(wrapper) = &old_wrapper
+            {
+                let _ = fsx::atomic_write(&source.client, wrapper);
+            }
+            journal.undo();
+            if progress.checksum_removed {
+                let _ = fsx::atomic_write(&source.checksum, &old_checksum);
+                let _ = set_mode(&source.checksum, 0o600);
+            }
+            if let Some((aside, created)) = &progress.set_aside {
+                if fsx::copy_verified(aside, &source.backup).is_ok() {
+                    let _ = fs::remove_file(aside);
+                }
+                if *created {
+                    let _ = fs::remove_dir(&retire_dir);
+                }
+            }
+            Err(error)
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------

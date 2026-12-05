@@ -83,6 +83,7 @@ import type { RecordingSetParams } from "../generated/RecordingSetParams";
 import type { RemotePlayDisabled } from "../generated/RemotePlayDisabled";
 import type { RemotePlayDto } from "../generated/RemotePlayDto";
 import type { RemotePlayEnabled } from "../generated/RemotePlayEnabled";
+import type { RemotePlayReapplied } from "../generated/RemotePlayReapplied";
 import type { RemotePlayUnsupported } from "../generated/RemotePlayUnsupported";
 import type { RemoveLeftoversParams } from "../generated/RemoveLeftoversParams";
 import type { RuntimePoll } from "../generated/RuntimePoll";
@@ -201,6 +202,8 @@ export interface Methods {
   "remote_play.status": { params: Empty; result: RemotePlayDto };
   /** Installs the Remote Play override. */
   "remote_play.enable": { params: Empty; result: RemotePlayEnabled };
+  /** Moves the Remote Play override to Steam's newer client, or installs it again after Steam replaced the client. */
+  "remote_play.reapply": { params: Empty; result: RemotePlayReapplied };
   /** Removes the Remote Play override. */
   "remote_play.disable": { params: Empty; result: RemotePlayDisabled };
   /** A game's frame-recording mode. */
@@ -335,6 +338,7 @@ export const methodInfo: { readonly [M in MethodName]: MethodInfo } = {
   "flatpak.undo": { mutates: true, longRunning: false },
   "remote_play.status": { mutates: false, longRunning: false },
   "remote_play.enable": { mutates: true, longRunning: false },
+  "remote_play.reapply": { mutates: true, longRunning: false },
   "remote_play.disable": { mutates: true, longRunning: false },
   "recording.get": { mutates: false, longRunning: false },
   "recording.set": { mutates: true, longRunning: false },

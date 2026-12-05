@@ -80,8 +80,20 @@ export function SettingsPage() {
       await remote.refetch();
     });
 
+  const reapplyRemotePlay = () =>
+    run(async () => {
+      try {
+        await getClient().call("remote_play.reapply");
+      } catch (error) {
+        await showError(error);
+      }
+      await remote.refetch();
+    });
+
   const main = gpu.data?.main;
   const rp = remote.data;
+  // Steam's newer streaming client (MAKO 5.5): the override can follow it, when this app made it.
+  const rpReapply = Boolean(rp?.recorded && (rp.steam_updated || rp.newer_client));
   const rpOn = Boolean(rp?.installed);
   const rpBlocked = rp ? !rp.available && !rp.installed : false;
 
@@ -131,7 +143,17 @@ export function SettingsPage() {
             />
           </PanelSectionRow>
         ) : null}
-        {rp?.conflict ? <Note tone="warn">{msg("decky.settings.remotePlayConflict")}</Note> : null}
+        {rp?.conflict && !rpReapply ? <Note tone="warn">{msg("decky.settings.remotePlayConflict")}</Note> : null}
+        {rpReapply ? (
+          <>
+            <Note tone="warn">{msg(rp?.steam_updated ? "decky.settings.remotePlaySteamUpdated" : "decky.settings.remotePlayNewerClient")}</Note>
+            <PanelSectionRow>
+              <ButtonItem layout="below" disabled={busy || (rp?.running.length ?? 0) > 0} onClick={() => void reapplyRemotePlay()}>
+                {msg("decky.settings.remotePlayReapply")}
+              </ButtonItem>
+            </PanelSectionRow>
+          </>
+        ) : null}
         <PanelSectionRow>
           <ButtonItem layout="below" disabled={busy} onClick={() => void pickHelixFolder()} description={helix.data?.folder ?? settings.data?.helixsr_folder ?? undefined}>
             {msg("settings.helixFolder")}

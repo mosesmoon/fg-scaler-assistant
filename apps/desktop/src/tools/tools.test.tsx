@@ -117,7 +117,7 @@ describe("Steam Remote Play", () => {
   it("says why it is unsupported and blocks the button", async () => {
     const transport = transportWith({
       "remote_play.status": () => ({
-        installed: false, managed: false, available: false, running: [], profile_name: null, conflict: false,
+        installed: false, managed: false, available: false, running: [], profile_name: null, conflict: false, steam_updated: false, newer_client: false,
         launcher: null, configuration: null, unsupported: "flatpak_steam", recorded: false,
       }),
     });
@@ -147,7 +147,7 @@ describe("Steam Remote Play", () => {
     const user = userEvent.setup();
     const transport = transportWith({
       "remote_play.status": () => ({
-        installed: true, managed: true, available: true, running: [], profile_name: null, conflict: false,
+        installed: true, managed: true, available: true, running: [], profile_name: null, conflict: false, steam_updated: false, newer_client: false,
         launcher: "/x/launch.sh", configuration: "/x/conf.toml", unsupported: null, recorded: true,
       }),
       "remote_play.disable": () => "steam_replaced_client",
@@ -159,10 +159,68 @@ describe("Steam Remote Play", () => {
     expect(box.getByText(/A Steam update put its own client back/)).toBeInTheDocument();
   });
 
+  it("reapplies the override after Steam updated its streaming client", async () => {
+    const user = userEvent.setup();
+    let updated = true;
+    const transport = transportWith({
+      "remote_play.status": () => ({
+        installed: !updated, managed: true, available: true, running: [], profile_name: null, conflict: updated,
+        steam_updated: updated, newer_client: false, launcher: "/x/launch.sh", configuration: "/x/conf.toml",
+        unsupported: null, recorded: true,
+      }),
+      "remote_play.reapply": () => {
+        updated = false;
+        return "after_steam_update";
+      },
+    });
+    renderPage(<ToolsPage />, { transport });
+    const box = within(await screen.findByTestId("section-remote-play"));
+    expect(await box.findByText("Steam updated its streaming client")).toBeInTheDocument();
+    expect(box.queryByRole("button", { name: "Enable Remote Play" })).not.toBeInTheDocument();
+    await user.click(box.getByRole("button", { name: "Reapply" }));
+    expect(await box.findByText("Remote Play is set up again after Steam's update")).toBeInTheDocument();
+    expect(methodsCalled(transport).filter((method) => method === "remote_play.reapply")).toHaveLength(1);
+    expect(box.queryByRole("button", { name: "Reapply" })).not.toBeInTheDocument();
+  });
+
+  it("moves the override to Steam's newer client", async () => {
+    const user = userEvent.setup();
+    let moved = false;
+    const transport = transportWith({
+      "remote_play.status": () => ({
+        installed: true, managed: true, available: true, running: [], profile_name: null, conflict: false,
+        steam_updated: false, newer_client: !moved, launcher: "/x/launch.sh", configuration: "/x/conf.toml",
+        unsupported: null, recorded: true,
+      }),
+      "remote_play.reapply": () => {
+        moved = true;
+        return "moved_to_newer_client";
+      },
+    });
+    renderPage(<ToolsPage />, { transport });
+    const box = within(await screen.findByTestId("section-remote-play"));
+    expect(await box.findByText("Steam now uses a newer streaming client")).toBeInTheDocument();
+    await user.click(box.getByRole("button", { name: "Reapply" }));
+    expect(await box.findByText("Remote Play now follows Steam's newer client")).toBeInTheDocument();
+  });
+
+  it("shows the plain conflict, without a reapply button, when this app did not make the setup", async () => {
+    const transport = transportWith({
+      "remote_play.status": () => ({
+        installed: false, managed: true, available: true, running: [], profile_name: null, conflict: true,
+        steam_updated: true, newer_client: false, launcher: null, configuration: null, unsupported: null, recorded: false,
+      }),
+    });
+    renderPage(<ToolsPage />, { transport });
+    const box = within(await screen.findByTestId("section-remote-play"));
+    expect(await box.findByText("Files from an earlier setup are still here")).toBeInTheDocument();
+    expect(box.queryByRole("button", { name: "Reapply" })).not.toBeInTheDocument();
+  });
+
   it("does not allow removing while a stream runs", async () => {
     const transport = transportWith({
       "remote_play.status": () => ({
-        installed: true, managed: true, available: true, running: [9], profile_name: null, conflict: false,
+        installed: true, managed: true, available: true, running: [9], profile_name: null, conflict: false, steam_updated: false, newer_client: false,
         launcher: null, configuration: null, unsupported: null, recorded: true,
       }),
     });

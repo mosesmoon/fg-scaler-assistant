@@ -32,8 +32,8 @@ use fgsa_mako::install::{self, HostArch, Runner};
 use fgsa_mako::launch as mako_launch;
 use fgsa_mako::layers::{LayerOwner, LayerScope};
 use fgsa_mako::remote_play::{
-    self, DisableOutcome, RecordMode, RemotePlayError, RemotePlayRecord, RemotePlayStatus,
-    UnsupportedReason,
+    self, DisableOutcome, ReapplyReason, RecordMode, RemotePlayError, RemotePlayRecord,
+    RemotePlayStatus, UnsupportedReason,
 };
 use fgsa_mako::shader_params::{self, ParamError, ParamKind};
 use fgsa_mako::shaders::{self, ShaderError};
@@ -516,6 +516,12 @@ pub struct RemotePlayDto {
     pub profile_name: Option<String>,
     /// The wrapper is gone but files of an earlier override remain.
     pub conflict: bool,
+    /// MAKO 5.5: Steam replaced the wrapper with a newer client and the override can be
+    /// installed over it again (the conflict is of that kind, and the reapply action fixes it).
+    pub steam_updated: bool,
+    /// MAKO 5.5: the wrapper sits in the older client directory while Steam launches the newer
+    /// one; the reapply action moves it.
+    pub newer_client: bool,
     /// Launcher the wrapper starts.
     pub launcher: Option<PathBuf>,
     /// Configuration the wrapper reads.
@@ -535,6 +541,8 @@ impl RemotePlayDto {
             running: status.running,
             profile_name: status.profile_name,
             conflict: status.conflict,
+            steam_updated: status.steam_updated,
+            newer_client: status.newer_client,
             launcher: status.launcher,
             configuration: status.configuration,
             unsupported: status.unsupported.map(Into::into),
@@ -574,6 +582,28 @@ impl From<DisableOutcome> for RemotePlayDisabled {
             DisableOutcome::Restored => Self::Restored,
             DisableOutcome::SteamReplacedClient => Self::SteamReplacedClient,
             DisableOutcome::NothingToRemove => Self::NothingToRemove,
+        }
+    }
+}
+
+/// What [`Service::remote_play_reapply`] found and did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export, export_to = "../../../packages/ui/src/generated/")]
+pub enum RemotePlayReapplied {
+    /// Nothing to do: the wrapper sits in the client Steam launches, or Steam did not replace it.
+    Unchanged,
+    /// The wrapper moved from the older client directory to the newer one.
+    MovedToNewerClient,
+    /// The override was installed again over the newer client Steam put in place of the wrapper.
+    AfterSteamUpdate,
+}
+
+impl From<ReapplyReason> for RemotePlayReapplied {
+    fn from(reason: ReapplyReason) -> Self {
+        match reason {
+            ReapplyReason::MovedToNewerClient => Self::MovedToNewerClient,
+            ReapplyReason::AfterSteamUpdate => Self::AfterSteamUpdate,
         }
     }
 }
@@ -1267,9 +1297,18 @@ impl Service {
     /// Sets up MAKO's Remote Play override and stores the record that undoes it. The refusals
     /// (unsupported host, Decky-managed, a stream running, files in the way, ...) come back as
     /// [`MakoExtraError::RemotePlay`] with nothing changed.
+    ///
+    /// Enabling again after Steam replaced the wrapper with a newer client installs the override
+    /// over that client (see [`Service::remote_play_reapply`]).
     pub fn remote_play_enable(&mut self) -> Result<RemotePlayEnabled, MakoExtraError> {
-        let record =
-            remote_play::enable(&self.env.mako_env(), self.mako_backends.installer.as_ref())?;
+        let env = self.env.mako_env();
+        let runner = self.mako_backends.installer.as_ref();
+        let record = match remote_play_record(&self.state) {
+            Some(old) if remote_play::status(&env).steam_updated => {
+                remote_play::reapply(&env, runner, &old)?.record
+            }
+            _ => remote_play::enable(&env, runner)?,
+        };
         let enabled = RemotePlayEnabled {
             client: record.client.clone(),
             launcher: record.launcher.clone(),
@@ -1277,6 +1316,27 @@ impl Service {
         };
         self.update_state(|state| set_remote_play_record(state, Some(&record)))?;
         Ok(enabled)
+    }
+
+    /// MAKO 5.5: moves the override to the client Steam launches now, or installs it again over
+    /// the newer client Steam put in place of the wrapper, and stores the new record. Needs the
+    /// stored record ([`MakoExtraError::NoRemotePlayRecord`]). Nothing to do is
+    /// [`RemotePlayReapplied::Unchanged`]; the refusals come back as
+    /// [`MakoExtraError::RemotePlay`] with nothing changed.
+    pub fn remote_play_reapply(&mut self) -> Result<RemotePlayReapplied, MakoExtraError> {
+        let old = remote_play_record(&self.state).ok_or(MakoExtraError::NoRemotePlayRecord)?;
+        match remote_play::reapply(
+            &self.env.mako_env(),
+            self.mako_backends.installer.as_ref(),
+            &old,
+        ) {
+            Ok(done) => {
+                self.update_state(|state| set_remote_play_record(state, Some(&done.record)))?;
+                Ok(done.reason.into())
+            }
+            Err(RemotePlayError::NothingToReapply) => Ok(RemotePlayReapplied::Unchanged),
+            Err(other) => Err(other.into()),
+        }
     }
 
     /// Takes the Remote Play override out with the stored record and forgets the record.

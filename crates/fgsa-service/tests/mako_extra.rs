@@ -24,7 +24,7 @@ use fgsa_service::launch_apply::SystemActions;
 use fgsa_service::mako_extra::{
     DiagnosticConfigCheck, DiagnosticFinding, DiagnosticsSource, FlatpakExtensionState,
     FlatpakOverrideState, FlatpakProgress, MakoExtraError, RecordingMode, RemotePlayDisabled,
-    ShaderParamKind, UnsupportedFeature, flatpak_records, remote_play_record,
+    RemotePlayReapplied, ShaderParamKind, UnsupportedFeature, flatpak_records, remote_play_record,
 };
 use fgsa_service::mako_ops::MakoBackends;
 use fgsa_service::{Service, ServiceEnv};
@@ -854,6 +854,139 @@ fn remote_play_enable_and_disable_round_trip_through_the_stored_record() {
         service.remote_play_disable(),
         Err(MakoExtraError::NoRemotePlayRecord)
     ));
+}
+
+fn newer_client(fx: &Fx) -> PathBuf {
+    fx.steam_root().join("steamrt64/streaming_client")
+}
+
+/// MAKO 5.5's core in the install: the newer client and the reapply are in use.
+fn mako_55_renderer(fx: &Fx) {
+    write(
+        fx.home()
+            .join(".local/share/mako-render/mako_remote_play/remote_play_core.py"),
+        "CONTAINER_CLIENT_DIRECTORY = \"steamrt64\"\n",
+    );
+}
+
+fn steam_ships_the_newer_client(fx: &Fx) {
+    let mut bytes = client_elf();
+    bytes.extend_from_slice(b" steamrt64");
+    write(newer_client(fx), bytes);
+    fs::set_permissions(newer_client(fx), fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+#[test]
+fn remote_play_follows_steams_newer_client_through_the_stored_record() {
+    let fx = Fx::new();
+    remote_play_machine(&fx);
+    mako_55_renderer(&fx);
+    let mut service = fx.service();
+    // Nothing to do without an override, and no record to move.
+    assert!(matches!(
+        service.remote_play_reapply(),
+        Err(MakoExtraError::NoRemotePlayRecord)
+    ));
+    let legacy_original = fs::read(client(&fx)).unwrap();
+    assert_eq!(service.remote_play_enable().unwrap().client, client(&fx));
+    let status = service.remote_play_status();
+    assert!(status.installed && !status.newer_client && !status.steam_updated);
+    assert_eq!(
+        service.remote_play_reapply().unwrap(),
+        RemotePlayReapplied::Unchanged
+    );
+
+    // Steam starts launching steamrt64: the override moves, the record follows.
+    steam_ships_the_newer_client(&fx);
+    let status = service.remote_play_status();
+    assert!(status.installed && status.newer_client && status.recorded);
+    assert_eq!(
+        service.remote_play_reapply().unwrap(),
+        RemotePlayReapplied::MovedToNewerClient
+    );
+    assert_eq!(fs::read(client(&fx)).unwrap(), legacy_original);
+    let record = remote_play_record(service.state()).unwrap();
+    assert_eq!(record.client, newer_client(&fx));
+    assert!(
+        fs::read_to_string(newer_client(&fx))
+            .unwrap()
+            .starts_with("#!/bin/sh\n# MAKO_NATIVE_REMOTE_PLAY_OVERRIDE_V3\n")
+    );
+    let status = service.remote_play_status();
+    assert!(status.installed && !status.newer_client && !status.steam_updated);
+    assert_eq!(
+        service.remote_play_reapply().unwrap(),
+        RemotePlayReapplied::Unchanged
+    );
+
+    // Steam updates the client again: the status says so, enabling again (or reapplying)
+    // installs the override over it, and the record still undoes it.
+    let updated: Vec<u8> = client_elf()
+        .into_iter()
+        .chain(b" update".to_vec())
+        .collect();
+    fs::remove_file(newer_client(&fx)).unwrap();
+    write(newer_client(&fx), &updated);
+    fs::set_permissions(newer_client(&fx), fs::Permissions::from_mode(0o755)).unwrap();
+    let status = service.remote_play_status();
+    assert!(!status.installed && status.conflict && status.steam_updated);
+    let enabled = service.remote_play_enable().unwrap();
+    assert_eq!(enabled.client, newer_client(&fx));
+    assert!(service.remote_play_status().installed);
+    assert_eq!(
+        service.remote_play_disable().unwrap(),
+        RemotePlayDisabled::Restored
+    );
+    assert_eq!(fs::read(newer_client(&fx)).unwrap(), updated);
+    assert!(remote_play_record(service.state()).is_none());
+
+    // The explicit action after an update says what it did.
+    assert_eq!(
+        service.remote_play_enable().unwrap().client,
+        newer_client(&fx)
+    );
+    let again: Vec<u8> = client_elf()
+        .into_iter()
+        .chain(b" update two".to_vec())
+        .collect();
+    fs::remove_file(newer_client(&fx)).unwrap();
+    write(newer_client(&fx), &again);
+    fs::set_permissions(newer_client(&fx), fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(
+        service.remote_play_reapply().unwrap(),
+        RemotePlayReapplied::AfterSteamUpdate
+    );
+    assert_eq!(
+        service.remote_play_disable().unwrap(),
+        RemotePlayDisabled::Restored
+    );
+    assert_eq!(fs::read(newer_client(&fx)).unwrap(), again);
+}
+
+#[test]
+fn remote_play_reapply_refusals_leave_the_record_and_the_files_alone() {
+    let fx = Fx::new();
+    remote_play_machine(&fx);
+    mako_55_renderer(&fx);
+    let mut service = fx.service();
+    service.remote_play_enable().unwrap();
+    steam_ships_the_newer_client(&fx);
+    let record = remote_play_record(service.state()).unwrap();
+    let wrapper = fs::read(client(&fx)).unwrap();
+    // A stream of the newer client runs: refused, nothing changes.
+    let dir = fx.env.root.join("proc/77");
+    fs::create_dir_all(&dir).unwrap();
+    std::os::unix::fs::symlink(newer_client(&fx), dir.join("exe")).unwrap();
+    let err = service.remote_play_reapply().unwrap_err();
+    assert!(
+        matches!(
+            err,
+            MakoExtraError::RemotePlay(RemotePlayError::StreamRunning { .. })
+        ),
+        "{err:?}"
+    );
+    assert_eq!(remote_play_record(service.state()), Some(record));
+    assert_eq!(fs::read(client(&fx)).unwrap(), wrapper);
 }
 
 #[test]

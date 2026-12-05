@@ -311,7 +311,7 @@ describe("the tabs", () => {
       "helixsr.status": () => ({ folder: null }) as never,
       "settings.get": () => ({ language: null, theme: "auto", overlay: true, helixsr_folder: null, fsr4_pack: "auto", accepted_warnings: [], component_roots: [], helixsr_roots: [], first_run_done: true }),
       "app.gpu": () => ({ gpus: [], main: null }),
-      "remote_play.status": () => ({ installed: false, managed: false, available: true, running: [], profile_name: null, conflict: false, launcher: null, configuration: null, unsupported: null, recorded: false }),
+      "remote_play.status": () => ({ installed: false, managed: false, available: true, running: [], profile_name: null, conflict: false, steam_updated: false, newer_client: false, launcher: null, configuration: null, unsupported: null, recorded: false }),
     });
     const first = render(<Panel />);
     expect(await screen.findByRole("tab", { name: /Games/ })).toHaveAttribute("aria-selected", "true");

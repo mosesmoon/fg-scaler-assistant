@@ -649,6 +649,12 @@ table! {
         Ok(svc.remote_play_enable()?)
     }
 
+    "remote_play.reapply", write, None, "Moves the Remote Play override to Steam's newer client, or installs it again after Steam replaced the client.",
+    |svc, rep, p: Empty| -> fgsa_service::mako_extra::RemotePlayReapplied {
+        let _ = (&p, rep);
+        Ok(svc.remote_play_reapply()?)
+    }
+
     "remote_play.disable", write, None, "Removes the Remote Play override.",
     |svc, rep, p: Empty| -> fgsa_service::mako_extra::RemotePlayDisabled {
         let _ = (&p, rep);

@@ -890,6 +890,707 @@ fn mako_cli_state_written_by_enable_is_what_the_reference_validates() {
 }
 
 // ---------------------------------------------------------------------------
+// MAKO 5.5: Steam's newer streaming client (steamrt64), reapply
+// ---------------------------------------------------------------------------
+
+/// What MAKO 5.5's `remote_play_core.py` names; its presence in the installed
+/// Renderer switches the 5.5 behaviours on.
+const CORE_55: &[u8] = b"CONTAINER_CLIENT_DIRECTORY = \"steamrt64\"\n";
+
+impl Sb {
+    /// Like [`Sb::new`] with a Renderer that ships MAKO 5.5's core.
+    fn modern() -> Self {
+        let sb = Self::new();
+        put(
+            &sb.env
+                .prefix()
+                .join("share/mako-render/mako_remote_play/remote_play_core.py"),
+            CORE_55,
+        );
+        sb
+    }
+
+    fn steamrt64(&self) -> PathBuf {
+        self.home()
+            .join(".local/share/Steam/steamrt64/streaming_client")
+    }
+
+    fn steamrt64_backup(&self) -> PathBuf {
+        self.home()
+            .join(".local/share/Steam/steamrt64/streaming_client.mako-original")
+    }
+
+    /// Steam now ships a client in `steamrt64`.
+    fn gain_steamrt64(&self) {
+        let mut bytes = elf();
+        bytes.extend_from_slice(b" steamrt64");
+        put(&self.steamrt64(), &bytes);
+        chmod(&self.steamrt64(), 0o755);
+    }
+
+    /// Steam's updater replaces `client` with a new file.
+    fn steam_update(&self, client: &Path, tag: &str) -> Vec<u8> {
+        let mut bytes = elf();
+        bytes.extend_from_slice(format!(" update {tag}").as_bytes());
+        fs::remove_file(client).unwrap();
+        put(client, &bytes);
+        chmod(client, 0o755);
+        bytes
+    }
+}
+
+fn reapply_with(
+    sb: &Sb,
+    record: &rp::RemotePlayRecord,
+    reply: impl Fn(&CommandSpec) -> Result<CommandOutput, HostError>,
+) -> Result<rp::Reapplied, RemotePlayError> {
+    let calls = Calls::default();
+    let runner = scripted(&calls, reply);
+    rp::reapply(&sb.env, &runner, record)
+}
+
+fn reapply_ok(sb: &Sb, record: &rp::RemotePlayRecord) -> rp::Reapplied {
+    reapply_with(sb, record, |_| out(0, "", "")).unwrap()
+}
+
+/// `reapply` refuses with an error and writes nothing.
+fn reapply_refused(sb: &Sb, record: &rp::RemotePlayRecord) -> RemotePlayError {
+    let before = sb.snap();
+    let error = reapply_with(sb, record, |_| out(0, "", "")).unwrap_err();
+    assert_eq!(sb.snap(), before, "a refusal must not write anything");
+    error
+}
+
+fn assert_container_entry(path: &Path) {
+    let entry = fs::read_to_string(path).unwrap();
+    assert!(entry.starts_with("#!/bin/sh\n# MAKO_NATIVE_REMOTE_PLAY_OVERRIDE_V3\n"));
+    assert!(entry.starts_with(rp::CONTAINER_LAUNCH_PROLOGUE));
+    assert!(entry.contains("home = Path('"), "the template follows");
+    assert!(!entry.contains("__MAKO_"));
+}
+
+#[test]
+fn the_container_prologue_matches_the_activation_check() {
+    let prologue = rp::CONTAINER_LAUNCH_PROLOGUE;
+    assert!(prologue.contains(&format!("loader=/run/host{}\n", rp::HOST_LOADER)));
+    let libraries: Vec<String> = rp::HOST_LIBRARIES
+        .iter()
+        .map(|dir| format!("/run/host{dir}"))
+        .collect();
+    assert!(prologue.contains(&format!("libraries={}\n", libraries.join(":"))));
+    assert!(prologue.contains(&format!("python=/run/host{}\n", rp::HOST_PYTHON)));
+    assert!(prologue.contains(
+        "check=\"import fcntl, hashlib, tomllib; assert hasattr(hashlib, 'file_digest')\"\n"
+    ));
+    // MAKO's marker sits within the first 256 bytes, and the prologue ends
+    // the Python string literal that hides it from the interpreter.
+    assert!(prologue.starts_with("#!/bin/sh\n# MAKO_NATIVE_REMOTE_PLAY_OVERRIDE_V3\n''':'\n"));
+    assert!(prologue.ends_with("exit 126\n'''\n"));
+}
+
+#[test]
+fn a_renderer_before_5_5_keeps_the_legacy_client_even_when_steamrt64_exists() {
+    let sb = Sb::new();
+    sb.gain_steamrt64();
+    let steamrt64 = fs::read(sb.steamrt64()).unwrap();
+    let record = enable_ok(&sb);
+    assert_eq!(record.client, sb.client());
+    let wrapper = fs::read_to_string(sb.client()).unwrap();
+    assert!(wrapper.starts_with("#!/usr/bin/python3\n"));
+    assert_eq!(fs::read(sb.steamrt64()).unwrap(), steamrt64);
+    let status = rp::status(&sb.env);
+    assert!(status.installed && !status.newer_client && !status.steam_updated);
+    assert_eq!(rp::pending_reapply(&sb.env), None);
+    assert!(matches!(
+        reapply_refused(&sb, &record),
+        RemotePlayError::NothingToReapply
+    ));
+    // A replaced wrapper stays a conflict to remove by hand.
+    let mut updated = elf();
+    updated.extend_from_slice(b" update");
+    put(&sb.client(), &updated);
+    chmod(&sb.client(), 0o755);
+    let status = rp::status(&sb.env);
+    assert!(status.conflict && !status.steam_updated);
+    assert_eq!(rp::pending_reapply(&sb.env), None);
+}
+
+#[test]
+fn a_renderer_with_5_5_prefers_steamrt64_and_writes_the_container_entry() {
+    let sb = Sb::modern();
+    // Steam without steamrt64: the legacy client.
+    assert_eq!(enable_ok(&sb).client, sb.client());
+    let sb = Sb::modern();
+    sb.gain_steamrt64();
+    let before = sb.snap();
+    let legacy = fs::read(sb.client()).unwrap();
+    let steamrt64 = fs::read(sb.steamrt64()).unwrap();
+
+    let calls = Calls::default();
+    let runner = scripted(&calls, |_| out(0, "", ""));
+    let record = rp::enable(&sb.env, &runner).unwrap();
+    assert_eq!(record.client, sb.steamrt64());
+    // The probe runs through the host loader, like the container entry does.
+    let calls = calls.borrow().clone();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(
+        calls[0].argv[..3],
+        [
+            rp::HOST_LOADER.to_string(),
+            "--library-path".to_string(),
+            rp::HOST_LIBRARIES.join(":")
+        ]
+    );
+    assert_eq!(calls[0].argv[3], "/usr/bin/python3");
+    assert_eq!(&calls[0].argv[4..6], ["-I", "-c"]);
+    assert!(calls[0].argv[6].contains("tomllib"));
+
+    assert_container_entry(&sb.steamrt64());
+    assert_eq!(sha256_file(&sb.steamrt64()).unwrap(), record.wrapper_sha256);
+    assert_eq!(fs::read(sb.steamrt64_backup()).unwrap(), steamrt64);
+    assert_eq!(
+        fs::read(sb.client()).unwrap(),
+        legacy,
+        "legacy client untouched"
+    );
+    assert!(!sb.backup().exists());
+    assert!(record.created_files.contains(&sb.steamrt64_backup()));
+    let status = rp::status(&sb.env);
+    assert!(status.installed && status.available && !status.conflict && !status.newer_client);
+    assert_eq!(rp::pending_reapply(&sb.env), None);
+    assert!(matches!(
+        refused(&sb, |_| out(0, "", "")),
+        RemotePlayError::AlreadyEnabled
+    ));
+
+    assert_eq!(disable_ok(&sb, &record), DisableOutcome::Restored);
+    assert_eq!(sb.snap(), before);
+}
+
+#[test]
+fn a_stream_started_through_the_host_loader_blocks_changes() {
+    let sb = Sb::modern();
+    sb.gain_steamrt64();
+    let dir = sb.env.root.join("proc/123");
+    fs::create_dir_all(&dir).unwrap();
+    symlink(format!("/run/host{}", rp::HOST_LOADER), dir.join("exe")).unwrap();
+    let words = [
+        format!("/run/host{}", rp::HOST_LOADER),
+        "--library-path".to_string(),
+        "/run/host/usr/lib".to_string(),
+        "/run/host/usr/bin/python3".to_string(),
+        "-I".to_string(),
+        sb.steamrt64().to_string_lossy().into_owned(),
+        "--stream".to_string(),
+        String::new(),
+    ];
+    fs::write(dir.join("cmdline"), words.join("\0")).unwrap();
+    assert!(matches!(
+        refused(&sb, |_| out(0, "", "")),
+        RemotePlayError::StreamRunning { pids } if pids == vec![123]
+    ));
+    // A python started with -I is recognised too (the wrapper's own phase).
+    let sb = Sb::new();
+    enable_ok(&sb);
+    let dir = sb.env.root.join("proc/400");
+    fs::create_dir_all(&dir).unwrap();
+    symlink("/usr/bin/python3.12", dir.join("exe")).unwrap();
+    let words = [
+        "/usr/bin/python3".to_string(),
+        "-I".to_string(),
+        sb.client().to_string_lossy().into_owned(),
+        String::new(),
+    ];
+    fs::write(dir.join("cmdline"), words.join("\0")).unwrap();
+    assert_eq!(rp::status(&sb.env).running, vec![400]);
+}
+
+#[test]
+fn reapply_moves_a_legacy_override_to_steamrt64() {
+    let sb = Sb::modern();
+    let before = sb.snap();
+    let record = enable_ok(&sb);
+    assert_eq!(rp::pending_reapply(&sb.env), None);
+    let legacy_original = elf();
+    let old_state: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(sb.state()).unwrap()).unwrap();
+    sb.gain_steamrt64();
+    let steamrt64 = fs::read(sb.steamrt64()).unwrap();
+    let status = rp::status(&sb.env);
+    assert!(status.installed && status.newer_client && !status.conflict && !status.steam_updated);
+    assert_eq!(
+        rp::pending_reapply(&sb.env),
+        Some(rp::ReapplyReason::MovedToNewerClient)
+    );
+
+    let reapplied = reapply_ok(&sb, &record);
+    assert_eq!(reapplied.reason, rp::ReapplyReason::MovedToNewerClient);
+    let moved = reapplied.record;
+    assert_eq!(moved.client, sb.steamrt64());
+    assert_eq!(moved.launcher, record.launcher);
+    assert_eq!(moved.configuration, record.configuration);
+    assert_ne!(moved.wrapper_sha256, record.wrapper_sha256);
+    // The old client has its original back and no bookkeeping, the new one
+    // carries the container wrapper over a verified copy.
+    assert_eq!(fs::read(sb.client()).unwrap(), legacy_original);
+    assert!(!sb.backup().exists());
+    assert!(
+        !sb.client()
+            .with_file_name("streaming_client.mako-original.sha256")
+            .exists()
+    );
+    assert_container_entry(&sb.steamrt64());
+    assert_eq!(sha256_file(&sb.steamrt64()).unwrap(), moved.wrapper_sha256);
+    assert_eq!(fs::read(sb.steamrt64_backup()).unwrap(), steamrt64);
+    assert_eq!(
+        moved.original_sha256,
+        sha256_file(&sb.steamrt64_backup()).unwrap()
+    );
+    let state: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(sb.state()).unwrap()).unwrap();
+    assert_eq!(state["wrapper_sha256"], moved.wrapper_sha256.as_str());
+    assert_eq!(state["launcher_path"], old_state["launcher_path"]);
+    assert_eq!(state["configuration_path"], old_state["configuration_path"]);
+    assert_eq!(
+        fs::metadata(sb.state()).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+    // Every created file is listed; the new record undoes all of it.
+    for file in [sb.steamrt64_backup(), sb.state(), sb.lock(), sb.cache()] {
+        assert!(moved.created_files.contains(&file), "{file:?}");
+    }
+    assert!(!moved.created_files.contains(&sb.backup()));
+    assert_eq!(moved.created_dirs, record.created_dirs);
+    let status = rp::status(&sb.env);
+    assert!(status.installed && !status.newer_client && !status.conflict);
+    assert_eq!(rp::pending_reapply(&sb.env), None);
+    assert!(matches!(
+        reapply_refused(&sb, &moved),
+        RemotePlayError::NothingToReapply
+    ));
+    // Nothing is left over from the move.
+    assert!(
+        !sb.home()
+            .join(".config/mako-render/retired-streaming-client")
+            .exists()
+    );
+
+    assert_eq!(disable_ok(&sb, &moved), DisableOutcome::Restored);
+    assert_eq!(fs::read(sb.steamrt64()).unwrap(), steamrt64);
+    // Apart from Steam's own new client, the machine is as it was.
+    let mut after = sb.snap();
+    after.retain(|path, _| !path.to_string_lossy().contains("steamrt64"));
+    assert_eq!(after, before);
+    assert!(!sb.lock().exists() && !sb.state().exists() && !sb.cache().exists());
+}
+
+#[test]
+fn reapply_installs_the_override_again_after_a_steam_update() {
+    let sb = Sb::modern();
+    let record = enable_ok(&sb);
+    let updated = sb.steam_update(&sb.client(), "one");
+    let status = rp::status(&sb.env);
+    assert!(status.conflict && status.steam_updated && !status.installed);
+    assert_eq!(
+        rp::pending_reapply(&sb.env),
+        Some(rp::ReapplyReason::AfterSteamUpdate)
+    );
+
+    let reapplied = reapply_ok(&sb, &record);
+    assert_eq!(reapplied.reason, rp::ReapplyReason::AfterSteamUpdate);
+    let again = reapplied.record;
+    assert_eq!(again.client, sb.client());
+    assert_eq!(fs::read(sb.backup()).unwrap(), updated);
+    assert_eq!(again.original_sha256, sha256_file(&sb.backup()).unwrap());
+    assert_eq!(
+        fs::read_to_string(
+            sb.client()
+                .with_file_name("streaming_client.mako-original.sha256")
+        )
+        .unwrap(),
+        format!("{}\n", again.original_sha256)
+    );
+    assert!(
+        fs::read_to_string(sb.client())
+            .unwrap()
+            .starts_with("#!/usr/bin/python3\n")
+    );
+    assert_eq!(sha256_file(&sb.client()).unwrap(), again.wrapper_sha256);
+    assert_eq!(again.launcher, record.launcher);
+    assert_eq!(again.configuration, record.configuration);
+    assert_eq!(again.created_files.len(), record.created_files.len());
+    assert!(
+        !sb.home()
+            .join(".config/mako-render/retired-streaming-client")
+            .exists()
+    );
+    let status = rp::status(&sb.env);
+    assert!(status.installed && !status.conflict && !status.steam_updated);
+    assert!(matches!(
+        reapply_refused(&sb, &again),
+        RemotePlayError::NothingToReapply
+    ));
+
+    assert_eq!(disable_ok(&sb, &again), DisableOutcome::Restored);
+    assert_eq!(fs::read(sb.client()).unwrap(), updated);
+    assert!(!sb.backup().exists() && !sb.state().exists() && !sb.lock().exists());
+}
+
+#[test]
+fn reapply_after_a_steam_update_follows_steam_to_steamrt64() {
+    // A 5.0 style override in ubuntu12_64 that Steam's update already replaced.
+    let sb = Sb::modern();
+    let record = enable_ok(&sb);
+    let updated = sb.steam_update(&sb.client(), "legacy");
+    sb.gain_steamrt64();
+    let steamrt64 = fs::read(sb.steamrt64()).unwrap();
+    let reapplied = reapply_ok(&sb, &record);
+    assert_eq!(reapplied.reason, rp::ReapplyReason::AfterSteamUpdate);
+    assert_eq!(reapplied.record.client, sb.steamrt64());
+    assert_container_entry(&sb.steamrt64());
+    assert_eq!(fs::read(sb.steamrt64_backup()).unwrap(), steamrt64);
+    assert_eq!(fs::read(sb.client()).unwrap(), updated);
+    assert!(!sb.backup().exists());
+    assert!(
+        !sb.client()
+            .with_file_name("streaming_client.mako-original.sha256")
+            .exists()
+    );
+    assert_eq!(disable_ok(&sb, &reapplied.record), DisableOutcome::Restored);
+    assert_eq!(fs::read(sb.steamrt64()).unwrap(), steamrt64);
+}
+
+#[test]
+fn manual_restores_and_damaged_records_keep_manual_recovery() {
+    let sb = Sb::modern();
+    let mut record = enable_ok(&sb);
+    let check = |sb: &Sb, record: &rp::RemotePlayRecord, expected: &[u8]| {
+        let status = rp::status(&sb.env);
+        assert!(status.conflict && !status.steam_updated);
+        assert_eq!(rp::pending_reapply(&sb.env), None);
+        assert!(matches!(
+            reapply_refused(sb, record),
+            RemotePlayError::NothingToReapply
+        ));
+        assert_eq!(fs::read(sb.client()).unwrap(), expected);
+    };
+    // A copy of the saved original, as after restoring by hand.
+    fs::copy(sb.backup(), sb.client()).unwrap();
+    check(&sb, &record, &elf());
+
+    // The checksum no longer matches the saved original.
+    let updated = sb.steam_update(&sb.client(), "a");
+    let checksum = sb
+        .client()
+        .with_file_name("streaming_client.mako-original.sha256");
+    let good = fs::read_to_string(&checksum).unwrap();
+    fs::write(&checksum, format!("{}\n", "0".repeat(64))).unwrap();
+    check(&sb, &record, &updated);
+    fs::write(&checksum, good).unwrap();
+
+    // The state file is gone.
+    let state = fs::read(sb.state()).unwrap();
+    fs::remove_file(sb.state()).unwrap();
+    check(&sb, &record, &updated);
+    fs::write(sb.state(), &state).unwrap();
+
+    // The replacement is privileged.
+    chmod(&sb.client(), 0o4755);
+    check(&sb, &record, &updated);
+    chmod(&sb.client(), 0o755);
+    assert_eq!(
+        rp::pending_reapply(&sb.env),
+        Some(rp::ReapplyReason::AfterSteamUpdate)
+    );
+
+    // A stream is running: refused with the pids, nothing written.
+    sb.proc(123, &sb.client(), b"");
+    assert!(matches!(
+        reapply_refused(&sb, &record),
+        RemotePlayError::StreamRunning { pids } if pids == vec![123]
+    ));
+    fs::remove_dir_all(sb.env.root.join("proc/123")).unwrap();
+
+    // The record no longer matches the saved original.
+    let genuine = record.original_sha256.clone();
+    record.original_sha256 = "f".repeat(64);
+    assert!(matches!(
+        reapply_refused(&sb, &record),
+        RemotePlayError::BackupInvalid(_)
+    ));
+    record.original_sha256 = genuine;
+    // The state file names another launcher than the record.
+    let other = String::from_utf8(state.clone())
+        .unwrap()
+        .replace("mako-launch", "mako-run");
+    fs::write(sb.state(), other).unwrap();
+    assert!(matches!(
+        reapply_refused(&sb, &record),
+        RemotePlayError::RecordInvalid(_)
+    ));
+    fs::write(sb.state(), &state).unwrap();
+    // Intact again: the reapply goes through.
+    assert_eq!(reapply_ok(&sb, &record).record.client, sb.client());
+}
+
+#[test]
+fn status_follows_the_client_through_repeated_steam_updates() {
+    // The digest cache is keyed by file identity: a new client is hashed anew.
+    let sb = Sb::modern();
+    enable_ok(&sb);
+    sb.steam_update(&sb.client(), "one");
+    assert!(rp::status(&sb.env).steam_updated);
+    assert!(rp::status(&sb.env).steam_updated);
+    sb.steam_update(&sb.client(), "second update, longer");
+    assert!(rp::status(&sb.env).steam_updated);
+    // Back to the saved original: no longer an update.
+    fs::copy(sb.backup(), sb.client()).unwrap();
+    assert!(!rp::status(&sb.env).steam_updated);
+}
+
+#[test]
+fn reapply_keeps_a_legacy_override_it_cannot_move() {
+    let sb = Sb::modern();
+    let record = enable_ok(&sb);
+    sb.gain_steamrt64();
+    let wrapper = fs::read(sb.client()).unwrap();
+
+    // A stream of the newer client runs.
+    sb.proc(123, &sb.steamrt64(), b"");
+    assert!(matches!(
+        reapply_refused(&sb, &record),
+        RemotePlayError::StreamRunning { .. }
+    ));
+    fs::remove_dir_all(sb.env.root.join("proc/123")).unwrap();
+
+    // Stray override files already sit beside the newer client.
+    put(
+        &sb.steamrt64()
+            .with_file_name("streaming_client.mako-original.sha256"),
+        b"x",
+    );
+    // `enable` and `status` now manage that directory; the move refuses.
+    assert!(matches!(
+        reapply_refused(&sb, &record),
+        RemotePlayError::ExistingFiles(files) if files.len() == 1
+    ));
+    fs::remove_file(
+        sb.steamrt64()
+            .with_file_name("streaming_client.mako-original.sha256"),
+    )
+    .unwrap();
+
+    // The probe through the host loader fails.
+    let before = sb.snap();
+    let error = reapply_with(&sb, &record, |_| out(1, "", "")).unwrap_err();
+    assert!(
+        matches!(
+            error,
+            RemotePlayError::Unsupported {
+                reason: UnsupportedReason::PythonUnavailable
+            }
+        ),
+        "{error:?}"
+    );
+    assert_eq!(sb.snap(), before);
+
+    // The experimental manifest is in the way.
+    let manifest = sb
+        .home()
+        .join(".local/share/vulkan/implicit_layer.d/VkLayer_MAKO_native_remote_play.json");
+    put(&manifest, b"{}");
+    assert!(matches!(
+        reapply_refused(&sb, &record),
+        RemotePlayError::ExperimentalManifest(_)
+    ));
+    fs::remove_file(&manifest).unwrap();
+
+    // The newer client is not Steam's (a MAKO entry without its backup), or
+    // privileged: never remove the working override for it.
+    let steamrt64 = fs::read(sb.steamrt64()).unwrap();
+    put(
+        &sb.steamrt64(),
+        b"#!/usr/bin/python3\n# MAKO_NATIVE_REMOTE_PLAY_OVERRIDE_V3\n",
+    );
+    chmod(&sb.steamrt64(), 0o755);
+    assert!(matches!(
+        reapply_refused(&sb, &record),
+        RemotePlayError::ClientUnavailable(_)
+    ));
+    put(&sb.steamrt64(), &steamrt64);
+    chmod(&sb.steamrt64(), 0o4755);
+    assert!(matches!(
+        reapply_refused(&sb, &record),
+        RemotePlayError::ClientOwnership(_)
+    ));
+    chmod(&sb.steamrt64(), 0o755);
+
+    // A wrapper that was edited, or an altered backup.
+    let mut edited = wrapper.clone();
+    edited.extend_from_slice(b"# edited\n");
+    put(&sb.client(), &edited);
+    assert!(matches!(
+        reapply_refused(&sb, &record),
+        RemotePlayError::ClientChanged(_)
+    ));
+    put(&sb.client(), &wrapper);
+
+    assert_eq!(fs::read(sb.client()).unwrap(), wrapper);
+    assert_eq!(fs::read(sb.steamrt64()).unwrap(), steamrt64);
+    assert!(sb.state().exists() && sb.backup().exists());
+    // Once everything is in order the move happens.
+    assert_eq!(reapply_ok(&sb, &record).record.client, sb.steamrt64());
+}
+
+#[test]
+fn reapply_is_refused_for_a_record_it_could_not_have_written() {
+    let sb = Sb::modern();
+    let mut record = enable_ok(&sb);
+    sb.gain_steamrt64();
+    let victim = sb._tmp.path().join("important.txt");
+    put(&victim, b"keep me");
+    record.created_files.push(victim.clone());
+    assert!(matches!(
+        reapply_refused(&sb, &record),
+        RemotePlayError::RecordInvalid(_)
+    ));
+    assert_eq!(fs::read(&victim).unwrap(), b"keep me");
+    let mut record = enable_record_for_other_client(&sb);
+    record.created_files.clear();
+    assert!(matches!(
+        reapply_refused(&sb, &record),
+        RemotePlayError::RecordInvalid(_)
+    ));
+    // Without MAKO installed or on another host nothing is reapplied either.
+    let mut sb2 = Sb::modern();
+    let record = enable_ok(&sb2);
+    sb2.gain_steamrt64();
+    sb2.env.host_arch = HostArch::Aarch64;
+    assert!(matches!(
+        reapply_refused(&sb2, &record),
+        RemotePlayError::Unsupported { .. }
+    ));
+}
+
+#[test]
+fn an_override_in_the_legacy_client_stays_managed_after_steamrt64_appears() {
+    let sb = Sb::modern();
+    let record = enable_ok(&sb);
+    sb.gain_steamrt64();
+    // Status, `enable` and `disable` still see the override where it is.
+    assert!(rp::status(&sb.env).installed);
+    assert!(matches!(
+        refused(&sb, |_| out(0, "", "")),
+        RemotePlayError::AlreadyEnabled
+    ));
+    assert_eq!(disable_ok(&sb, &record), DisableOutcome::Restored);
+    assert_eq!(fs::read(sb.client()).unwrap(), elf());
+    // Enabling again moves to steamrt64.
+    let again = enable_ok(&sb);
+    assert_eq!(again.client, sb.steamrt64());
+    assert_eq!(fs::read(sb.client()).unwrap(), elf());
+    assert_eq!(disable_ok(&sb, &again), DisableOutcome::Restored);
+}
+
+#[test]
+fn a_failure_part_way_through_a_reapply_puts_everything_back() {
+    // Moving a legacy override: the cache path is a directory, so the write
+    // fails after the new backup and checksum exist.
+    let sb = Sb::modern();
+    let record = enable_ok(&sb);
+    sb.gain_steamrt64();
+    fs::remove_file(sb.cache()).unwrap();
+    fs::create_dir_all(sb.cache()).unwrap();
+    let before = sb.snap();
+    let error = reapply_with(&sb, &record, |_| out(0, "", "")).unwrap_err();
+    assert!(matches!(error, RemotePlayError::Fs(_)), "{error:?}");
+    assert_eq!(sb.snap(), before);
+    assert!(
+        fs::read_to_string(sb.client())
+            .unwrap()
+            .starts_with("#!/usr/bin/python3\n")
+    );
+
+    // After a Steam update the stale backup is set aside first; it comes back.
+    let sb = Sb::modern();
+    let record = enable_ok(&sb);
+    sb.steam_update(&sb.client(), "x");
+    fs::remove_file(sb.cache()).unwrap();
+    fs::create_dir_all(sb.cache()).unwrap();
+    let before = sb.snap();
+    let error = reapply_with(&sb, &record, |_| out(0, "", "")).unwrap_err();
+    assert!(matches!(error, RemotePlayError::Fs(_)), "{error:?}");
+    assert_eq!(sb.snap(), before);
+    assert!(rp::status(&sb.env).steam_updated);
+    // The cache was a directory in `before` too; once it is a file the
+    // reapply goes through and everything is consistent.
+    fs::remove_dir(sb.cache()).unwrap();
+    fs::write(sb.cache(), "effects = none\n").unwrap();
+    let reapplied = reapply_ok(&sb, &record);
+    assert_eq!(disable_ok(&sb, &reapplied.record), DisableOutcome::Restored);
+}
+
+#[test]
+fn reapply_keeps_the_original_cache_content_that_enable_replaced() {
+    // The cache of the selected profile existed before `enable`: `disable`
+    // after a reapply must still restore that content.
+    let sb = Sb::modern();
+    put(&sb.cache(), b"user = 1\n");
+    let before = sb.snap();
+    let record = enable_ok(&sb);
+    assert_eq!(record.replaced_files.len(), 1);
+    sb.steam_update(&sb.client(), "y");
+    let reapplied = reapply_ok(&sb, &record);
+    assert_eq!(reapplied.record.replaced_files, record.replaced_files);
+    assert_eq!(disable_ok(&sb, &reapplied.record), DisableOutcome::Restored);
+    // Only the updated client differs from the start.
+    let after = sb.snap();
+    let changed: Vec<&PathBuf> = after
+        .iter()
+        .filter(|(k, v)| before.get(*k) != Some(*v))
+        .map(|(k, _)| k)
+        .collect();
+    assert_eq!(changed.len(), 1, "{changed:?}");
+    assert_eq!(fs::read(sb.cache()).unwrap(), b"user = 1\n");
+}
+
+#[test]
+fn a_5_5_cli_file_set_is_what_the_reapply_writes() {
+    // The 5.5 CLI reads: version 3, enabled, a 64-hex hash of the wrapper, the
+    // launcher and the configuration; the checksum next to the client.
+    let sb = Sb::modern();
+    sb.gain_steamrt64();
+    let record = enable_ok(&sb);
+    let state: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(sb.state()).unwrap()).unwrap();
+    assert_eq!(state["version"], 3);
+    assert_eq!(state["enabled"], true);
+    assert_eq!(state["wrapper_sha256"], record.wrapper_sha256.as_str());
+    assert_eq!(
+        fs::read_to_string(
+            sb.steamrt64()
+                .with_file_name("streaming_client.mako-original.sha256")
+        )
+        .unwrap(),
+        format!("{}\n", record.original_sha256)
+    );
+    sb.steam_update(&sb.steamrt64(), "z");
+    let again = reapply_ok(&sb, &record).record;
+    let state: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(sb.state()).unwrap()).unwrap();
+    assert_eq!(state["wrapper_sha256"], again.wrapper_sha256.as_str());
+    assert_eq!(
+        fs::read_to_string(
+            sb.steamrt64()
+                .with_file_name("streaming_client.mako-original.sha256")
+        )
+        .unwrap(),
+        format!("{}\n", again.original_sha256)
+    );
+    assert_ne!(again.original_sha256, record.original_sha256);
+}
+
+// ---------------------------------------------------------------------------
 // Stream environment
 // ---------------------------------------------------------------------------
 
