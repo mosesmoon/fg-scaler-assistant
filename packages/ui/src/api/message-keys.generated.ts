@@ -111,6 +111,8 @@ export const LOG_KEYS = [
   "log.remote_play.disable.ok",
   "log.remote_play.enable.failed",
   "log.remote_play.enable.ok",
+  "log.remote_play.reapply.failed",
+  "log.remote_play.reapply.ok",
   "log.scaler.apply.failed",
   "log.scaler.apply.ok",
   "log.scaler.hx_set_frame_generation.failed",

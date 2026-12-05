@@ -67,6 +67,14 @@ const messages = {
   "tools.remotePlay.disabled.steam_replaced_client": "Steam had already replaced the client",
   "tools.remotePlay.disabled.steam_replaced_clientBody": "A Steam update put its own client back, so there was nothing to restore. The files of this setup were cleaned up.",
   "tools.remotePlay.disabled.nothing_to_remove": "There was nothing to remove",
+  "tools.remotePlay.steamUpdated": "Steam updated its streaming client",
+  "tools.remotePlay.steamUpdatedBody": "Steam replaced MAKO's wrapper with a newer client. Close any streams, then choose Reapply to put the override back. You can also choose Remove.",
+  "tools.remotePlay.newerClient": "Steam now uses a newer streaming client",
+  "tools.remotePlay.newerClientBody": "The override is still on the older client. Close any streams, then choose Reapply to move it.",
+  "tools.remotePlay.reapply": "Reapply",
+  "tools.remotePlay.reapplied.unchanged": "Nothing needed changing",
+  "tools.remotePlay.reapplied.moved_to_newer_client": "Remote Play now follows Steam's newer client",
+  "tools.remotePlay.reapplied.after_steam_update": "Remote Play is set up again after Steam's update",
 
   // ---- Diagnostics ----
   "tools.diag.title": "Diagnostics",

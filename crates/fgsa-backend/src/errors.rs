@@ -686,6 +686,7 @@ fn remote_play_error(error: RemotePlayError) -> RpcError {
         RemotePlayError::ClientChanged(path) => at("client_changed", path),
         RemotePlayError::BackupInvalid(path) => at("backup_invalid", path),
         RemotePlayError::RecordInvalid(path) => at("record_invalid", path),
+        RemotePlayError::NothingToReapply => failed("nothing_to_reapply"),
         RemotePlayError::Fs(_) => failed("io"),
         RemotePlayError::Io { path, .. } => at("io", path),
         RemotePlayError::Runner(error) => RpcError::from(error),

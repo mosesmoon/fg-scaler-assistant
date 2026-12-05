@@ -110,6 +110,8 @@ export const enTasks = {
   "log.remote_play.disable.failed": "Removing the Remote Play setup failed",
   "log.remote_play.enable.ok": "Remote Play set up",
   "log.remote_play.enable.failed": "Setting up Remote Play failed",
+  "log.remote_play.reapply.ok": "Remote Play setup updated for Steam's client",
+  "log.remote_play.reapply.failed": "Updating the Remote Play setup failed",
   "log.scaler.apply.ok": "Upscaling changed",
   "log.scaler.apply.failed": "Changing the upscaling failed",
   "log.scaler.hx_set_frame_generation.ok": "HelixSR frame generation switched",

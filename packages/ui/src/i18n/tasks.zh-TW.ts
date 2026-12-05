@@ -109,6 +109,8 @@ export const zhTWTasks: Record<keyof typeof enTasks, string> = {
   "log.remote_play.disable.failed": "移除 Remote Play 設定失敗",
   "log.remote_play.enable.ok": "已設定 Remote Play",
   "log.remote_play.enable.failed": "設定 Remote Play 失敗",
+  "log.remote_play.reapply.ok": "已讓 Remote Play 設定跟上 Steam 的用戶端",
+  "log.remote_play.reapply.failed": "更新 Remote Play 設定失敗",
   "log.scaler.apply.ok": "已變更升頻",
   "log.scaler.apply.failed": "變更升頻失敗",
   "log.scaler.hx_set_frame_generation.ok": "已切換 HelixSR 補幀",
