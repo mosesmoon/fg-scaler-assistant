@@ -5,10 +5,11 @@
 //! Detection is conservative. A tool's own record (its marker file) plus the files it names give
 //! `Confidence::High`; anything unverified (a build with no record, a layout the specification
 //! marks as unverified, a record whose files are gone, two tools claiming the same file) gives
-//! `Confidence::Low` and only `TakeoverPlan::Manual`. The one exception is an OptiScaler build
-//! with no record at all: it gets a conservative plan limited to the files that are provably
-//! OptiScaler's (by signature or by a name only OptiScaler uses); libraries a game may ship
-//! itself are left in place and reported.
+//! `Confidence::Low` and only `TakeoverPlan::Manual`. The exceptions are an OptiScaler build
+//! with no record at all and the FSR 4 injector pair on its own: they get a conservative plan
+//! limited to the files that are provably theirs (by signature, by a name only OptiScaler uses,
+//! or the two AMD driver files of the injector); libraries a game may ship itself are left in
+//! place and reported.
 //!
 //! A takeover never deletes: every file the other tool created is moved into
 //! `fgsa-takeover-backup/` beside the `.exe` (keeping its relative folder), and a file the tool
@@ -1407,17 +1408,23 @@ fn detect_injector(ctx: &Ctx, found: &[ForeignInstall]) -> Vec<ForeignInstall> {
     if !(shim.is_file() && amd.is_file()) || opti_around {
         return Vec::new();
     }
-    let mut install = ForeignInstall::new(
-        ForeignTool::DeckyMultiFrameGen,
-        ForeignKind::Fsr4Injector,
-        dir,
-    );
-    install.markers.push(shim);
-    install.markers.push(amd);
+    // The pair alone names no tool: Decky MultiFrameGen's injector leaves no record of its own
+    // here, and the same two files are just as often copied in by hand.
+    let mut install = ForeignInstall::new(ForeignTool::Unknown, ForeignKind::Fsr4Injector, dir);
+    install.markers.push(shim.clone());
+    install.markers.push(amd.clone());
     install
         .launch_fragments
         .push("WINEDLLOVERRIDES=amdxc64=n,b".to_owned());
-    // Where the injector puts its files is unverified.
+    // What a conservative takeover may move: the pair itself (AMD driver files no game ships)
+    // and an `OptiScaler/` folder left next to it. Anything else the injector may have put
+    // elsewhere is unverified, hence the low confidence.
+    install.created.push(shim);
+    install.created.push(amd);
+    let folder = dir.join(ANR_FOLDER);
+    if folder.is_dir() {
+        install.created.push(folder);
+    }
     install.demote(ManualReason::UnverifiedLayout);
     vec![install]
 }
@@ -1725,12 +1732,15 @@ pub fn takeover_plan(foreign: &ForeignInstall) -> TakeoverPlan {
     // An OptiScaler build with no record still gets steps, for the files its own bytes and
     // names prove (see `account_unrecorded`); everything else of it stays where it is. Any
     // other doubt (a replaced file, clashing records, an unverified layout) stays manual.
-    let unrecorded = foreign.reasons == [ManualReason::NoRecord]
-        && matches!(
-            foreign.kind,
-            ForeignKind::OptiScaler | ForeignKind::HelixSrScaler
-        )
-        && !foreign.created.is_empty();
+    let unrecorded = !foreign.created.is_empty()
+        && match foreign.kind {
+            ForeignKind::OptiScaler | ForeignKind::HelixSrScaler => {
+                foreign.reasons == [ManualReason::NoRecord]
+            }
+            // The FSR 4 injector pair on its own (see `detect_injector`).
+            ForeignKind::Fsr4Injector => foreign.reasons == [ManualReason::UnverifiedLayout],
+            _ => false,
+        };
     if foreign.confidence != Confidence::High && !unrecorded {
         let reasons = if foreign.reasons.is_empty() {
             vec![ManualReason::LowConfidence]

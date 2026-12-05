@@ -1058,11 +1058,42 @@ fn fsr4_injector_is_low_confidence() {
     write(game.join("game.exe"), b"MZ");
     write(game.join("amdxc64.dll"), fake_dll(&["shim"]));
     write(game.join("amdxcffx64.dll"), fake_dll(&["amd"]));
+    // As found on a real machine: OptiScaler's folder is still there, its proxy was renamed away.
+    write(
+        game.join("OptiScaler/fakenvapi.dll"),
+        fake_dll(&["fakenvapi"]),
+    );
+    write(game.join("dxgi.dll.old"), opti_dll());
     let install = only(detect_foreign(&game, &game));
     assert_eq!(install.kind, ForeignKind::Fsr4Injector);
+    // The two files name no tool.
+    assert_eq!(install.tool, ForeignTool::Unknown);
     assert_eq!(install.confidence, Confidence::Low);
+    assert_eq!(install.reasons, vec![ManualReason::UnverifiedLayout]);
+    // The conservative plan moves the pair and the folder aside and nothing else.
+    let plan = takeover_plan(&install);
+    assert_eq!(
+        plan.launch_fragments(),
+        vec!["WINEDLLOVERRIDES=amdxc64=n,b"]
+    );
+    apply_takeover(&plan).unwrap();
+    let backup = game.join(TAKEOVER_BACKUP_DIR);
+    for name in ["amdxc64.dll", "amdxcffx64.dll", "OptiScaler/fakenvapi.dll"] {
+        assert!(!game.join(name).exists(), "{name} is still in the game");
+        assert!(backup.join(name).is_file(), "{name} is not in the backup");
+    }
+    assert!(game.join("game.exe").is_file());
+    assert!(
+        game.join("dxgi.dll.old").is_file(),
+        "not provably part of it"
+    );
+    assert!(detect_foreign(&game, &game).is_empty());
+
+    // With another doubt on top the plan stays manual.
+    let mut doubted = install.clone();
+    doubted.reasons.push(ManualReason::ConflictingMarkers);
     assert!(matches!(
-        takeover_plan(&install),
+        takeover_plan(&doubted),
         TakeoverPlan::Manual { .. }
     ));
 

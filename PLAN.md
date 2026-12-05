@@ -432,3 +432,10 @@ G1（UI/UX 設計審核）：**已核准（2026-11-30）**。使用者回覆「�
 - 已用使用者四款遊戲的真實資料夾唯讀預覽計畫（各 6 步，留下的都是 `amd_fidelityfx_*`／`libxess*`）；實際接手未替使用者執行。
 - 仍缺：DTO 沒有「可否自動接手」旗標，其餘只能手動的情況（ANR FG、單獨的 FSR 4 注入器等）按鈕仍會顯示；這次只把錯誤訊息改成說明原因與下一步。
 - 另：`hxsetup::dxc_wrapper_turns_paths_into_drive_z` 在平行負載下偶發失敗一次（寫完腳本立刻執行），重跑三次皆過，未處理。
+
+### 單獨的 FSR 4 注入器檔案也可保守接手（協調者，2026-12-06）
+使用者回報空之軌跡顯示「由 DMFG 安裝」且無法接手。資料夾裡只有 `amdxc64.dll` + `amdxcffx64.dll`、`OptiScaler/` 資料夾與改名停用的 `dxgi.dll.old`，沒有任何紀錄。
+- `detect_injector` 原本一律標為 Decky MultiFrameGen：這一對檔案本身不指向任何工具（手動放入同樣常見），改標 `Unknown`。
+- 給保守計畫：移走這一對與旁邊的 `OptiScaler/` 資料夾；理由只有 `UnverifiedLayout` 時才給步驟，另有疑慮仍為手動。`dxgi.dll.old` 不動。
+- 使用者前一版已成功接手 Forza Horizon 6 等四款（資料夾內已有 `fgsa-takeover-backup/`）；全部 Steam 遊戲唯讀掃描後，只剩空之軌跡被判為外部安裝，且新版可接手。
+- AMD Lite 在使用者機器上已能下載（觀察到暫存檔成長到 1.46 GB）。暫存資料夾 `.download-amd-lite` 在抽取後（成功或失敗）都會刪除；但下載途中關閉程式會留下不完整的檔案，直到下次重試時被覆寫。未處理。
