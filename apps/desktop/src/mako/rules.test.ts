@@ -31,6 +31,14 @@ describe("evaluateRule", () => {
     ["scaling_on_not_native", { scaling_enabled: true, scaling_method: "native" }, false],
     ["scaling_on_not_native", { scaling_enabled: true, scaling_method: "mako" }, true],
     ["scaling_on_not_native", { scaling_enabled: false, scaling_method: "mako" }, false],
+    ["overlay_on", {}, false],
+    ["overlay_on", { overlay: true }, true],
+    ["overlay_bar", { overlay_style: "bar" }, true],
+    ["overlay_bar", { overlay_style: "rectangle" }, false],
+    ["overlay_bar", {}, false],
+    ["overlay_not_bar", {}, true],
+    ["overlay_not_bar", { overlay_style: "fps-only" }, true],
+    ["overlay_not_bar", { overlay_style: "bar" }, false],
   ];
   it.each(table)("%s with %j is %s", (rule, values, expected) => {
     expect(evaluateRule(rule, values)).toBe(expected);

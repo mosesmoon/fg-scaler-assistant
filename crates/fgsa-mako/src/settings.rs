@@ -143,6 +143,8 @@ pub enum Generation {
     V4_6,
     /// 5.0 additions.
     V5_0,
+    /// 5.5 additions (MAKO Overlay, Anti-Lag).
+    V5_5,
 }
 
 /// Unit a number is shown in.
@@ -234,6 +236,16 @@ pub enum Rule {
     ScalingOn,
     /// Scaling is enabled with a method other than `native`.
     ScalingOnNotNative,
+    /// The MAKO Overlay is on.
+    OverlayOn,
+    /// The overlay style is the horizontal bar.
+    OverlayBar,
+    /// The overlay style is the rectangle or the FPS counter.
+    OverlayNotBar,
+}
+
+fn overlay_is_bar(values: &Values) -> bool {
+    values.get("overlay_style").and_then(SettingValue::as_str) == Some("bar")
 }
 
 fn truthy(values: &Values, key: &str) -> bool {
@@ -259,6 +271,9 @@ impl Rule {
                 truthy(values, "scaling_enabled")
                     && values.get("scaling_method").and_then(SettingValue::as_str) != Some("native")
             }
+            Self::OverlayOn => truthy(values, "overlay"),
+            Self::OverlayBar => overlay_is_bar(values),
+            Self::OverlayNotBar => !overlay_is_bar(values),
         }
     }
 }
@@ -396,6 +411,13 @@ pub fn defaults() -> &'static Values {
             b("swapchain_image_count_compatibility", false),
             s("hdr_quality", "performance"),
             b("mailbox_presentation_compatibility", false),
+            b("anti_lag", false),
+            b("overlay", false),
+            s("overlay_style", "rectangle"),
+            s("overlay_bar_position", "top"),
+            s("overlay_position", "top-left"),
+            s("overlay_size", "medium"),
+            i("overlay_opacity", 100),
             s(FG_MODEL_KEY, "mako-fg"),
         ]
         .into_iter()
@@ -624,6 +646,7 @@ fn build_sections() -> Vec<Section> {
                     strs("gamescope_vrr_mode", &["follow-steam", "on", "off"]),
                 ),
                 int_fps("frame_generation_refresh_threshold", 0, 1000, true),
+                toggle("anti_lag").restart().since(Generation::V5_5),
             ],
         ),
         section(
@@ -663,6 +686,62 @@ fn build_sections() -> Vec<Section> {
                 )
                 .since(Generation::V4_6),
                 toggle("swapchain_image_count_compatibility").restart(),
+            ],
+        ),
+        section(
+            "overlay",
+            "gauge",
+            Always,
+            vec![
+                toggle("overlay").since(Generation::V5_5),
+                Field::new(
+                    "overlay_style",
+                    strs("overlay_style", &["rectangle", "bar", "fps-only"]),
+                )
+                .since(Generation::V5_5)
+                .enabled(Rule::OverlayOn),
+                Field::new(
+                    "overlay_position",
+                    strs(
+                        "overlay_position",
+                        &[
+                            "top-left",
+                            "top-center",
+                            "top-right",
+                            "center",
+                            "bottom-left",
+                            "bottom-center",
+                            "bottom-right",
+                        ],
+                    ),
+                )
+                .since(Generation::V5_5)
+                .visible(Rule::OverlayNotBar)
+                .enabled(Rule::OverlayOn),
+                Field::new(
+                    "overlay_bar_position",
+                    strs("overlay_bar_position", &["top", "bottom"]),
+                )
+                .since(Generation::V5_5)
+                .visible(Rule::OverlayBar)
+                .enabled(Rule::OverlayOn),
+                Field::new(
+                    "overlay_size",
+                    strs("overlay_size", &["small", "medium", "large"]),
+                )
+                .since(Generation::V5_5)
+                .enabled(Rule::OverlayOn),
+                Field::new(
+                    "overlay_opacity",
+                    FieldKind::Int {
+                        min: 10,
+                        max: 100,
+                        step: 5,
+                        off_at_zero: false,
+                    },
+                )
+                .since(Generation::V5_5)
+                .enabled(Rule::OverlayOn),
             ],
         ),
     ]

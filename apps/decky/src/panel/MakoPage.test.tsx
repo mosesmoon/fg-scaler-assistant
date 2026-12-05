@@ -188,5 +188,11 @@ describe("the schema's rules", () => {
     expect(ruleHolds("scaling_on", { scaling_enabled: true })).toBe(true);
     expect(ruleHolds("scaling_on_not_native", { scaling_enabled: true, scaling_method: "native" })).toBe(false);
     expect(ruleHolds("scaling_on_not_native", { scaling_enabled: true, scaling_method: "mako" })).toBe(true);
+    expect(ruleHolds("overlay_on", {})).toBe(false);
+    expect(ruleHolds("overlay_on", { overlay: true })).toBe(true);
+    expect(ruleHolds("overlay_bar", { overlay_style: "bar" })).toBe(true);
+    expect(ruleHolds("overlay_bar", {})).toBe(false);
+    expect(ruleHolds("overlay_not_bar", {})).toBe(true);
+    expect(ruleHolds("overlay_not_bar", { overlay_style: "bar" })).toBe(false);
   });
 });

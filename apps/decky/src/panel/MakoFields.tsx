@@ -38,6 +38,12 @@ export function ruleHolds(rule: MakoField["visible"], values: MakoValues): boole
       return truthy(values.scaling_enabled);
     case "scaling_on_not_native":
       return truthy(values.scaling_enabled) && values.scaling_method !== "native";
+    case "overlay_on":
+      return truthy(values.overlay);
+    case "overlay_bar":
+      return values.overlay_style === "bar";
+    case "overlay_not_bar":
+      return values.overlay_style !== "bar";
   }
 }
 

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generated": "2026-11-28",
+  "generated": "2026-12-05",
   "components": {
     "7zip": {
       "version": "25.01",
@@ -250,16 +250,16 @@
       ]
     },
     "mako-renderer": {
-      "version": "5.0.0",
-      "supported": "Renderer release render-v5.0.0 (paired with MAKO Decky plugin-v5.0.0)",
+      "version": "5.5.0",
+      "supported": "Renderer release render-v5.5.0 (paired with MAKO Decky plugin-v5.5.0); archive layout checked against the installer, not yet run on real hardware [UNVERIFIED]",
       "notes": "Renderer releases are tagged render-v*; no SHA256SUMS asset is published, per-file hashes are inside the linux tarball.",
       "experimental": false,
       "assets": [
         {
-          "name": "MAKO-Renderer-v5.0.0-linux.tar.xz",
-          "url": "https://github.com/eugeniosegala/MAKO/releases/download/render-v5.0.0/MAKO-Renderer-v5.0.0-linux.tar.xz",
-          "sha256": "c59eda9681aab614474fc74a99194fe6445190fcea500eed89367e09b299fb9f",
-          "size": 8734820,
+          "name": "MAKO-Renderer-v5.5.0-linux.tar.xz",
+          "url": "https://github.com/eugeniosegala/MAKO/releases/download/render-v5.5.0/MAKO-Renderer-v5.5.0-linux.tar.xz",
+          "sha256": "4f6d8a170738d4b5297fe76f254689ffc8128a6e36306af59a44a55c45737db2",
+          "size": 9711516,
           "archive": "tar.xz",
           "members": [],
           "when": {
@@ -267,10 +267,10 @@
           }
         },
         {
-          "name": "MAKO-Renderer-v5.0.0-flatpaks.tar.xz",
-          "url": "https://github.com/eugeniosegala/MAKO/releases/download/render-v5.0.0/MAKO-Renderer-v5.0.0-flatpaks.tar.xz",
-          "sha256": "683037a3643fae40b02e7d2ce2ba443c1b2c70191707aa284fe46a9adb009ff5",
-          "size": 156694940,
+          "name": "MAKO-Renderer-v5.5.0-flatpaks.tar.xz",
+          "url": "https://github.com/eugeniosegala/MAKO/releases/download/render-v5.5.0/MAKO-Renderer-v5.5.0-flatpaks.tar.xz",
+          "sha256": "9b5092966645c3dbcf149226e89d10d5cedbe1806fd802f4d44d5e05f12d990e",
+          "size": 190278104,
           "archive": "tar.xz",
           "members": [],
           "when": {
@@ -278,10 +278,10 @@
           }
         },
         {
-          "name": "mako-renderer-bin-5.0.0-1-x86_64.pkg.tar.zst",
-          "url": "https://github.com/eugeniosegala/MAKO/releases/download/render-v5.0.0/mako-renderer-bin-5.0.0-1-x86_64.pkg.tar.zst",
-          "sha256": "acad8403f68914e3d5a7ae4227f3ff47472f2523de553af2423e5ff3a36934f1",
-          "size": 12393248,
+          "name": "mako-renderer-bin-5.5.0-1-x86_64.pkg.tar.zst",
+          "url": "https://github.com/eugeniosegala/MAKO/releases/download/render-v5.5.0/mako-renderer-bin-5.5.0-1-x86_64.pkg.tar.zst",
+          "sha256": "0d54572c6de7aa88f7d9cd14a26c3c3ef9327adfbbf47430817bfae270c4d10d",
+          "size": 14916039,
           "archive": "none",
           "members": [],
           "when": {

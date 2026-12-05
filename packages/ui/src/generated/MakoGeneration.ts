@@ -3,4 +3,4 @@
 /**
  * The Renderer generation, which decides which settings exist.
  */
-export type MakoGeneration = "v4_0" | "v4_5" | "v4_6" | "v5_0";
+export type MakoGeneration = "v4_0" | "v4_5" | "v4_6" | "v5_0" | "v5_5";

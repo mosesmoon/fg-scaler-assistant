@@ -473,7 +473,9 @@ fn maps_versions_to_generations() {
     assert_eq!(v(4, 6, 0).generation(), Generation::V4_6);
     assert_eq!(v(4, 9, 0).generation(), Generation::V4_6);
     assert_eq!(v(5, 0, 0).generation(), Generation::V5_0);
-    assert_eq!(v(6, 1, 0).generation(), Generation::V5_0);
+    assert_eq!(v(5, 4, 9).generation(), Generation::V5_0);
+    assert_eq!(v(5, 5, 0).generation(), Generation::V5_5);
+    assert_eq!(v(6, 1, 0).generation(), Generation::V5_5);
 }
 
 #[test]

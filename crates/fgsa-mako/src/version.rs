@@ -75,7 +75,9 @@ impl MakoVersion {
     /// The generation this version belongs to.
     pub fn generation(&self) -> Generation {
         let key = (self.major, self.minor);
-        if key >= (5, 0) {
+        if key >= (5, 5) {
+            Generation::V5_5
+        } else if key >= (5, 0) {
             Generation::V5_0
         } else if key >= (4, 6) {
             Generation::V4_6

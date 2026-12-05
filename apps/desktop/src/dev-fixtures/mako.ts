@@ -14,7 +14,7 @@ type Rule = api.MakoRule;
 type Kind = api.MakoFieldKind;
 type Gen = api.MakoFieldGeneration;
 
-const GEN_ORDER: Gen[] = ["V4_0", "V4_5", "V4_6", "V5_0"];
+const GEN_ORDER: Gen[] = ["V4_0", "V4_5", "V4_6", "V5_0", "V5_5"];
 
 function field(id: string, kind: Kind, def: Value, extra: Partial<Field> = {}): Field {
   return {
@@ -111,7 +111,7 @@ function profileDefaults(): Record<string, Value> {
   return values;
 }
 
-const GENERATION: Record<Gen, "v4_0" | "v4_5" | "v4_6" | "v5_0"> = { V4_0: "v4_0", V4_5: "v4_5", V4_6: "v4_6", V5_0: "v5_0" };
+const GENERATION: Record<Gen, "v4_0" | "v4_5" | "v4_6" | "v5_0" | "v5_5"> = { V4_0: "v4_0", V4_5: "v4_5", V4_6: "v4_6", V5_0: "v5_0", V5_5: "v5_5" };
 
 /** The catalogue of shaders (a few of the bundled ones, with parameters of every kind). */
 export const makoShaderCatalogue: api.ResultOf<"mako.shaders">["catalogue"] = [

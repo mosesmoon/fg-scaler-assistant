@@ -5,9 +5,9 @@ import { evaluateRule, type MakoValue, type MakoValues } from "./rules";
 import { editedValues, type MakoField, type MakoSection } from "./staging";
 
 /** Sections that start folded away (the mockup shows them as one line). */
-const FOLDED = new Set(["scaling", "compat"]);
+const FOLDED = new Set(["scaling", "compat", "overlay"]);
 /** Which column of the three a section sits in; unknown sections go to the middle one. */
-const COLUMN: Record<string, 0 | 1 | 2> = { fg: 0, adaptive: 1, pacing: 1, scaling: 2, compat: 2 };
+const COLUMN: Record<string, 0 | 1 | 2> = { fg: 0, adaptive: 1, pacing: 1, scaling: 2, compat: 2, overlay: 2 };
 
 export interface SettingsFormProps {
   sections: ReadonlyArray<MakoSection>;

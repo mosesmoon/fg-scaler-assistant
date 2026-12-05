@@ -326,3 +326,77 @@ fn rules_and_schema_are_data() {
         assert!(field(key).is_some() || is_writable(key), "{key}");
     }
 }
+
+#[test]
+fn overlay_and_anti_lag_arrive_with_5_5() {
+    for id in [
+        "anti_lag",
+        "overlay",
+        "overlay_style",
+        "overlay_position",
+        "overlay_bar_position",
+        "overlay_size",
+        "overlay_opacity",
+    ] {
+        assert_eq!(field(id).unwrap().min_generation, Generation::V5_5, "{id}");
+        assert!(is_writable(id), "{id}");
+    }
+    // Anti-Lag is read when the game starts; the overlay applies while playing.
+    assert!(field("anti_lag").unwrap().needs_restart);
+    assert!(!field("overlay").unwrap().needs_restart);
+
+    // The engine defaults (CONFIGURATION-REFERENCE.md of render-v5.5.0).
+    let d = defaults();
+    assert_eq!(d["anti_lag"], false.into());
+    assert_eq!(d["overlay"], false.into());
+    assert_eq!(d["overlay_style"], "rectangle".into());
+    assert_eq!(d["overlay_bar_position"], "top".into());
+    assert_eq!(d["overlay_position"], "top-left".into());
+    assert_eq!(d["overlay_size"], "medium".into());
+    assert_eq!(d["overlay_opacity"], 100.into());
+
+    assert_eq!(
+        coerce_by("overlay_style", "fps-only"),
+        Ok("fps-only".into())
+    );
+    assert!(coerce_by("overlay_style", "circle").is_err());
+    assert_eq!(coerce_by("overlay_position", "center"), Ok("center".into()));
+    assert!(coerce_by("overlay_position", "middle").is_err());
+    assert_eq!(
+        coerce_by("overlay_bar_position", "bottom"),
+        Ok("bottom".into())
+    );
+    assert!(coerce_by("overlay_bar_position", "top-left").is_err());
+    assert_eq!(coerce_by("overlay_size", "large"), Ok("large".into()));
+    assert!(coerce_by("overlay_size", "huge").is_err());
+    assert_eq!(coerce_by("overlay_opacity", 10), Ok(10.into()));
+    assert_eq!(coerce_by("overlay_opacity", 100), Ok(100.into()));
+    for bad in [0, 9, 101] {
+        assert!(coerce_by("overlay_opacity", bad).is_err(), "{bad}");
+    }
+    assert!(coerce_by("overlay_opacity", 55.5).is_err());
+}
+
+#[test]
+fn overlay_fields_follow_the_switch_and_the_style() {
+    let off = v(&[]);
+    let rectangle = v(&[("overlay", true.into())]);
+    let bar = v(&[("overlay", true.into()), ("overlay_style", "bar".into())]);
+
+    for id in ["overlay_style", "overlay_size", "overlay_opacity"] {
+        let f = field(id).unwrap();
+        assert!(f.is_visible(&off) && !f.is_enabled(&off), "{id}");
+        assert!(f.is_enabled(&rectangle), "{id}");
+    }
+    // The rectangle and the FPS counter share a position; the bar has its own.
+    let position = field("overlay_position").unwrap();
+    let bar_position = field("overlay_bar_position").unwrap();
+    assert!(position.is_visible(&rectangle) && !bar_position.is_visible(&rectangle));
+    assert!(!position.is_visible(&bar) && bar_position.is_visible(&bar));
+    assert!(bar_position.is_enabled(&bar));
+    let fps_only = v(&[
+        ("overlay", true.into()),
+        ("overlay_style", "fps-only".into()),
+    ]);
+    assert!(position.is_visible(&fps_only));
+}

@@ -416,6 +416,8 @@ pub enum MakoGeneration {
     V4_6,
     /// 5.0.
     V5_0,
+    /// 5.5.
+    V5_5,
 }
 
 impl From<Generation> for MakoGeneration {
@@ -425,6 +427,7 @@ impl From<Generation> for MakoGeneration {
             Generation::V4_5 => MakoGeneration::V4_5,
             Generation::V4_6 => MakoGeneration::V4_6,
             Generation::V5_0 => MakoGeneration::V5_0,
+            Generation::V5_5 => MakoGeneration::V5_5,
         }
     }
 }

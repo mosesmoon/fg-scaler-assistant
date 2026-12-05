@@ -20,13 +20,16 @@ export type MakoRule =
   | "not_auto_base_cap"
   | "dynamic_cadence"
   | "scaling_on"
-  | "scaling_on_not_native";
+  | "scaling_on_not_native"
+  | "overlay_on"
+  | "overlay_bar"
+  | "overlay_not_bar";
 
 /** Unit of a number field. */
 export type MakoUnit = "none" | "percent" | "x" | "fps" | "seconds";
 
 /** The renderer generation that introduced a field. */
-export type MakoFieldGeneration = "V4_0" | "V4_5" | "V4_6" | "V5_0";
+export type MakoFieldGeneration = "V4_0" | "V4_5" | "V4_6" | "V5_0" | "V5_5";
 
 /** One choice of a choice field. */
 export interface MakoChoiceOption {
