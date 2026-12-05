@@ -504,7 +504,7 @@ describe("shaders", () => {
     const { user, transport } = setup({ game: idle });
     await screen.findByRole("list", { name: "Effects that are on, in order" });
     expect(screen.getByRole("slider", { name: "Vibrance" })).toHaveValue("0.35");
-    await user.click(screen.getAllByRole("button", { name: "Reset to defaults" })[0] as HTMLElement);
+    await user.click(within(screen.getByRole("list", { name: "Effects that are on, in order" })).getAllByRole("button", { name: "Reset to defaults" })[0] as HTMLElement);
     expect(screen.getByRole("slider", { name: "Vibrance" })).toHaveValue("0.15");
     expect(pending()).toHaveTextContent("1 change is not applied yet");
     await user.click(screen.getByRole("button", { name: "Apply" }));
@@ -578,6 +578,65 @@ describe("shaders", () => {
       },
     });
     expect(await screen.findByText("Shader settings need the game's own MAKO profile.")).toBeInTheDocument();
+  });
+});
+
+describe("reset to defaults", () => {
+  it("asks first, says what is kept and what is lost, and does nothing on Cancel", async () => {
+    const { user, transport } = setup({ game: idle });
+    await loaded();
+    await user.click(screen.getByTestId("mako-reset"));
+    const dialog = await screen.findByRole("dialog", { name: "Reset “thornveil-crown” to defaults?" });
+    expect(dialog).toHaveTextContent("Every setting of “thornveil-crown” goes back to its default");
+    expect(dialog).toHaveTextContent("separate battery and mains settings");
+    expect(dialog).toHaveTextContent("all shaders are switched off");
+    expect(dialog).toHaveTextContent("Kept: the profile's name, the programs it applies to");
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(callsOf(transport, "mako.reset_settings")).toHaveLength(0);
+  });
+
+  it("resets, reloads the panel, drops the staged edits and says so", async () => {
+    const { user, transport, onChanged } = setup({ game: idle });
+    await loaded();
+    // Staged, not applied: a changed value and a shader switched off.
+    await user.click(within(field(/Maximum multiplier/)).getByRole("radio", { name: "4x" }));
+    expect(pending()).toHaveTextContent("1 change");
+    await user.click(screen.getByTestId("mako-reset"));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Reset to defaults" }));
+    expect(await screen.findByTestId("mako-notice")).toHaveTextContent("The profile is back to its default settings.");
+    expect(callsOf(transport, "mako.reset_settings")).toHaveLength(1);
+    expect(callsOf(transport, "mako.reset_settings")[0]?.params).toEqual({ id: idle.id });
+    expect(bar()).not.toBeInTheDocument();
+    expect(onChanged).toHaveBeenCalled();
+    // The panel shows the profile as it is now: no separate power sets, the default values, no shader on.
+    await waitFor(() => expect(screen.queryByRole("radiogroup", { name: "Settings set being edited" })).not.toBeInTheDocument());
+    expect(within(field(/Flow scale/)).getByText("80%")).toBeInTheDocument();
+    expect(await screen.findByTestId("mako-shaders-none")).toHaveTextContent("No effects are on.");
+  });
+
+  it("shows a refusal and keeps the panel as it was", async () => {
+    const { user } = setup({
+      game: idle,
+      handlers: { "mako.reset_settings": () => Promise.reject(api.makeRpcError("mako_config_invalid", { reason: "rejected" })) },
+    });
+    await loaded();
+    await user.click(screen.getByTestId("mako-reset"));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Reset to defaults" }));
+    const failure = await screen.findByTestId("mako-reset-error");
+    expect(failure).toHaveTextContent("The profile could not be reset");
+    expect(screen.queryByTestId("mako-notice")).not.toBeInTheDocument();
+    expect(screen.getByRole("radiogroup", { name: "Settings set being edited" })).toBeInTheDocument();
+  });
+
+  it("is worded in Traditional Chinese", async () => {
+    const { user } = setup({ game: idle, language: "zh-TW" });
+    await loaded();
+    await user.click(screen.getByTestId("mako-reset"));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("要將「thornveil-crown」重設為預設值嗎？");
+    expect(dialog).toHaveTextContent("著色器");
   });
 });
 

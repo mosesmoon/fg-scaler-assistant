@@ -5,6 +5,7 @@ export { createLineTransport, type LineTransport } from "./jsonrpc";
 export { methodInfo, type MethodInfo } from "./methods.generated";
 export { LOG_KEYS, PROGRESS_KEYS, type LogKey, type ProgressKey } from "./message-keys.generated";
 export type * from "./runtime-types";
+export { FG_SHADERS_MIN_GENERATION, fgShadersAction, fgShadersAvailable, fgShadersText, type FgShadersGate } from "./fg-shaders";
 
 // Types of the generated bindings that the methods use are re-exported from here so apps do not
 // reach into `generated/` for the common ones.

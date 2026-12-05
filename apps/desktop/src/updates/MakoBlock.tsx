@@ -1,11 +1,12 @@
 import { useState, type ReactNode } from "react";
-import { Banner, Button, Checkbox, ComponentRow, ConfirmDialog, ProgressBar, StatusPill, type api } from "@fgsa/ui";
+import { api, Banner, Button, Checkbox, ComponentRow, ConfirmDialog, ProgressBar, StatusPill } from "@fgsa/ui";
 import { useClient } from "../client";
 import { useErrorMessage } from "../errors";
 import { useTask } from "../hooks";
 import { useMessages, type MessageFunction } from "../messages";
 import { useBusy } from "./busy";
 import { DownloadConsent } from "./DownloadConsent";
+import { FgShadersFact } from "./FgShaders";
 
 type MakoStatus = api.ResultOf<"mako.status">;
 type Plugin = Extract<MakoStatus["policy"], { plugin: unknown }>["plugin"];
@@ -186,6 +187,7 @@ export function MakoBlock({ status, lossless, size, onChanged }: MakoBlockProps)
             ) : null}
           </li>
         ) : null}
+        {api.fgShadersAvailable(status) ? <FgShadersFact disabled={busy.current !== null} /> : null}
         {update.kind === "newer_upstream" ? (
           <li data-testid="mako-upstream">
             <StatusPill status="upstreamNewer" version={update.latest} /> <span className="fgsa-muted">{msg("updates.upstreamInfo")}</span>

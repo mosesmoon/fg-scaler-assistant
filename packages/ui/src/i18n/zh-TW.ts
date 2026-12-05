@@ -251,6 +251,21 @@ export const zhTW: Readonly<Record<keyof typeof en, string>> = {
   "mako.needsVersion": "部分選項需要 MAKO Renderer {version}",
   "mako.multiplier": "倍數",
   "mako.targetFps": "目標 FPS",
+  "mako.fgShaders.ready": "MAKO 補幀著色器：已準備好",
+  "mako.fgShaders.preparing": "MAKO 補幀著色器：準備中（{done}／{total}）",
+  "mako.fgShaders.notPrepared": "MAKO 補幀著色器：尚未準備",
+  "mako.fgShaders.failed": "MAKO 補幀著色器：失敗（{reason}）",
+  "mako.fgShaders.failedNoReason": "MAKO 補幀著色器：失敗",
+  "mako.fgShaders.unavailable": "MAKO 補幀著色器：這個版本的 MAKO Renderer 不支援",
+  "mako.fgShaders.prepare": "開始準備",
+  "mako.fgShaders.startFailed": "無法開始準備 MAKO 補幀著色器。",
+  "mako.reset.action": "重設為預設值",
+  "mako.reset.title": "要將「{profile}」重設為預設值嗎？",
+  "mako.reset.body":
+    "「{profile}」的所有設定都會回到預設值，包括電池與接電源各自獨立的設定，並關閉所有著色器。會保留的有：設定檔名稱、套用的程式，以及著色器的註冊與參數。尚未套用的變更會被捨棄。",
+  "mako.reset.confirm": "重設為預設值",
+  "mako.reset.done": "設定檔已回到預設設定。",
+  "mako.reset.failed": "無法重設設定檔",
 
   // ---- shaders ----
   "shaders.enable": "啟用著色器（需重啟）",

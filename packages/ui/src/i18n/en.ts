@@ -257,6 +257,21 @@ export const en = {
   "mako.needsVersion": "Some options need MAKO Renderer {version}",
   "mako.multiplier": "Multiplier",
   "mako.targetFps": "Target FPS",
+  "mako.fgShaders.ready": "MAKO FG shaders: Ready",
+  "mako.fgShaders.preparing": "MAKO FG shaders: Preparing ({done} of {total})",
+  "mako.fgShaders.notPrepared": "MAKO FG shaders: Not prepared",
+  "mako.fgShaders.failed": "MAKO FG shaders: Failed ({reason})",
+  "mako.fgShaders.failedNoReason": "MAKO FG shaders: Failed",
+  "mako.fgShaders.unavailable": "MAKO FG shaders: Not supported by this build of MAKO Renderer",
+  "mako.fgShaders.prepare": "Prepare",
+  "mako.fgShaders.startFailed": "Preparing the MAKO FG shaders could not be started.",
+  "mako.reset.action": "Reset to defaults",
+  "mako.reset.title": "Reset “{profile}” to defaults?",
+  "mako.reset.body":
+    "Every setting of “{profile}” goes back to its default, including the separate battery and mains settings, and all shaders are switched off. Kept: the profile's name, the programs it applies to, and the shaders' registrations and parameters. Changes that are not applied yet are dropped.",
+  "mako.reset.confirm": "Reset to defaults",
+  "mako.reset.done": "The profile is back to its default settings.",
+  "mako.reset.failed": "The profile could not be reset",
 
   // ---- shaders ----
   "shaders.enable": "Enable shaders (restart)",

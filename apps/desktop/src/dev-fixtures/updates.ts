@@ -17,6 +17,7 @@ export type MakoScenario =
   | "no_build"
   | "can_update"
   | "up_to_date"
+  | "current"
   | "newer_upstream"
   | "system_package"
   | "decky"
@@ -30,6 +31,14 @@ export interface UpdatesDev {
   makoConfig: MakoStatus["config"];
   /** `mako.install` fails with this code instead of installing. */
   makoInstallFails: boolean;
+  /** What `mako.fg_shaders` reports (MAKO 5.5+). */
+  fgShaders: api.ResultOf<"mako.fg_shaders">;
+  /** What `mako.prepare_fg_shaders` answers; `started` also begins a preparation of four steps. */
+  fgPrepare: api.ResultOf<"mako.prepare_fg_shaders">["kind"];
+  /** `mako.prepare_fg_shaders` fails (the program could not be started). */
+  fgPrepareFails: boolean;
+  /** A running preparation moves one step on with every read of `mako.fg_shaders` (off in tests). */
+  fgAdvance: boolean;
   /** Store keys whose download fails (`download_failed`). */
   failKeys: Set<string>;
   /** The AMD Lite download ends with an unverified file waiting for a decision. */
@@ -112,6 +121,15 @@ export function makoStatusFor(scenario: MakoScenario, config: MakoStatus["config
       return base;
     case "up_to_date":
       return { ...base, version: "5.0.0", generation: "v5_0", installs: [{ kind: "native", version: "5.0.0", complete: true, managed: true }], policy: { kind: "can_update", installed: "5.0.0" }, update: { kind: "up_to_date" } };
+    case "current":
+      return {
+        ...base,
+        version: "5.5.0",
+        generation: "v5_5",
+        installs: [{ kind: "native", version: "5.5.0", complete: true, managed: true }],
+        policy: { kind: "can_update", installed: "5.5.0" },
+        update: { kind: "up_to_date" },
+      };
     case "newer_upstream":
       return { ...makoStatusFor("up_to_date", config), update: { kind: "newer_upstream", latest: "5.1.0" } };
     case "system_package":
@@ -190,6 +208,10 @@ const fixture: DevFixture = ({ transport, games }) => {
     mako: "can_update",
     makoConfig: "default_profile_present",
     makoInstallFails: false,
+    fgShaders: { state: "not_prepared", completed_steps: 0, total_steps: 0, seconds: null, finished_at: null, error: null },
+    fgPrepare: "started",
+    fgPrepareFails: false,
+    fgAdvance: import.meta.env.MODE !== "test",
     failKeys: new Set(),
     amdUnverified: false,
     manifestSource: "remote",
@@ -294,6 +316,24 @@ const fixture: DevFixture = ({ transport, games }) => {
       dev.mako = "up_to_date";
       dev.makoConfig = "default_profile_present";
       return { from, to: "5.0.0", config: { kind: "created" } };
+    },
+    "mako.fg_shaders": () => {
+      const current = dev.fgShaders;
+      if (dev.fgAdvance && current.state === "preparing") {
+        const done = current.completed_steps + 1;
+        dev.fgShaders =
+          done >= current.total_steps
+            ? { state: "ready", completed_steps: current.total_steps, total_steps: current.total_steps, seconds: 4.2, finished_at: 1_794_535_577, error: null }
+            : { ...current, completed_steps: done };
+      }
+      return { ...dev.fgShaders };
+    },
+    "mako.prepare_fg_shaders": () => {
+      if (dev.fgPrepareFails) throw api.makeRpcError("host_error", { reason: "io" });
+      if (dev.fgPrepare === "started") {
+        dev.fgShaders = { state: "preparing", completed_steps: 0, total_steps: 4, seconds: null, finished_at: null, error: null };
+      }
+      return { kind: dev.fgPrepare };
     },
     "mako.uninstall": async ({ task_id, purge_configuration }) => {
       emit(task_id, "uninstall", 0, 100);
