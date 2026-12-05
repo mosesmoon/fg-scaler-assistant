@@ -406,6 +406,8 @@ fn install_root_search_finds_a_marker_below_the_exe_folder() {
 
 #[test]
 fn optiscaler_without_a_record_is_unknown_and_low() {
+    let before = TestDir::new();
+    make_game(before.path());
     let tmp = TestDir::new();
     let game = tmp.join("Game");
     make_game(&game);
@@ -417,14 +419,116 @@ fn optiscaler_without_a_record_is_unknown_and_low() {
     assert_eq!(install.kind, ForeignKind::OptiScaler);
     assert_eq!(install.proxy_dll.as_deref(), Some("dxgi.dll"));
     assert_eq!(install.confidence, Confidence::Low);
+    assert_eq!(install.reasons, vec![ManualReason::NoRecord]);
     assert_eq!(install.backups.len(), 1);
+    // Without a record the takeover is limited to what the files prove: the `.b` backup goes
+    // back over the OptiScaler proxy, and the configuration file is moved aside.
+    let plan = takeover_plan(&install);
+    assert!(matches!(
+        steps(&plan).first(),
+        Some(TakeoverStep::Restore { .. })
+    ));
+    let moved = apply_takeover(&plan).unwrap();
+    assert_eq!(tree(&game), tree(before.path()));
+    for file in &moved {
+        assert!(file.to.starts_with(game.join(TAKEOVER_BACKUP_DIR)));
+    }
+    assert!(detect_foreign(&game, &game).is_empty());
+}
+
+#[test]
+fn unrecorded_optiscaler_takeover_moves_only_what_is_provably_its_own() {
+    // A hand-made install as found on real machines: the proxy in a game that ships no dxgi.dll,
+    // OptiScaler's folder and configuration, and support libraries nobody can attribute.
+    let tmp = TestDir::new();
+    let game = tmp.join("Game");
+    write(game.join("Game.exe"), fake_dll(&["game"]));
+    write(
+        game.join("libxess.dll"),
+        fake_dll(&["xess of the game or not"]),
+    );
+    write(game.join("amdxc64.dll"), fake_dll(&["shim"]));
+    write(game.join("amdxcffx64.dll"), fake_dll(&["fsr4"]));
+    write(game.join("nvngx.dll"), fake_dll(&["the game's own nvngx"]));
+    write(game.join("nvapi64.dll"), opti_dll());
+    write(game.join("dxgi.dll"), opti_dll());
+    write(game.join("OptiScaler.ini"), "[Upscalers]\n");
+    write(game.join("OptiScaler.log"), "log");
+    write(
+        game.join("OptiScaler/fakenvapi.dll"),
+        fake_dll(&["fakenvapi"]),
+    );
+    write(game.join("OptiScaler/plugins/x.asi"), b"x");
+    write(
+        game.join("plugins/OptiPatcher.asi"),
+        fake_dll(&["OptiPatcher"]),
+    );
+
+    let install = only(detect_foreign(&game, &game));
+    assert_eq!(install.reasons, vec![ManualReason::NoRecord]);
+    let left: Vec<&str> = install
+        .left_in_place
+        .iter()
+        .map(|p| p.file_name().unwrap().to_str().unwrap())
+        .collect();
+    assert_eq!(left, ["libxess.dll"]);
+
+    let plan = takeover_plan(&install);
+    assert_eq!(
+        plan.launch_fragments(),
+        vec!["WINEDLLOVERRIDES=dxgi=n,b"],
+        "the override the proxy needs is taken out of the launch options"
+    );
+    let moved = apply_takeover(&plan).unwrap();
+    let backup = game.join(TAKEOVER_BACKUP_DIR);
+    for name in [
+        "dxgi.dll",
+        "nvapi64.dll",
+        "OptiScaler.ini",
+        "OptiScaler.log",
+        "OptiScaler/fakenvapi.dll",
+        "OptiScaler/plugins/x.asi",
+        "plugins/OptiPatcher.asi",
+        // The FSR 4 injector pair goes with the build: AMD driver files, never a game's.
+        "amdxc64.dll",
+        "amdxcffx64.dll",
+    ] {
+        assert!(!game.join(name).exists(), "{name} is still in the game");
+        assert!(backup.join(name).is_file(), "{name} is not in the backup");
+    }
+    assert!(!game.join("OptiScaler").exists());
+    assert!(!game.join("plugins").exists(), "left empty, so removed");
+    // What cannot be attributed stays exactly where it was.
+    for name in ["Game.exe", "libxess.dll", "nvngx.dll"] {
+        assert!(game.join(name).is_file(), "{name} was touched");
+    }
+    assert!(moved.iter().all(|f| f.to.starts_with(&backup)));
+    assert!(detect_foreign(&game, &game).is_empty());
+}
+
+#[test]
+fn an_unrecorded_build_with_another_doubt_stays_manual() {
+    // Only "no record" alone is taken over; a second reason keeps the plan manual.
+    let tmp = TestDir::new();
+    let game = tmp.join("Game");
+    write(game.join("dxgi.dll"), opti_dll());
+    write(game.join("OptiScaler.ini"), "[Upscalers]\n");
+    let mut install = only(detect_foreign(&game, &game));
+    install.reasons.push(ManualReason::ConflictingMarkers);
+    assert_eq!(
+        manual_reasons(takeover_plan(&install)),
+        vec![ManualReason::NoRecord, ManualReason::ConflictingMarkers]
+    );
+    // Nor is a configuration file with no build next to it.
+    let tmp = TestDir::new();
+    let game = tmp.join("Game");
+    write(game.join("Game.exe"), fake_dll(&["game"]));
+    write(game.join("OptiScaler.ini"), "[Upscalers]\n");
+    let install = only(detect_foreign(&game, &game));
     assert_eq!(
         manual_reasons(takeover_plan(&install)),
         vec![ManualReason::NoRecord]
     );
-    let before = tree(&game);
-    apply_takeover(&takeover_plan(&install)).unwrap();
-    assert_eq!(tree(&game), before, "a manual plan changes nothing");
 }
 
 #[test]

@@ -1346,6 +1346,59 @@ fn interrupted_transaction_is_reported_not_deleted() {
 }
 
 #[test]
+fn takeover_of_an_optiscaler_build_nobody_recorded() {
+    let fx = Fx::new();
+    let bin = fx.common("DlssGame").join("bin");
+    // Put there by hand: no marker of any tool, only the build itself and its launch option.
+    write(bin.join("winmm.dll"), fake_dll(&["OptiScaler", "0.9"]));
+    write(bin.join("OptiScaler.ini"), "[Upscalers]\n");
+    write(
+        bin.join("OptiScaler/fakenvapi.dll"),
+        fake_dll(&["fakenvapi"]),
+    );
+    write(bin.join("amdxc64.dll"), fake_dll(&["shim"]));
+    write(bin.join("amdxcffx64.dll"), fake_dll(&["fsr4"]));
+    write(bin.join("libxess.dll"), fake_dll(&["xess"]));
+    fx.set_options(DLSS, "WINEDLLOVERRIDES=\"winmm=n,b\" %command% -skipintro");
+    let mut service = fx.service(rx7900());
+    let card = service.game_dto(&id(DLSS)).unwrap();
+    assert!(
+        matches!(card.status, CardStatus::ForeignInstall { .. }),
+        "{:?}",
+        card.status
+    );
+
+    let result = service.takeover(&id(DLSS)).unwrap();
+    assert_eq!(result.tool, fgsa_service::dto::ForeignToolKind::Unknown);
+    let backup = bin.join("fgsa-takeover-backup");
+    for name in [
+        "winmm.dll",
+        "OptiScaler.ini",
+        "OptiScaler/fakenvapi.dll",
+        "amdxc64.dll",
+        "amdxcffx64.dll",
+    ] {
+        assert!(!bin.join(name).exists(), "{name} is still in the game");
+        assert!(backup.join(name).is_file(), "{name} is not in the backup");
+    }
+    // What cannot be attributed stays, and is reported.
+    assert!(bin.join("libxess.dll").is_file());
+    assert_eq!(result.left_in_place, vec![bin.join("libxess.dll")]);
+    let raw = service.launch_view(&id(DLSS)).unwrap().raw.unwrap();
+    if result.launch_removed.is_empty() {
+        assert!(!result.manual_steps.is_empty());
+    } else {
+        assert_eq!(raw, "%command% -skipintro");
+    }
+    // The game is free for this tool now.
+    service.scan().unwrap();
+    let card = service.game_dto(&id(DLSS)).unwrap();
+    assert!(card.foreign.is_empty(), "{:?}", card.foreign);
+    fx.components(&service);
+    apply(&mut service, DLSS, backend("fsr3"));
+}
+
+#[test]
 fn takeover_of_decky_framegen_and_leftovers() {
     let fx = Fx::new();
     let bin = fx.common("DlssGame").join("bin");

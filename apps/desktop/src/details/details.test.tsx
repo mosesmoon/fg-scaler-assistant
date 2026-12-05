@@ -472,7 +472,7 @@ describe("another tool's install", () => {
     await u.click(screen.getByRole("button", { name: "Take over" }));
     const dialog = await screen.findByRole("dialog", { name: /Take over/ });
     await u.click(within(dialog).getByRole("button", { name: "Take over" }));
-    expect(await screen.findByText("There is no other tool's install to take over.")).toBeInTheDocument();
+    expect(await screen.findByText(/cannot be taken over automatically/)).toBeInTheDocument();
   });
 });
 

@@ -29,7 +29,7 @@ export const enErrors = {
   "error.unavailable": "This option cannot be used for this game.",
   "error.not_an_upscaler": "This is not an upscaling option.",
   "error.not_installed": "Nothing of this kind is installed in the game.",
-  "error.nothing_to_take_over": "There is no other tool's install to take over.",
+  "error.nothing_to_take_over": "This install cannot be taken over automatically: nothing shows which of its files are safe to move. Remove it by hand or with the uninstaller of the tool that made it, then scan again.",
   "error.engine_failed": "The install failed ({code}). See the log for details.",
   "error.download_failed": "A download failed.",
   "error.rolled_back": "The change failed and was undone. The game is as it was.",

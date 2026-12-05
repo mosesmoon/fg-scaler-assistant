@@ -422,3 +422,13 @@ G1（UI/UX 設計審核）：**已核准（2026-11-30）**。使用者回覆「�
 - 沒送 AMD 驅動伺服器要求的 `Referer`／`User-Agent`（常數寫在 `amd_driver.rs` 卻沒人用），伺服器回 302 轉到網頁。改為對 `drivers.amd.com` 送出這兩個標頭（`request_headers`，有測試）。
 - `timeout_recv_body` 是整個回應的總時限，原本 120 秒，1.7 GB 不可能下完（MAKO Flatpak 190 MB 在慢線路也會超時）。ureq 沒有閒置逾時，改為 6 小時。
 - 實機驗證：以新下載器連線讀到 `MZ` 開頭；另用 curl 完整下載 1,782,243,424 位元組，用內附 7zzs 抽出兩個同名 DLL，大小 85,684,104 的那個 SHA-256 與記錄一致（先前標為未驗證的「7-Zip 能否開啟安裝檔」已確認可行，約 3 秒）。應用程式內的完整流程仍未實際按過。
+
+### 接手沒有紀錄的 OptiScaler（協調者，2026-12-05）
+使用者實機回報「接手都失效」。原因：他機器上被標為其他工具安裝的遊戲（4 款）都是沒有任何工具紀錄的 OptiScaler（`dxgi.dll` + `OptiScaler.ini`），原規則一律 `Manual`，但介面仍顯示「接手」，後端回 `NothingToTakeOver`。使用者核准「保守接手」：
+- `foreign.rs`：`account_unrecorded` 只把可證明的檔案列入 `created`：帶 OptiScaler 特徵的代理 DLL、只有 OptiScaler 會用的檔名（`OWN_FILES`）、`OptiScaler/` 與 `D3D12_Optiscaler/` 資料夾、`plugins/OptiPatcher.asi`、位元組帶特徵的 `nvngx.dll` 類檔案；有 `.b` 備份則還原。遊戲也可能自帶的 FSR／XeSS 函式庫列入 `left_in_place` 不動。
+- `takeover_plan`：理由**只有** `NoRecord`、種類是 OptiScaler／HelixSR Scaler、且 `created` 非空時給步驟；其他疑慮（檔案被換、紀錄衝突、未驗證的配置、只有 ini 沒有 build）仍為 `Manual`。信心等級仍標為 `Low`。
+- **與向使用者說明時不同的一點**：`amdxc64.dll` + `amdxcffx64.dll`（FSR 4 注入器那一對，AMD 驅動檔，遊戲不會自帶）兩個都在時一併移走。若留下，接手後會立刻被偵測成另一個「FSR 4 注入器」外部安裝（只能手動），遊戲仍被擋住。已在回報中告知使用者。
+- 全程只「移到 `fgsa-takeover-backup/`」，不刪除；`WINEDLLOVERRIDES` 經啟動選項層移除。
+- 已用使用者四款遊戲的真實資料夾唯讀預覽計畫（各 6 步，留下的都是 `amd_fidelityfx_*`／`libxess*`）；實際接手未替使用者執行。
+- 仍缺：DTO 沒有「可否自動接手」旗標，其餘只能手動的情況（ANR FG、單獨的 FSR 4 注入器等）按鈕仍會顯示；這次只把錯誤訊息改成說明原因與下一步。
+- 另：`hxsetup::dxc_wrapper_turns_paths_into_drive_z` 在平行負載下偶發失敗一次（寫完腳本立刻執行），重跑三次皆過，未處理。

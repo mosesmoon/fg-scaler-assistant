@@ -27,7 +27,7 @@ export const zhTWErrors: Record<keyof typeof enErrors, string> = {
   "error.unavailable": "這個選項不能用在這款遊戲。",
   "error.not_an_upscaler": "這不是升頻選項。",
   "error.not_installed": "遊戲裡沒有安裝這類東西。",
-  "error.nothing_to_take_over": "沒有可以接手的其他工具安裝。",
+  "error.nothing_to_take_over": "這個安裝無法自動接手：沒有足夠的依據判斷哪些檔案可以安全移走。請手動移除，或用當初安裝它的工具移除，然後重新掃描。",
   "error.engine_failed": "安裝失敗（{code}），細節請看記錄檔。",
   "error.download_failed": "下載失敗。",
   "error.rolled_back": "變更失敗，已經還原，遊戲維持原狀。",

@@ -5,7 +5,10 @@
 //! Detection is conservative. A tool's own record (its marker file) plus the files it names give
 //! `Confidence::High`; anything unverified (a build with no record, a layout the specification
 //! marks as unverified, a record whose files are gone, two tools claiming the same file) gives
-//! `Confidence::Low` and never produces a takeover plan, only `TakeoverPlan::Manual`.
+//! `Confidence::Low` and only `TakeoverPlan::Manual`. The one exception is an OptiScaler build
+//! with no record at all: it gets a conservative plan limited to the files that are provably
+//! OptiScaler's (by signature or by a name only OptiScaler uses); libraries a game may ship
+//! itself are left in place and reported.
 //!
 //! A takeover never deletes: every file the other tool created is moved into
 //! `fgsa-takeover-backup/` beside the `.exe` (keeping its relative folder), and a file the tool
@@ -134,6 +137,8 @@ const XESS_FILES: [&str; 4] = [
     "libxess_fg.dll",
     "libxell.dll",
 ];
+/// The FSR 4 injector's two files (AMD driver libraries; see `detect_injector`).
+const INJECTOR_PAIR: [&str; 2] = ["amdxc64.dll", "amdxcffx64.dll"];
 const OPTI_DIR: &str = "D3D12_Optiscaler";
 const PLUGINS_DIR: &str = "plugins";
 const OPTIPATCHER: &str = "plugins/OptiPatcher.asi";
@@ -1278,6 +1283,7 @@ fn detect_unexplained(ctx: &Ctx, found: &[ForeignInstall]) -> Vec<ForeignInstall
         install
             .launch_fragments
             .extend(override_fragment(&name, false));
+        account_unrecorded(dir, &mut install);
         install.demote(ManualReason::NoRecord);
         out.push(install);
     } else if !ctx.ours
@@ -1315,10 +1321,83 @@ fn detect_unexplained(ctx: &Ctx, found: &[ForeignInstall]) -> Vec<ForeignInstall
     out
 }
 
+/// Sorts the files of an OptiScaler build nobody recorded into what a conservative takeover may
+/// move aside and what it must leave. With no record there is no file list, so only what the
+/// files themselves prove counts as the build's:
+///
+/// * the proxy DLLs whose bytes carry the OptiScaler signature (already in `markers`);
+/// * names only OptiScaler puts in a game folder ([`OWN_FILES`]), its `OptiScaler/` and
+///   `D3D12_Optiscaler/` folders and `plugins/OptiPatcher.asi`;
+/// * a name a game may ship itself ([`AMBIGUOUS_FILES`]) only when its bytes say OptiScaler.
+///
+/// * the FSR 4 injector pair ([`INJECTOR_PAIR`]) when both files are there.
+///
+/// Support libraries a game can also ship (FSR, XeSS) are listed in `left_in_place` unless a `.b` backup proves they replaced a game file, in which case the
+/// backup pair restores them.
+fn account_unrecorded(dir: &Path, install: &mut ForeignInstall) {
+    let mut created: Vec<PathBuf> = install
+        .markers
+        .iter()
+        .filter(|path| {
+            path.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| PROXY_LIKE.iter().any(|p| p.eq_ignore_ascii_case(n)))
+        })
+        .cloned()
+        .collect();
+    for name in OWN_FILES {
+        let path = dir.join(name);
+        if path.is_file() {
+            created.push(path);
+        }
+    }
+    for name in [ANR_FOLDER, OPTI_DIR] {
+        let path = dir.join(name);
+        if path.is_dir() {
+            created.push(path);
+        }
+    }
+    let patcher = dir.join(OPTIPATCHER);
+    if patcher.is_file() {
+        created.push(patcher);
+        install.empty_dirs.push(dir.join(PLUGINS_DIR));
+    }
+    for name in AMBIGUOUS_FILES {
+        let path = dir.join(name);
+        if path.is_file() && has_optiscaler(&path) {
+            created.push(path);
+        }
+    }
+    // The FSR 4 injector pair: AMD driver files no game ships, put next to OptiScaler to load
+    // FSR 4. Left behind they would be reported as an injector install of their own, so the
+    // pair goes with the build it belongs to (only when both are there).
+    let injector: Vec<PathBuf> = INJECTOR_PAIR.iter().map(|name| dir.join(name)).collect();
+    let pair_present = injector.iter().all(|path| path.is_file());
+    if pair_present {
+        created.extend(injector.iter().cloned());
+    }
+    let restored: BTreeSet<&PathBuf> = install.backups.iter().map(|b| &b.original).collect();
+    let mut left = Vec::new();
+    for name in COVERED_FILES.iter().chain(XESS_FILES.iter()) {
+        let path = dir.join(name);
+        if path.is_file()
+            && !restored.contains(&path)
+            && !(pair_present && injector.contains(&path))
+        {
+            left.push(path);
+        }
+    }
+    created.retain(|path| !restored.contains(path));
+    created.sort();
+    created.dedup();
+    install.created = created;
+    install.left_in_place = left;
+}
+
 fn detect_injector(ctx: &Ctx, found: &[ForeignInstall]) -> Vec<ForeignInstall> {
     let dir = &ctx.dir;
-    let shim = dir.join("amdxc64.dll");
-    let amd = dir.join("amdxcffx64.dll");
+    let shim = dir.join(INJECTOR_PAIR[0]);
+    let amd = dir.join(INJECTOR_PAIR[1]);
     let opti_around = ctx.ours
         || !found.is_empty()
         || dir.join(OPTI_INI).is_file()
@@ -1638,11 +1717,21 @@ impl TakeoverPlan {
 
 /// Describes how to undo `foreign`'s install so that this project's installer can install
 /// normally: restore its backups, move the files it created aside, put its ini keys and launch
-/// fragments back. Only a `High` confidence install with every path inside the game folder gets
-/// steps; anything else is `Manual`.
+/// fragments back. A `High` confidence install with every path inside the game folder gets
+/// steps, and so does an OptiScaler build with no record, limited to the files that are provably
+/// its own; anything else is `Manual`.
 pub fn takeover_plan(foreign: &ForeignInstall) -> TakeoverPlan {
     let manual = |reasons: Vec<ManualReason>| TakeoverPlan::Manual { reasons };
-    if foreign.confidence != Confidence::High {
+    // An OptiScaler build with no record still gets steps, for the files its own bytes and
+    // names prove (see `account_unrecorded`); everything else of it stays where it is. Any
+    // other doubt (a replaced file, clashing records, an unverified layout) stays manual.
+    let unrecorded = foreign.reasons == [ManualReason::NoRecord]
+        && matches!(
+            foreign.kind,
+            ForeignKind::OptiScaler | ForeignKind::HelixSrScaler
+        )
+        && !foreign.created.is_empty();
+    if foreign.confidence != Confidence::High && !unrecorded {
         let reasons = if foreign.reasons.is_empty() {
             vec![ManualReason::LowConfidence]
         } else {
