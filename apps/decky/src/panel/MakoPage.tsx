@@ -1,9 +1,11 @@
 // Page 2: the selected game's MAKO settings, compact by default, every change applied at once.
 // Shaders are on or off here; their parameters are a desktop feature (UIUX 7.3).
 
-import { DialogButton, Focusable, PanelSection, PanelSectionRow, ToggleField } from "@decky/ui";
-import { useState } from "react";
+import { ButtonItem, DialogButton, Focusable, PanelSection, PanelSectionRow, ToggleField } from "@decky/ui";
+import { api } from "@fgsa/ui";
+import { useEffect, useState } from "react";
 import { getClient } from "../backend/client";
+import { openDialog } from "../ui/dialogs";
 import { enableMako } from "../flows/actions";
 import { showError } from "../flows/confirmations";
 import { useMakoSettings } from "../hooks/useMakoSettings";
@@ -82,12 +84,27 @@ function MakoSettings({ game }: { game: GameDto }) {
   const msg = useMsg();
   const [powerSet, setPowerSet] = useState<PowerSet | null>(null);
   const [showAll, setShowAllState] = useState(() => readStored(SHOW_ALL_KEY) === "1");
+  const [resets, setResets] = useState(0);
   const state = useMakoSettings(game.id, powerSet);
   const { view, values } = state;
 
   const setShowAll = (value: boolean) => {
     writeStored(SHOW_ALL_KEY, value ? "1" : null);
     setShowAllState(value);
+  };
+
+  /** Asks, then resets the profile; the shader switch below reads its state again afterwards. */
+  const resetProfile = async () => {
+    const profile = state.view?.profile ?? "";
+    const choice = await openDialog({
+      title: msg("mako.reset.title", { profile }),
+      body: msg("mako.reset.body", { profile }),
+      okText: msg("mako.reset.confirm"),
+      safeDefault: true,
+    });
+    if (choice !== "ok") return;
+    await state.reset();
+    setResets((count) => count + 1);
   };
 
   if (state.error && !view) {
@@ -168,14 +185,74 @@ function MakoSettings({ game }: { game: GameDto }) {
           ))}
         </PanelSection>
       )}
-      <ShadersToggle gameId={game.id} />
+      <ShadersToggle key={resets} gameId={game.id} />
+
+      <FgShadersSection />
 
       <PanelSection>
         <PanelSectionRow>
           <ToggleField label={msg("decky.mako.showAll")} checked={showAll} onChange={setShowAll} />
         </PanelSectionRow>
+        <PanelSectionRow>
+          <ButtonItem layout="below" disabled={state.writing} onClick={() => void resetProfile()}>
+            {msg("mako.reset.action")}
+          </ButtonItem>
+        </PanelSectionRow>
       </PanelSection>
     </>
+  );
+}
+
+// ---- MAKO FG shader preparation (Renderer 5.5+) -----------------------------------------------------------
+
+/** How often the saved preparation is read while one runs (and just after one was started). */
+export const FG_SHADERS_POLL_MS = 2000;
+const FG_SHADERS_GRACE_READS = 5;
+
+/** "MAKO FG shaders: ..." with a Prepare / Retry button; nothing without a Renderer of generation 5.5 or later. */
+function FgShadersSection() {
+  const msg = useMsg();
+  const status = useRpc("mako.status", {}, { refetchOn: ["task_finished"] });
+  const available = status.data ? api.fgShadersAvailable(status.data) : false;
+  const [pollOn, setPollOn] = useState(false);
+  const shaders = useRpc("mako.fg_shaders", available ? {} : null, { refetchOn: ["task_finished"], pollMs: pollOn ? FG_SHADERS_POLL_MS : undefined });
+  // A started preparation takes a moment to write its record: read a few times even if it still says "not prepared".
+  const [grace, setGrace] = useState(0);
+  const { busy, run } = useAction();
+  const [refused, setRefused] = useState(false);
+  const data = shaders.data;
+
+  useEffect(() => setPollOn(data?.state === "preparing" || grace > 0), [data?.state, grace]);
+  useEffect(() => {
+    if (data) setGrace((left) => Math.max(0, left - 1));
+  }, [data]);
+
+  if (!available || !data) return null;
+  const action = api.fgShadersAction(data.state);
+  const start = () =>
+    void run(async () => {
+      try {
+        const outcome = await getClient().call("mako.prepare_fg_shaders", {});
+        setRefused(outcome.kind !== "started");
+        setGrace(FG_SHADERS_GRACE_READS + 1);
+      } catch (error) {
+        await showError(error);
+      }
+      await shaders.refetch();
+    });
+
+  return (
+    <PanelSection>
+      <Note>{api.fgShadersText(data, msg)}</Note>
+      {refused ? <Note tone="warn">{msg("mako.fgShaders.startFailed")}</Note> : null}
+      {action ? (
+        <PanelSectionRow>
+          <ButtonItem layout="below" disabled={busy} onClick={start}>
+            {msg(action === "retry" ? "action.retry" : "mako.fgShaders.prepare")}
+          </ButtonItem>
+        </PanelSectionRow>
+      ) : null}
+    </PanelSection>
   );
 }
 
