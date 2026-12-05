@@ -1119,6 +1119,7 @@ dependencies = [
  "fgsa-updater",
  "log",
  "regex",
+ "rustix",
  "serde",
  "serde_json",
  "sha2",

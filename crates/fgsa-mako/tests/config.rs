@@ -1169,3 +1169,118 @@ fn set_global_goes_through_the_validator() {
     assert_eq!(calls.lock().unwrap().len(), 1);
     assert_eq!(fx.conf_text(), BASIC_CONF);
 }
+
+// ---- reset a profile
+
+const RESET_CONF: &str = r#"version = 2
+
+[global]
+allow_fp16 = true
+
+[[profile]]
+name = "mako"
+multiplier = 2
+
+[[profile]]
+name = "Racing Game"
+active_in = ["Racer.exe", "Racer-Win64-Shipping.exe"]
+multiplier = 4
+target_fps = 60 # my cap
+flow_scale = 0.5
+gpu = "GPU A"
+mystery_key = "unknown to us"
+
+[profile.handheld]
+target_fps = 30
+
+[profile.docked]
+target_fps = 144
+"#;
+
+#[test]
+fn reset_writes_the_defaults_drops_the_power_tables_and_keeps_the_rest() {
+    let fx = Fixture::new(RESET_CONF);
+    let mut config = fx.open();
+    let reset = config
+        .reset_profile(
+            "Racing Game",
+            [
+                ("multiplier", ConfValue::Int(2)),
+                ("target_fps", ConfValue::Int(120)),
+                ("flow_scale", ConfValue::Float(0.8)),
+                ("adaptive", ConfValue::Bool(false)),
+            ],
+        )
+        .unwrap();
+    assert_eq!(
+        reset.changed,
+        ["multiplier", "target_fps", "flow_scale", "adaptive"]
+    );
+    assert!(reset.removed_power_sets);
+    config.save().unwrap();
+
+    let profile = fx.profile("Racing Game");
+    assert_eq!(profile["multiplier"].as_integer(), Some(2));
+    assert_eq!(profile["target_fps"].as_integer(), Some(120));
+    assert_eq!(profile["flow_scale"].as_float(), Some(0.8));
+    assert_eq!(profile["adaptive"].as_bool(), Some(false));
+    assert!(profile.get("handheld").is_none() && profile.get("docked").is_none());
+    // Identity, matches and keys outside the defaults stay.
+    assert_eq!(profile["name"].as_str(), Some("Racing Game"));
+    assert_eq!(profile["active_in"].as_array().unwrap().len(), 2);
+    assert_eq!(profile["gpu"].as_str(), Some("GPU A"));
+    assert_eq!(profile["mystery_key"].as_str(), Some("unknown to us"));
+    // The default profile and the global section are untouched.
+    assert_eq!(fx.profile("mako")["multiplier"].as_integer(), Some(2));
+    assert_eq!(fx.conf()["global"]["allow_fp16"].as_bool(), Some(true));
+    assert!(!config.has_power_sets("Racing Game"));
+}
+
+#[test]
+fn reset_of_a_profile_that_already_has_the_defaults_changes_nothing() {
+    let fx = Fixture::new(BASIC_CONF);
+    let mut config = fx.open();
+    let reset = config
+        .reset_profile("mako", [("multiplier", ConfValue::Int(2))])
+        .unwrap();
+    assert!(reset.changed.is_empty() && !reset.removed_power_sets);
+    assert_eq!(config.to_toml(), BASIC_CONF);
+}
+
+#[test]
+fn reset_refuses_bad_requests_without_changing_anything() {
+    let fx = Fixture::new(RESET_CONF);
+    let mut config = fx.open();
+    let before = config.to_toml();
+    assert!(matches!(
+        config.reset_profile("nope", [("multiplier", ConfValue::Int(2))]),
+        Err(MakoConfigError::NoSuchProfile(_))
+    ));
+    assert!(matches!(
+        config.reset_profile(
+            "Racing Game",
+            [
+                ("multiplier", ConfValue::Int(2)),
+                ("name", ConfValue::Int(1))
+            ]
+        ),
+        Err(MakoConfigError::ReservedKey(_))
+    ));
+    assert_eq!(config.to_toml(), before);
+}
+
+#[test]
+fn a_rejected_reset_leaves_the_file_as_it_was() {
+    let fx = Fixture::new(RESET_CONF);
+    let (run, calls) = runner(1, "unsupported\n");
+    let mut config = fx.open().with_validator(PathBuf::from("/x/mako-cli"), run);
+    config
+        .reset_profile("Racing Game", [("multiplier", ConfValue::Int(2))])
+        .unwrap();
+    assert!(matches!(
+        config.save(),
+        Err(MakoConfigError::Rejected { .. })
+    ));
+    assert_eq!(calls.lock().unwrap().len(), 1);
+    assert_eq!(fx.conf_text(), RESET_CONF);
+}

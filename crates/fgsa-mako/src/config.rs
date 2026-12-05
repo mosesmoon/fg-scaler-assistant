@@ -968,4 +968,43 @@ impl MakoConfig {
         }
         Ok(changed)
     }
+
+    /// Puts a profile back to the given default values: each of `defaults` is written into the
+    /// profile's own table (only when it differs), and the separate `handheld`/`docked` tables
+    /// are removed. The profile's `name` and `active_in`, every key not in `defaults`
+    /// (including keys this tool does not know), comments and other profiles stay.
+    ///
+    /// `defaults` may not name `name`, `handheld` or `docked`. Nothing is modified when an
+    /// error is returned. In memory only: call [`MakoConfig::save`] to validate and write.
+    pub fn reset_profile<K, V>(
+        &mut self,
+        profile: &str,
+        defaults: impl IntoIterator<Item = (K, V)>,
+    ) -> Result<ProfileReset, MakoConfigError>
+    where
+        K: AsRef<str>,
+        V: Into<Value>,
+    {
+        let changed = self.set_values(profile, PowerSet::Base, defaults)?;
+        let table = self
+            .table_mut(profile)
+            .ok_or_else(|| MakoConfigError::NoSuchProfile(profile.to_string()))?;
+        let mut removed_power_sets = false;
+        for key in ["handheld", "docked"] {
+            removed_power_sets |= table.remove(key).is_some();
+        }
+        Ok(ProfileReset {
+            changed,
+            removed_power_sets,
+        })
+    }
+}
+
+/// What [`MakoConfig::reset_profile`] did to a profile.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProfileReset {
+    /// The keys whose value changed or that were added, in the order given.
+    pub changed: Vec<String>,
+    /// The profile had separate power settings and they were removed.
+    pub removed_power_sets: bool,
 }

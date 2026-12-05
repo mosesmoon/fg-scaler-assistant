@@ -1,5 +1,6 @@
 pub mod config;
 pub mod diagnostics;
+pub mod fg_shaders;
 pub mod flatpak;
 pub mod install;
 pub mod inventory;
