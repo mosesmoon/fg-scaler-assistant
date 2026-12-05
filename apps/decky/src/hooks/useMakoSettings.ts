@@ -23,6 +23,12 @@ export interface MakoSettingsState {
   needsRestart: boolean;
   /** Changes one setting and applies it. */
   change: (key: string, value: MakoSettingValue) => void;
+  /**
+   * Puts the game's profile back to the defaults: changes that are waiting are dropped, the ones being
+   * written finish first, then the profile is reset and read again. `true` when it was reset (a failure
+   * is shown in a dialog).
+   */
+  reset: () => Promise<boolean>;
   refetch: () => Promise<void>;
 }
 
@@ -107,6 +113,33 @@ export function useMakoSettings(gameId: GameId | null, powerSet: PowerSet | null
     [write],
   );
 
+  const reset = useCallback(async (): Promise<boolean> => {
+    for (const timer of timers.current.values()) clearTimeout(timer);
+    timers.current.clear();
+    setPending({});
+    outstanding.current += 1;
+    setWriting(true);
+    let reset = false;
+    let failure: unknown;
+    try {
+      await queue.current;
+      const view = viewRef.current;
+      if (view) {
+        const result = await getClient().call("mako.reset_settings", { id: view.game });
+        reset = true;
+        if (live.current && result.needs_restart) setNeedsRestart(true);
+      }
+    } catch (error) {
+      failure = error;
+    } finally {
+      await refetchRef.current();
+      outstanding.current -= 1;
+      if (live.current && outstanding.current === 0) setWriting(false);
+    }
+    if (failure !== undefined) void showError(failure);
+    return reset;
+  }, []);
+
   return {
     view: read.data,
     values: { ...(read.data?.values ?? {}), ...pending },
@@ -115,6 +148,7 @@ export function useMakoSettings(gameId: GameId | null, powerSet: PowerSet | null
     writing,
     needsRestart,
     change,
+    reset,
     refetch: read.refetch,
   };
 }
