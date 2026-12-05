@@ -96,8 +96,22 @@ tool="${APPIMAGETOOL:-appimagetool}"
 command -v "$tool" >/dev/null 2>&1 || fgsa_die "appimagetool is not installed; install it (https://github.com/AppImage/appimagetool/releases) or set APPIMAGETOOL=/path/to/it. The AppDir is ready in $appdir"
 command -v mksquashfs >/dev/null 2>&1 || fgsa_die "mksquashfs (squashfs-tools) is not installed; appimagetool needs it. The AppDir is ready in $appdir"
 rm -f "$out" "$out.sha256"
-SOURCE_DATE_EPOCH="$(fgsa_epoch)" ARCH=x86_64 "$tool" --no-appstream --comp xz "$appdir" "$out" \
-    || fgsa_die "appimagetool failed"
+# Older appimagetool builds pass their own -mkfs-time to mksquashfs, which then refuses SOURCE_DATE_EPOCH
+# ("can't be used at the same time"). File times are already normalised above and those builds set the
+# filesystem time themselves, so packing again without the variable keeps the image reproducible.
+pack_log="$(mktemp)"
+trap 'rm -f "$pack_log"' EXIT
+if ! SOURCE_DATE_EPOCH="$(fgsa_epoch)" ARCH=x86_64 "$tool" --no-appstream --comp xz "$appdir" "$out" > "$pack_log" 2>&1; then
+    if grep -q 'SOURCE_DATE_EPOCH' "$pack_log"; then
+        fgsa_say "this appimagetool sets the filesystem time itself; packing without SOURCE_DATE_EPOCH"
+        rm -f "$out"
+        env -u SOURCE_DATE_EPOCH ARCH=x86_64 "$tool" --no-appstream --comp xz "$appdir" "$out" > "$pack_log" 2>&1 \
+            || { cat "$pack_log" >&2; fgsa_die "appimagetool failed"; }
+    else
+        cat "$pack_log" >&2
+        fgsa_die "appimagetool failed"
+    fi
+fi
 [[ -f "$out" ]] || fgsa_die "appimagetool did not write $out"
 chmod 755 "$out"
 (cd "$FGSA_DIST" && sha256sum "$name.AppImage" > "$name.AppImage.sha256")
