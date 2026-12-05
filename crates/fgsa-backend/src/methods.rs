@@ -531,6 +531,18 @@ table! {
         Ok(svc.mako_uninstall(p.purge_configuration)?)
     }
 
+    "mako.fg_shaders", read, None, "The saved preparation of MAKO FG's shaders (Renderer 5.5+): state and progress.",
+    |svc, rep, p: Empty| -> fgsa_service::mako_ops::MakoFgShadersDto {
+        let _ = (&p, rep);
+        Ok(svc.mako_fg_shaders())
+    }
+
+    "mako.prepare_fg_shaders", write, None, "Starts the preparation of MAKO FG's shaders in the background (Renderer 5.5+).",
+    |svc, rep, p: Empty| -> fgsa_service::mako_ops::MakoFgShaderStart {
+        let _ = (&p, rep);
+        Ok(svc.mako_prepare_fg_shaders()?)
+    }
+
     "mako.enable", write, Game, "Enables MAKO for a game: profile, wrapper in the launch settings, managed record.",
     |svc, rep, p: GameRef| -> fgsa_service::mako_ops::MakoEnableReport {
         let _ = rep;
@@ -580,6 +592,12 @@ table! {
     |svc, rep, p: MakoApplySettingsParams| -> fgsa_service::mako_ops::MakoSettingsApplied {
         let _ = rep;
         Ok(svc.mako_apply_settings(&p.id, p.power_set, &p.values)?)
+    }
+
+    "mako.reset_settings", write, Game, "Puts the game's own MAKO profile back to the defaults (keeps its name, process matches and shader registrations).",
+    |svc, rep, p: GameRef| -> fgsa_service::mako_ops::MakoSettingsReset {
+        let _ = rep;
+        Ok(svc.mako_reset_settings(&p.id)?)
     }
 
     "mako.runtime", read, None, "What MAKO is doing in each running game.",

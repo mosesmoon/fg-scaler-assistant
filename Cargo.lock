@@ -1163,9 +1163,12 @@ dependencies = [
  "log",
  "serde",
  "serde_json",
+ "tar",
  "tempfile",
  "thiserror 2.0.21",
+ "toml_edit",
  "ts-rs",
+ "xz2",
 ]
 
 [[package]]

@@ -63,12 +63,15 @@ import type { MakoDeckyPlugin } from "../generated/MakoDeckyPlugin";
 import type { MakoDisableParams } from "../generated/MakoDisableParams";
 import type { MakoDisableReport } from "../generated/MakoDisableReport";
 import type { MakoEnableReport } from "../generated/MakoEnableReport";
+import type { MakoFgShaderStart } from "../generated/MakoFgShaderStart";
+import type { MakoFgShadersDto } from "../generated/MakoFgShadersDto";
 import type { MakoImportReport } from "../generated/MakoImportReport";
 import type { MakoInstallReport } from "../generated/MakoInstallReport";
 import type { MakoPolicy } from "../generated/MakoPolicy";
 import type { MakoRuntimeView } from "../generated/MakoRuntimeView";
 import type { MakoSettingsApplied } from "../generated/MakoSettingsApplied";
 import type { MakoSettingsParams } from "../generated/MakoSettingsParams";
+import type { MakoSettingsReset } from "../generated/MakoSettingsReset";
 import type { MakoSettingsView } from "../generated/MakoSettingsView";
 import type { MakoStatusDto } from "../generated/MakoStatusDto";
 import type { MakoSyncChange } from "../generated/MakoSyncChange";
@@ -171,6 +174,10 @@ export interface Methods {
   "mako.install": { params: TaskOnly; result: MakoInstallReport };
   /** Removes the standalone MAKO Renderer with its own uninstaller. */
   "mako.uninstall": { params: MakoUninstallParams; result: MakoUninstallReport };
+  /** The saved preparation of MAKO FG's shaders (Renderer 5.5+): state and progress. */
+  "mako.fg_shaders": { params: Empty; result: MakoFgShadersDto };
+  /** Starts the preparation of MAKO FG's shaders in the background (Renderer 5.5+). */
+  "mako.prepare_fg_shaders": { params: Empty; result: MakoFgShaderStart };
   /** Enables MAKO for a game: profile, wrapper in the launch settings, managed record. */
   "mako.enable": { params: GameRef; result: MakoEnableReport };
   /** Disables MAKO for a game (optionally deleting its profile). */
@@ -183,6 +190,8 @@ export interface Methods {
   "mako.settings": { params: MakoSettingsParams; result: MakoSettingsView };
   /** Writes edited settings into the game's own MAKO profile. */
   "mako.apply_settings": { params: MakoApplySettingsParams; result: MakoSettingsApplied };
+  /** Puts the game's own MAKO profile back to the defaults (keeps its name, process matches and shader registrations). */
+  "mako.reset_settings": { params: GameRef; result: MakoSettingsReset };
   /** What MAKO is doing in each running game. */
   "mako.runtime": { params: Empty; result: Array<MakoRuntimeView> };
   /** The shaders and parameters of a game's MAKO profile. */
@@ -320,12 +329,15 @@ export const methodInfo: { readonly [M in MethodName]: MethodInfo } = {
   "mako.status": { mutates: false, longRunning: false },
   "mako.install": { mutates: true, longRunning: true },
   "mako.uninstall": { mutates: true, longRunning: true },
+  "mako.fg_shaders": { mutates: false, longRunning: false },
+  "mako.prepare_fg_shaders": { mutates: true, longRunning: false },
   "mako.enable": { mutates: true, longRunning: false },
   "mako.disable": { mutates: true, longRunning: false },
   "mako.import": { mutates: true, longRunning: false },
   "mako.sync": { mutates: true, longRunning: false },
   "mako.settings": { mutates: false, longRunning: false },
   "mako.apply_settings": { mutates: true, longRunning: false },
+  "mako.reset_settings": { mutates: true, longRunning: false },
   "mako.runtime": { mutates: false, longRunning: false },
   "mako.shaders": { mutates: false, longRunning: false },
   "mako.set_shaders": { mutates: true, longRunning: false },

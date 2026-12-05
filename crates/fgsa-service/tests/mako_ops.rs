@@ -6,15 +6,17 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::io::Read;
+use std::io::{Cursor, Read, Write};
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
+use fgsa_core::fsx::sha256_file;
 use fgsa_core::hostenv::{CommandOutput, HostError};
 use fgsa_mako::config::{GameKey, MakoConfig, PowerSet as ConfPowerSet};
 use fgsa_mako::install::{CommandSpec, MakoInstallError};
+use fgsa_mako::inventory::{self, Group, INVENTORY};
 use fgsa_mako::runtime::RuntimeSummary;
 use fgsa_mako::settings::{self, PowerSet, SettingError, SettingValue, Values};
 use fgsa_mako::update::UpdateError;
@@ -22,8 +24,8 @@ use fgsa_service::dto::FgSlot;
 use fgsa_service::games::{GameId, LaunchKind};
 use fgsa_service::launch_apply::{ApplyOutcome, ApplyRoute, LaunchError, SystemActions};
 use fgsa_service::mako_ops::{
-    MakoBackends, MakoConfigState, MakoError, MakoGeneration, MakoInstallKind, MakoPolicy,
-    MakoUpdate, MakoWarning,
+    MakoBackends, MakoConfigState, MakoError, MakoFgShaderStart, MakoFgShaderState, MakoGeneration,
+    MakoInstallKind, MakoPolicy, MakoUpdate, MakoWarning,
 };
 use fgsa_service::{Service, ServiceEnv};
 use fgsa_steam::cef::CefError;
@@ -221,6 +223,7 @@ struct FakeInner {
     cef: bool,
     options: BTreeMap<u32, String>,
     reject_set: bool,
+    spawn_fails: bool,
     calls: Vec<String>,
 }
 
@@ -233,6 +236,10 @@ impl Fake {
 
     fn reject_set(&self) {
         self.inner.lock().unwrap().reject_set = true;
+    }
+
+    fn fail_spawn(&self) {
+        self.inner.lock().unwrap().spawn_fails = true;
     }
 
     fn calls(&self) -> Vec<String> {
@@ -280,11 +287,11 @@ impl SystemActions for Fake {
     }
 
     fn spawn(&self, argv: &[String]) -> Result<(), HostError> {
-        self.inner
-            .lock()
-            .unwrap()
-            .calls
-            .push(format!("spawn {}", argv.join(" ")));
+        let mut inner = self.inner.lock().unwrap();
+        if inner.spawn_fails {
+            return Err(HostError::Timeout);
+        }
+        inner.calls.push(format!("spawn {}", argv.join(" ")));
         Ok(())
     }
 
@@ -1705,6 +1712,10 @@ fn generated_typescript_of_the_mako_and_launch_types_is_current() {
         MakoImportReport,
         MakoSyncChange,
         MakoSettingsApplied,
+        MakoSettingsReset,
+        MakoFgShaderState,
+        MakoFgShadersDto,
+        MakoFgShaderStart,
     );
 }
 
@@ -1741,4 +1752,535 @@ fn status_reports_the_download_sizes_of_the_component() {
 
     service.set_mako_component(Some(component("5.0.0", false)));
     assert_eq!(service.mako_status().download_size, None);
+}
+
+// ---------------------------------------------------------------------------------------------
+// MAKO FG shader preparation
+// ---------------------------------------------------------------------------------------------
+
+const FG_CACHE: &str = ".cache/mako-render/mako-fg";
+
+/// The standalone install's version file (`~/.local/MAKO-Renderer-version.txt`).
+fn native_version(fx: &Fx, version: &str) {
+    write(
+        fx.home().join(".local/MAKO-Renderer-version.txt"),
+        format!("{version}\n"),
+    );
+}
+
+fn prepare_call(fx: &Fx) -> String {
+    format!(
+        "spawn env -i PATH=/usr/bin:/bin HOME={home} setsid {home}/.local/bin/mako-cli prepare-mako-fg --background",
+        home = fx.home().display()
+    )
+}
+
+#[test]
+fn the_saved_preparation_is_read_from_the_cache_below_home() {
+    let fx = Fx::new();
+    let (service, _) = fx.service();
+    let none = service.mako_fg_shaders();
+    assert_eq!(none.state, MakoFgShaderState::NotPrepared);
+    assert_eq!((none.completed_steps, none.total_steps), (0, 0));
+    assert_eq!(
+        (none.seconds, none.finished_at, none.error),
+        (None, None, None)
+    );
+
+    write(
+        fx.home().join(FG_CACHE).join("prepared.json"),
+        r#"{"schema":1,"state":"failed","identity":"x","completed_steps":1,"total_steps":2,"started_at":5,"finished_at":9,"seconds":4.5,"error":"device lost"}"#,
+    );
+    let failed = service.mako_fg_shaders();
+    assert_eq!(failed.state, MakoFgShaderState::Failed);
+    assert_eq!((failed.completed_steps, failed.total_steps), (1, 2));
+    assert_eq!(
+        (failed.seconds, failed.finished_at, failed.error.as_deref()),
+        (Some(4.5), Some(9), Some("device lost"))
+    );
+    // Nobody holds the lock: a `preparing` record is an interrupted preparation.
+    write(
+        fx.home().join(FG_CACHE).join("prepared.json"),
+        r#"{"schema":1,"state":"preparing","completed_steps":1,"total_steps":2}"#,
+    );
+    assert_eq!(
+        service.mako_fg_shaders().state,
+        MakoFgShaderState::NotPrepared
+    );
+}
+
+#[test]
+fn preparation_starts_the_renderers_cli_detached_only_from_5_5() {
+    let fx = Fx::new();
+    let (service, fake) = fx.service();
+    // No Renderer, no `mako-cli`.
+    assert_eq!(
+        service.mako_prepare_fg_shaders().unwrap(),
+        MakoFgShaderStart::NotInstalled
+    );
+
+    fx.mako(BASIC_CONF);
+    // The version is unknown, then 5.0: nothing to prepare with.
+    assert_eq!(
+        service.mako_prepare_fg_shaders().unwrap(),
+        MakoFgShaderStart::NeedsNewerRenderer
+    );
+    native_version(&fx, "5.0.0");
+    assert_eq!(
+        service.mako_prepare_fg_shaders().unwrap(),
+        MakoFgShaderStart::NeedsNewerRenderer
+    );
+    assert!(fake.calls().is_empty());
+
+    native_version(&fx, "5.5.0");
+    assert_eq!(
+        service.mako_prepare_fg_shaders().unwrap(),
+        MakoFgShaderStart::Started
+    );
+    assert_eq!(fake.calls(), [prepare_call(&fx)]);
+}
+
+#[test]
+fn a_preparation_that_cannot_start_is_a_host_error() {
+    let fx = Fx::new();
+    fx.mako(BASIC_CONF);
+    native_version(&fx, "5.5.0");
+    let (service, fake) = fx.service();
+    fake.fail_spawn();
+    assert!(matches!(
+        service.mako_prepare_fg_shaders(),
+        Err(MakoError::Host(_))
+    ));
+}
+
+const INSTALLER_BODY: &[u8] = b"#!/usr/bin/env bash\necho fake installer\n";
+const LIB_MARKER: &str =
+    "MAKO Renderer: render layer active; identity=VK_LAYER_MAKO_render; build=";
+
+fn put(path: &Path, bytes: &[u8]) {
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, bytes).unwrap();
+}
+
+fn library_of(version: &str) -> Vec<u8> {
+    let mut bytes = b"\x7fELF junk before ".to_vec();
+    bytes.extend_from_slice(LIB_MARKER.as_bytes());
+    bytes.extend_from_slice(version.as_bytes());
+    bytes.extend_from_slice(b"\0trailing bytes");
+    bytes
+}
+
+/// A tarball of a minimal Renderer `version` the real install code accepts.
+fn renderer_tarball(dir: &Path, version: &str) -> PathBuf {
+    let payload: Vec<(&str, Vec<u8>, u32)> = vec![
+        ("bin/mako-installer", INSTALLER_BODY.to_vec(), 0o755),
+        (
+            "bin/mako-launch",
+            b"#!/bin/sh\nexec \"$@\"\n".to_vec(),
+            0o755,
+        ),
+        ("lib/libmako-render.so", library_of(version), 0o644),
+    ];
+    let probe = dir.join("sha-probe");
+    let mut manifest = String::new();
+    for (path, bytes, _) in &payload {
+        fs::write(&probe, bytes).unwrap();
+        manifest.push_str(&format!("{}  {path}\n", sha256_file(&probe).unwrap()));
+    }
+    let tarball = dir.join("MAKO-Renderer-linux.tar.xz");
+    let encoder = xz2::write::XzEncoder::new(fs::File::create(&tarball).unwrap(), 1);
+    let mut builder = tar::Builder::new(encoder);
+    let mut add = |name: &str, bytes: &[u8], mode: u32| {
+        let mut header = tar::Header::new_gnu();
+        header.set_size(bytes.len() as u64);
+        header.set_mode(mode);
+        header.set_cksum();
+        builder
+            .append_data(&mut header, format!("./{name}"), bytes)
+            .unwrap();
+    };
+    add("Install MAKO Renderer", INSTALLER_BODY, 0o644);
+    add(
+        "MAKO-Renderer-version.txt",
+        format!("{version}\n").as_bytes(),
+        0o644,
+    );
+    add(
+        "MAKO-Renderer-install-manifest.txt",
+        manifest.as_bytes(),
+        0o644,
+    );
+    for (name, bytes, mode) in &payload {
+        add(name, bytes, *mode);
+    }
+    builder
+        .into_inner()
+        .unwrap()
+        .finish()
+        .unwrap()
+        .flush()
+        .unwrap();
+    tarball
+}
+
+/// A service whose installer lays down a complete standalone `version` and whose download is
+/// `tarball`.
+fn installing_service(fx: &Fx, version: &str) -> (Service, Arc<Fake>) {
+    let tarball = renderer_tarball(fx._dir.path(), version);
+    let bytes = fs::read(&tarball).unwrap();
+    let mut entry = component(version, true);
+    entry.assets[0].sha256 = sha256_file(&tarball).unwrap();
+    entry.assets[0].size = bytes.len() as u64;
+    let version = version.to_owned();
+    let fake = Arc::new(Fake::default());
+    let mut service = Service::open(fx.env.clone()).unwrap();
+    service.set_actions(fake.clone());
+    let mut backends = fx.backends();
+    backends.installer = Arc::new(move |spec: &CommandSpec| {
+        let done = |code: i32, stderr: &str| {
+            Ok(CommandOutput {
+                code: Some(code),
+                stdout: String::new(),
+                stderr: stderr.into(),
+            })
+        };
+        if spec.argv[0] == "pacman" {
+            return done(1, "no such package");
+        }
+        let Some((_, prefix)) = spec.env.iter().find(|(k, _)| k == "MAKO_INSTALL_PREFIX") else {
+            return done(1, "no prefix");
+        };
+        let prefix = PathBuf::from(prefix);
+        for item in INVENTORY.iter().filter(|e| e.group != Group::Optional) {
+            put(&item.under(&prefix), b"installed");
+        }
+        for program in ["bin/mako-cli", "bin/mako-launch"] {
+            fs::set_permissions(prefix.join(program), fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        put(
+            &prefix.join(inventory::LEDGER),
+            b"0000000000000000000000000000000000000000000000000000000000000000  bin/mako-launch\n",
+        );
+        put(&prefix.join(inventory::LIBRARY), &library_of(&version));
+        put(
+            &prefix.join(inventory::ACTIVE_RENDERER),
+            format!(
+                r#"{{"schema_version": 1, "owner": "standalone", "version": "{version}", "payload_sha256hash": "{}"}}"#,
+                "a".repeat(64)
+            )
+            .as_bytes(),
+        );
+        let layer = r#"{"file_format_version":"1.0.0","layer":{"name":"VK_LAYER_MAKO_render","type":"GLOBAL","library_path":"../../../lib/libmako-render.so","api_version":"1.3.0"}}"#;
+        put(
+            &prefix.join("share/vulkan/implicit_layer.d/VkLayer_MAKO_render.json"),
+            layer.as_bytes(),
+        );
+        put(
+            &prefix.join("share/mako-render/vulkan/implicit_layer.d/VkLayer_MAKO_render.json"),
+            layer.replace("../../../lib", "../../../../lib").as_bytes(),
+        );
+        done(0, "")
+    });
+    backends.opener = Arc::new(move |_: &str| -> Result<Box<dyn Read>, FetchError> {
+        Ok(Box::new(Cursor::new(bytes.clone())))
+    });
+    service.set_mako_backends(backends);
+    service.set_mako_component(Some(entry));
+    (service, fake)
+}
+
+#[test]
+fn installing_5_5_starts_the_shader_preparation_once() {
+    let fx = Fx::new();
+    fx.witcher();
+    let (mut service, fake) = installing_service(&fx, "5.5.0");
+    let report = service.mako_install_or_update(&mut |_| {}).unwrap();
+    assert_eq!(report.to, "5.5.0");
+    assert_eq!(fake.calls(), [prepare_call(&fx)]);
+}
+
+#[test]
+fn installing_an_older_renderer_starts_no_preparation_and_a_failed_start_is_no_error() {
+    let fx = Fx::new();
+    fx.witcher();
+    let (mut service, fake) = installing_service(&fx, "5.0.0");
+    assert_eq!(
+        service.mako_install_or_update(&mut |_| {}).unwrap().to,
+        "5.0.0"
+    );
+    assert!(fake.calls().is_empty());
+
+    let other = Fx::new();
+    other.witcher();
+    let (mut service, fake) = installing_service(&other, "5.5.0");
+    fake.fail_spawn();
+    assert_eq!(
+        service.mako_install_or_update(&mut |_| {}).unwrap().to,
+        "5.5.0"
+    );
+    assert!(fake.calls().is_empty());
+}
+
+// ---------------------------------------------------------------------------------------------
+// Reset a profile to the defaults
+// ---------------------------------------------------------------------------------------------
+
+fn conf_value(fx: &Fx, profile: &str, set: ConfPowerSet, key: &str) -> Option<toml_edit::Value> {
+    config(fx).get_value(profile, set, key)
+}
+
+fn shader_conf_of_witcher(fx: &Fx) -> PathBuf {
+    fx.mako_dir().join("vkbasalt/steam-292030.conf")
+}
+
+/// The Witcher's profile with edited, pinned and separate power settings, and a key this tool
+/// does not own.
+fn edited_witcher(fx: &Fx) -> (Service, String) {
+    let (mut service, profile) = enabled(fx, POWER_CONF);
+    assert!(config(fx).has_power_sets(&profile));
+    add_alias(fx, &profile, &["witcher3.exe", "witcher3_dx11.exe"]);
+    let mut conf = config(fx);
+    conf.set_values(
+        &profile,
+        ConfPowerSet::Base,
+        [("gpu", fgsa_mako::config::ConfValue::Str("GPU A".into()))],
+    )
+    .unwrap();
+    conf.save().unwrap();
+    let edited = values(&[
+        ("multiplier", SettingValue::Int(4)),
+        ("flow_scale", SettingValue::Float(0.5)),
+        ("target_fps", SettingValue::Int(60)),
+        ("scaling_enabled", SettingValue::Bool(true)),
+    ]);
+    service
+        .mako_apply_settings(&witcher(), PowerSet::Base, &edited)
+        .unwrap();
+    (service, profile)
+}
+
+#[test]
+fn reset_writes_the_defaults_and_keeps_the_games_identity() {
+    let fx = Fx::new();
+    let (mut service, profile) = edited_witcher(&fx);
+    let meta_before = metadata(&fx);
+    let default_before = conf_value(&fx, "mako", ConfPowerSet::Base, "flow_scale").unwrap();
+    let before = fx.validation_count();
+
+    let report = service.mako_reset_settings(&witcher()).unwrap();
+    assert_eq!(report.profile, profile);
+    assert!(report.power_sets_removed && !report.shaders_cleared);
+    assert!(report.changed.contains(&"multiplier".to_string()));
+    assert!(report.changed.contains(&"scaling_enabled".to_string()));
+    assert!(report.needs_restart, "scaling_enabled needs a restart");
+    assert_eq!(
+        fx.validation_count(),
+        before + 1,
+        "saved through the validator"
+    );
+
+    let get = |key: &str| conf_value(&fx, &profile, ConfPowerSet::Base, key).unwrap();
+    assert_eq!(get("multiplier").as_integer(), Some(2));
+    assert_eq!(get("flow_scale").as_float(), Some(0.8));
+    assert_eq!(get("target_fps").as_integer(), Some(120));
+    assert_eq!(get("scaling_enabled").as_bool(), Some(false));
+    assert_eq!(get("adaptive").as_bool(), Some(false));
+    assert_eq!(get("gamescope_vrr_mode").as_str(), Some("follow-steam"));
+    assert!(!config(&fx).has_power_sets(&profile));
+    assert!(conf_value(&fx, &profile, ConfPowerSet::Handheld, "target_fps").is_none());
+    // No renderer version is known here (the 4.0 baseline): nothing newer is written.
+    for key in [
+        "gpu_headroom_percent",
+        "mako_fg_mode",
+        "frame_generation_model",
+        "overlay",
+        "anti_lag",
+    ] {
+        assert!(
+            conf_value(&fx, &profile, ConfPowerSet::Base, key).is_none(),
+            "{key}"
+        );
+    }
+    // The name, the process matches, keys outside the schema and the sidecar stay.
+    assert_eq!(
+        processes_of(&fx, &profile),
+        ["witcher3.exe", "witcher3_dx11.exe"]
+    );
+    assert_eq!(get("gpu").as_str(), Some("GPU A"));
+    assert_eq!(metadata(&fx), meta_before);
+    // The default profile and the global section are untouched.
+    assert_eq!(
+        conf_value(&fx, "mako", ConfPowerSet::Base, "flow_scale")
+            .unwrap()
+            .to_string(),
+        default_before.to_string()
+    );
+    assert!(read(&fx.conf()).contains("allow_fp16 = true"));
+    // The panel reads the defaults back, and the model it shows is MAKO FG's.
+    let shown = service.mako_settings(&witcher(), None).unwrap();
+    assert_eq!(shown.power_sets, [PowerSet::Base]);
+    assert_eq!(shown.values["multiplier"], SettingValue::Int(2));
+    assert_eq!(shown.values["flow_scale"], SettingValue::Float(0.8));
+
+    // Resetting again changes nothing and writes nothing.
+    let before = fx.validation_count();
+    let again = service.mako_reset_settings(&witcher()).unwrap();
+    assert!(again.changed.is_empty() && !again.power_sets_removed && !again.needs_restart);
+    assert_eq!(fx.validation_count(), before);
+}
+
+#[test]
+fn reset_writes_the_keys_of_the_installed_generation() {
+    let fx = Fx::new();
+    native_version(&fx, "5.5.0");
+    let (mut service, profile) = edited_witcher(&fx);
+    service.mako_reset_settings(&witcher()).unwrap();
+    let get = |key: &str| conf_value(&fx, &profile, ConfPowerSet::Base, key);
+    assert_eq!(get("mako_fg_mode").unwrap().as_str(), Some("balanced"));
+    assert_eq!(
+        get("frame_generation_model").unwrap().as_str(),
+        Some("mako-fg")
+    );
+    assert_eq!(get("performance_mode").unwrap().as_bool(), Some(false));
+    assert_eq!(get("overlay").unwrap().as_bool(), Some(false));
+    assert_eq!(get("overlay_opacity").unwrap().as_integer(), Some(100));
+    assert_eq!(get("anti_lag").unwrap().as_bool(), Some(false));
+    assert_eq!(get("gpu_headroom_percent").unwrap().as_integer(), Some(0));
+    assert!(get("fg_model").is_none(), "the picker is virtual");
+    assert_eq!(
+        get("frame_generation_enabled").unwrap().as_bool(),
+        Some(true)
+    );
+}
+
+#[test]
+fn reset_brings_a_paused_or_lossless_profile_back_to_mako_fg() {
+    let fx = Fx::new();
+    native_version(&fx, "5.5.0");
+    let (mut service, _) = enabled(&fx, BASIC_CONF);
+    let off = values(&[
+        ("multiplier", SettingValue::Int(0)),
+        ("fg_model", SettingValue::Str("lsfg-performance".into())),
+    ]);
+    service
+        .mako_apply_settings(&witcher(), PowerSet::Base, &off)
+        .unwrap();
+    let shown = service.mako_settings(&witcher(), None).unwrap();
+    assert_eq!(
+        shown.values["frame_generation_model"],
+        SettingValue::Str("lossless-scaling".into())
+    );
+    service.mako_reset_settings(&witcher()).unwrap();
+    let shown = service.mako_settings(&witcher(), None).unwrap();
+    assert_eq!(
+        shown.values["frame_generation_model"],
+        SettingValue::Str("mako-fg".into())
+    );
+    assert_eq!(shown.values["performance_mode"], SettingValue::Bool(false));
+    assert_eq!(
+        shown.values["frame_generation_enabled"],
+        SettingValue::Bool(true)
+    );
+}
+
+#[test]
+fn reset_switches_the_shaders_off_and_keeps_their_registrations_and_parameters() {
+    let fx = Fx::new();
+    let (mut service, _) = edited_witcher(&fx);
+    service
+        .mako_set_shaders(&witcher(), &["vibrance".to_string()])
+        .unwrap();
+    let shaders = service.mako_shaders(&witcher()).unwrap();
+    let param = shaders
+        .catalogue
+        .iter()
+        .find(|s| s.id == "vibrance")
+        .unwrap()
+        .parameters[0]
+        .key
+        .clone();
+    let shaders = service
+        .mako_set_shader_params(&witcher(), &BTreeMap::from([(param.clone(), Some(0.25))]))
+        .unwrap();
+    assert_eq!(shaders.enabled, ["vibrance"]);
+    let path = shader_conf_of_witcher(&fx);
+    assert!(read(&path).contains("makoVibrance"));
+
+    let report = service.mako_reset_settings(&witcher()).unwrap();
+    assert!(report.shaders_cleared);
+    let shaders = service.mako_shaders(&witcher()).unwrap();
+    assert!(shaders.enabled.is_empty());
+    assert!(shaders.values.contains_key(&param), "the parameter stays");
+    let text = read(&path);
+    assert!(
+        text.contains("makoVibrance = \""),
+        "the registration stays: {text}"
+    );
+    assert!(
+        !text
+            .lines()
+            .any(|l| l.starts_with("effects") && l.contains("makoVibrance"))
+    );
+}
+
+#[test]
+fn a_rejected_reset_changes_nothing() {
+    let fx = Fx::new();
+    let (mut service, _) = edited_witcher(&fx);
+    service
+        .mako_set_shaders(&witcher(), &["vibrance".to_string()])
+        .unwrap();
+    let before = files(&fx);
+    let shader_before = read(&shader_conf_of_witcher(&fx));
+    fx.reject.store(true, Ordering::SeqCst);
+    assert!(matches!(
+        service.mako_reset_settings(&witcher()),
+        Err(MakoError::Config(_))
+    ));
+    assert_eq!(files(&fx), before);
+    assert_eq!(read(&shader_conf_of_witcher(&fx)), shader_before);
+}
+
+#[test]
+fn a_reset_whose_shaders_cannot_be_switched_off_puts_the_profile_back() {
+    let fx = Fx::new();
+    let (mut service, _) = edited_witcher(&fx);
+    let before = files(&fx);
+    // A folder where the profile's vkBasalt file should be: it cannot be read as a file.
+    mkdir(shader_conf_of_witcher(&fx));
+    assert!(matches!(
+        service.mako_reset_settings(&witcher()),
+        Err(MakoError::Shaders(_))
+    ));
+    assert_eq!(files(&fx), before);
+}
+
+#[test]
+fn reset_needs_a_profile_of_the_games_own() {
+    let fx = Fx::new();
+    fx.witcher();
+    fx.mako(BASIC_CONF);
+    let (mut service, _) = fx.service();
+    let before = files(&fx);
+    assert!(matches!(
+        service.mako_reset_settings(&witcher()),
+        Err(MakoError::NoGameProfile(_))
+    ));
+    assert!(matches!(
+        service.mako_reset_settings(&gid("steam:999")),
+        Err(MakoError::UnknownGame(_))
+    ));
+    assert_eq!(files(&fx), before);
+}
+
+#[test]
+fn reset_defaults_cover_every_setting_of_the_schema() {
+    // The schema fields of the newest generation all have a default to reset to (the model
+    // picker is virtual and has the keys behind it instead).
+    let defaults = settings::defaults();
+    for section in settings::sections() {
+        for field in &section.fields {
+            assert!(defaults.contains_key(field.id), "{}", field.id);
+        }
+    }
 }
