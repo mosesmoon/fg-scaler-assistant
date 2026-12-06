@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use fgsa_scaler::dlloverride::{self, OverrideRecord};
+use fgsa_scaler::foreign::DETECTION_VERSION;
 use fgsa_scaler::layout::{LAYOUT_VERSION, Upscaler};
 use fgsa_service::dto::{
     BadgeKind, BuiltinUpscaler, CardStatus, FgSlot, FgSummary, FolderOrigin, FrameGenModel,
@@ -652,6 +653,21 @@ fn layout_cache_hit_and_invalidation() {
         .unwrap();
     let stats = service.scan().unwrap().stats;
     assert_eq!((stats.layouts_scanned, stats.layouts_cached), (1, 2));
+
+    // So is one whose installs were detected under other rules (0: written before the field
+    // existed), or a changed rule would never reach a game whose folder stays untouched.
+    service
+        .update_state(|s| {
+            s.layout_cache
+                .get_mut(&GameId::steam(300))
+                .unwrap()
+                .foreign_version = 0;
+        })
+        .unwrap();
+    let stats = service.scan().unwrap().stats;
+    assert_eq!((stats.layouts_scanned, stats.layouts_cached), (1, 2));
+    let entry = &service.state().layout_cache[&GameId::steam(300)];
+    assert_eq!(entry.foreign_version, DETECTION_VERSION);
 
     // The cache survives reopening the service.
     drop(service);

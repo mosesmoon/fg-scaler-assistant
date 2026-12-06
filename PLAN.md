@@ -439,3 +439,11 @@ G1（UI/UX 設計審核）：**已核准（2026-11-30）**。使用者回覆「�
 - 給保守計畫：移走這一對與旁邊的 `OptiScaler/` 資料夾；理由只有 `UnverifiedLayout` 時才給步驟，另有疑慮仍為手動。`dxgi.dll.old` 不動。
 - 使用者前一版已成功接手 Forza Horizon 6 等四款（資料夾內已有 `fgsa-takeover-backup/`）；全部 Steam 遊戲唯讀掃描後，只剩空之軌跡被判為外部安裝，且新版可接手。
 - AMD Lite 在使用者機器上已能下載（觀察到暫存檔成長到 1.46 GB）。暫存資料夾 `.download-amd-lite` 在抽取後（成功或失敗）都會刪除；但下載途中關閉程式會留下不完整的檔案，直到下次重試時被覆寫。未處理。
+
+## 掃描快取沿用舊的外部安裝判定（2026-12-06）
+
+- 現象：空之軌跡在修正版仍顯示「由 DMFG 安裝」。
+- 原因：`LayoutCacheEntry` 把 `detect_foreign` 的結果連同版面一起快取，只在資料夾時間戳或 `LAYOUT_VERSION` 變動時重掃；偵測規則改了但資料夾沒動，舊結果就一直被沿用。
+- 修正：新增 `fgsa_scaler::foreign::DETECTION_VERSION`（目前 2），快取項目多記 `foreign_version`，不一致就重掃。舊快取沒有此欄位（讀成 0），升級後第一次掃描會全部重新偵測。
+- 規則：日後只要 `detect_foreign` 對同一批檔案可能給出不同答案，就要調高 `DETECTION_VERSION`。
+- 測試：`layout_cache_hit_and_invalidation` 增加此情境；Rust 1370 全數通過。

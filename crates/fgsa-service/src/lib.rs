@@ -755,7 +755,8 @@ impl DirStamp {
 
 /// A cached scan of one game folder: the layout and the other tools' installs found in it.
 ///
-/// It is valid while the layout version, the folder and every stamp are unchanged. The stamps
+/// It is valid while the layout version, the detection version, the folder and every stamp are
+/// unchanged. The stamps
 /// cover the game folder, the `.exe` folder and the folders of the game's FSR 3.1 DLLs (where
 /// installs place or replace files).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -771,6 +772,10 @@ pub struct LayoutCacheEntry {
     /// The `Vec<ForeignInstall>` as JSON.
     #[serde(default)]
     pub foreign: Value,
+    /// `fgsa_scaler::foreign::DETECTION_VERSION` the installs were detected with (0 in entries
+    /// written before the field existed).
+    #[serde(default)]
+    pub foreign_version: u32,
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -34,6 +34,9 @@ use crate::layout::{
     SCALER_MARKER,
 };
 
+/// Version of the detection rules; results cached by a caller under another version must be
+/// detected again. Raise it whenever [`detect_foreign`] can answer differently for the same files.
+pub const DETECTION_VERSION: u32 = 2;
 /// Folder beside the `.exe` that receives everything a takeover moves out of the way.
 pub const TAKEOVER_BACKUP_DIR: &str = "fgsa-takeover-backup";
 /// Decky Framegen's per-game record.

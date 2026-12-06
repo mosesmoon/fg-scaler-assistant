@@ -73,7 +73,7 @@ use fgsa_launchers::model::{
 use fgsa_launchers::{heroic, heroic_write, lutris, lutris_write};
 use fgsa_mako::config::GameKey;
 use fgsa_scaler::dlloverride;
-use fgsa_scaler::foreign::{ForeignInstall, detect_foreign};
+use fgsa_scaler::foreign::{DETECTION_VERSION, ForeignInstall, detect_foreign};
 use fgsa_scaler::layout::{GameLayout, LAYOUT_VERSION, Platform as LayoutPlatform, detect_layout};
 use fgsa_steam::discover::{SteamGame, SteamInstallation, steam_language_keys};
 use fgsa_steam::shortcuts::{Shortcut, read_shortcuts, shortcut_game_id};
@@ -1327,6 +1327,7 @@ fn layout_of(
 ) -> (GameLayout, Vec<ForeignInstall>) {
     if let Some(entry) = old.get(id)
         && entry.version == LAYOUT_VERSION
+        && entry.foreign_version == DETECTION_VERSION
         && entry.folder == folder
         && entry.stamps.iter().all(DirStamp::is_current)
         && let Some(layout) = GameLayout::from_json(&entry.layout)
@@ -1350,6 +1351,7 @@ fn layout_of(
             stamps: stamps_for(folder, &layout),
             layout: layout.to_json(),
             foreign: serde_json::to_value(&foreign).unwrap_or_default(),
+            foreign_version: DETECTION_VERSION,
         },
     );
     (layout, foreign)
