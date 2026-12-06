@@ -207,6 +207,17 @@ export async function enableMako(game: GameDto): Promise<ActionStatus> {
   }
 }
 
+/** Rewrites Steam options that name `%command%` more than once with a single one. */
+export async function fixLaunchCommand(game: GameDto): Promise<ActionStatus> {
+  try {
+    await getClient().call("launch.fix_command", { id: game.id });
+    return "done";
+  } catch (error) {
+    await showError(error);
+    return "failed";
+  }
+}
+
 /** "Use MAKO" off. The profile stays (turning it on again brings the settings back). */
 export async function disableMako(game: GameDto): Promise<ActionStatus> {
   try {

@@ -37,6 +37,7 @@ export function fixtureGame(id: string, title: string, overrides: Partial<Game> 
     optiscaler_name: null,
     compat: null,
     mako_managed: false,
+    launch_command_repeated: false,
     ...overrides,
   };
 }

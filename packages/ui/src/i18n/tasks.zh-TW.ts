@@ -77,6 +77,8 @@ export const zhTWTasks: Record<keyof typeof enTasks, string> = {
   "log.launch.apply.failed": "寫入啟動選項失敗",
   "log.launch.close_steam_and_retry.ok": "已關閉 Steam 並寫入啟動選項",
   "log.launch.close_steam_and_retry.failed": "關閉 Steam 並寫入啟動選項失敗",
+  "log.launch.fix_command.ok": "已把啟動選項改成只有一個 %command%",
+  "log.launch.fix_command.failed": "把啟動選項改成只有一個 %command% 失敗",
   "log.launch.migrate_target.ok": "已把啟動選項移到新的入口",
   "log.launch.migrate_target.failed": "把啟動選項移到新的入口失敗",
   "log.lossless.configure.ok": "已設定 Lossless Scaling",

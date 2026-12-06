@@ -125,6 +125,15 @@ describe("the games page: slots, MAKO and the upscaler", () => {
     expect(within(group).getByRole("group", { name: /Upscaling: FSR 4.1 Lite Lossy/ })).toBeInTheDocument();
   });
 
+  it("warns about a repeated %command% and fixes it", async () => {
+    const transport = await open(makeGame({ id: "steam:300", display_title: "Gamma Ridge", launch_command_repeated: true }), {
+      "launch.fix_command": () => ({ target: "steam:300", launch: "steam_launch_options", outcome: "added", route: "live", options: "mako-launch %command%" }),
+    });
+    expect(screen.getByText(/more than once/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Fix launch options" }));
+    await waitFor(() => expect(callsTo(transport, "launch.fix_command")).toEqual([{ id: "steam:300" }]));
+  });
+
   it("turns MAKO on with the switch", async () => {
     const transport = await open(alpha, {
       "mako.enable": () => ({ game: "steam:100", profile: "p", profile_created: true, processes: [], executables: [], warnings: [], launch: {} as never, combo_warning: null }),

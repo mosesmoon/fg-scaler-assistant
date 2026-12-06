@@ -447,3 +447,12 @@ G1（UI/UX 設計審核）：**已核准（2026-11-30）**。使用者回覆「�
 - 修正：新增 `fgsa_scaler::foreign::DETECTION_VERSION`（目前 2），快取項目多記 `foreign_version`，不一致就重掃。舊快取沒有此欄位（讀成 0），升級後第一次掃描會全部重新偵測。
 - 規則：日後只要 `detect_foreign` 對同一批檔案可能給出不同答案，就要調高 `DETECTION_VERSION`。
 - 測試：`layout_cache_hit_and_invalidation` 增加此情境；Rust 1370 全數通過。
+
+## 偵測並修正重複的 %command%（2026-12-06）
+
+- 起因：空之軌跡的 Steam 啟動選項是 `WINEDLLOVERRIDES="xinput1_4=n,b" %command% ~/.local/bin/mako-launch %command%`。我們自己寫入時只會保留一個 `%command%`，但看到已有 `mako-launch` 就判定為已套用，所以不會發現這種錯誤。
+- 規則（`launch_apply::single_command`）：只保留最後一個 `%command%`；第一個與最後一個之間的字詞，以 `-` 開頭的（`--` 除外）視為遊戲參數，移到 `%command%` 後面，其餘（包裝器、`KEY=值`、`--`）留在前面；第一個之前與最後一個之後的內容不動。引號內的 `%command%` 不算。
+- 後端：`LaunchView.command_fix`、`GameDto.launch_command_repeated`（只看寫入目標）、RPC `launch.fix_command`（透過 `set_raw` 寫回，沿用 Steam 執行中改走即時寫入、否則改檔的路線；已只有一個時不寫入）。
+- 介面：桌面版詳細資料「啟動選項」區塊顯示警告、修正後的文字與「修正啟動選項」按鈕（走 `useChangeFlow`，Steam 必須關閉時會詢問）；遊戲頁 MAKO 欄位也有同樣的警告與按鈕；Decky 遊戲頁顯示警告與按鈕。沿用既有的警告／動作樣式，沒有新版面。
+- 實機（唯讀）：整個遊戲庫只有空之軌跡被標記，建議的修正為 `WINEDLLOVERRIDES="xinput1_4=n,b" ~/.local/bin/mako-launch %command%`。實際寫入未代為執行。
+- 測試：Rust 1372、桌面 567、Decky 163、UI 161、Decky Python 全數通過。

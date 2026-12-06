@@ -1688,3 +1688,64 @@ fn close_steam_and_retry_is_refused_when_steam_cannot_be_closed() {
     assert_eq!(fs::read(fx.localconfig()).unwrap(), before);
     assert!(fake.calls().is_empty());
 }
+
+// ---------------------------------------------------------------------------------------------
+// Repeated %command%
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn single_command_keeps_wrappers_in_front_and_arguments_behind() {
+    use fgsa_service::launch_apply::single_command;
+    let cases = [
+        // What another tool appended after the user's own `... %command%`.
+        (
+            r#"WINEDLLOVERRIDES="xinput1_4=n,b" %command% ~/.local/bin/mako-launch %command%"#,
+            Some(r#"WINEDLLOVERRIDES="xinput1_4=n,b" ~/.local/bin/mako-launch %command%"#),
+        ),
+        ("%command% -windowed %command%", Some("%command% -windowed")),
+        (
+            "FOO=1 %command% mako-launch -- %command% -dx12",
+            Some("FOO=1 mako-launch -- %command% -dx12"),
+        ),
+        ("%command% %command% %command%", Some("%command%")),
+        (
+            "%command% \"/a b/wrap\" -x %command%",
+            Some("\"/a b/wrap\" %command% -x"),
+        ),
+        // A quoted %command% is a word of its own only when it stands alone.
+        ("echo '%command% %command%' %command%", None),
+        ("FOO=1 %command% -windowed", None),
+        ("-windowed", None),
+        ("", None),
+    ];
+    for (input, expected) in cases {
+        assert_eq!(single_command(input).as_deref(), expected, "{input}");
+    }
+}
+
+#[test]
+fn fix_command_writes_the_options_with_one_command() {
+    let fx = Fx::new();
+    fx.steam();
+    fx.install_launcher();
+    let (mut service, _) = fx.service();
+    let id = gid("steam:200");
+    let doubled =
+        r#"WINEDLLOVERRIDES="xinput1_4=n,b" %command% ~/.local/bin/mako-launch %command%"#;
+    service.set_launch_options_raw(&id, doubled).unwrap();
+    let view = service.launch_view(&id).unwrap();
+    let fixed = r#"WINEDLLOVERRIDES="xinput1_4=n,b" ~/.local/bin/mako-launch %command%"#;
+    assert_eq!(view.command_fix.as_deref(), Some(fixed));
+
+    let report = service.fix_launch_command(&id).unwrap();
+    assert_eq!(report.outcome, ApplyOutcome::Added);
+    assert_eq!(report.options.as_deref(), Some(fixed));
+    let view = service.launch_view(&id).unwrap();
+    assert_eq!(view.raw.as_deref(), Some(fixed));
+    assert_eq!(view.command_fix, None);
+    assert!(view.has_mako_wrapper);
+
+    // Nothing left to fix: nothing is written.
+    let again = service.fix_launch_command(&id).unwrap();
+    assert_eq!(again.outcome, ApplyOutcome::AlreadyPresent);
+}

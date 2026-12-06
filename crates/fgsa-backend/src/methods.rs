@@ -475,6 +475,12 @@ table! {
         Ok(svc.apply_launch(&p.id, p.change.into())?)
     }
 
+    "launch.fix_command", write, Game, "Rewrites a game's Steam launch options that name %command% more than once with a single %command%.",
+    |svc, rep, p: GameRef| -> fgsa_service::launch_apply::ApplyReport {
+        let _ = rep;
+        Ok(svc.fix_launch_command(&p.id)?)
+    }
+
     "launch.close_steam_and_retry", long, Game, "Closes Steam (waits up to 90 seconds), applies the change and starts Steam again.",
     |svc, rep, p: LaunchRetryParams| -> fgsa_service::launch_apply::ApplyReport {
         let _ = rep;

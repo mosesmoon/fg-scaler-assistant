@@ -32,6 +32,7 @@ export function makeGame(overrides: Partial<GameDto> = {}): GameDto {
     optiscaler_name: null,
     compat: null,
     mako_managed: false,
+    launch_command_repeated: false,
     ...overrides,
   };
 }

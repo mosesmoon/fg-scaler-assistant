@@ -275,6 +275,9 @@ pub struct LaunchView {
     pub dll_overrides: BTreeMap<String, String>,
     /// The raw launch options of a Steam app or shortcut; `None` for Heroic and Lutris.
     pub raw: Option<String>,
+    /// [`single_command`] of [`LaunchView::raw`]: the options with one `%command%`, when they
+    /// hold more than one.
+    pub command_fix: Option<String>,
 }
 
 impl LaunchView {
@@ -1574,8 +1577,101 @@ pub fn current_of(ctx: &LaunchContext<'_>, game: &Game, source: &GameSource) -> 
     LaunchView {
         has_mako_wrapper,
         dll_overrides: dll_overrides_of(options.as_deref(), &snapshot.env),
+        command_fix: options.as_deref().and_then(single_command),
         raw: options,
     }
+}
+
+const COMMAND: &str = "%command%";
+
+/// The words of `text` as byte ranges; quotes (`"`, `'`) keep spaces inside a word.
+fn words(text: &str) -> Vec<(usize, usize)> {
+    let mut out = Vec::new();
+    let mut start = None;
+    let mut quote = None;
+    for (i, c) in text.char_indices() {
+        match (quote, c) {
+            (Some(q), c) if c == q => quote = None,
+            (Some(_), _) => {}
+            (None, '"' | '\'') => {
+                quote = Some(c);
+                start.get_or_insert(i);
+            }
+            (None, c) if c.is_whitespace() => {
+                if let Some(s) = start.take() {
+                    out.push((s, i));
+                }
+            }
+            (None, _) => {
+                start.get_or_insert(i);
+            }
+        }
+    }
+    if let Some(s) = start {
+        out.push((s, text.len()));
+    }
+    out
+}
+
+/// Steam options that name `%command%` more than once, rewritten with exactly one; `None` when
+/// they hold at most one.
+///
+/// Steam replaces every `%command%` with the game's command, so `A %command% B %command% C`
+/// starts the game twice over (the second copy as arguments of the first). The words between
+/// the first and the last `%command%` belong in front of the game when they are wrappers or
+/// variables (`~/.local/bin/mako-launch`, `FOO=1`, `--`) and after it when they are game
+/// arguments (starting with `-`). Everything before the first and after the last stays as it
+/// is: `WINEDLLOVERRIDES="x=n,b" %command% ~/.local/bin/mako-launch %command%` becomes
+/// `WINEDLLOVERRIDES="x=n,b" ~/.local/bin/mako-launch %command%`.
+pub fn single_command(options: &str) -> Option<String> {
+    let all = words(options);
+    let commands: Vec<usize> = all
+        .iter()
+        .enumerate()
+        .filter(|(_, (s, e))| &options[*s..*e] == COMMAND)
+        .map(|(i, _)| i)
+        .collect();
+    let (&first, &last) = (commands.first()?, commands.last()?);
+    if first == last {
+        return None;
+    }
+    let mut front = Vec::new();
+    let mut args = Vec::new();
+    for &(s, e) in &all[first + 1..last] {
+        let word = &options[s..e];
+        if word == COMMAND {
+            continue;
+        }
+        if word.starts_with('-') && word != "--" {
+            args.push(word);
+        } else {
+            front.push(word);
+        }
+    }
+    let before = options[..all[first].0].trim();
+    let after = options[all[last].1..].trim();
+    let parts: Vec<&str> = std::iter::once(before)
+        .chain(front)
+        .chain(std::iter::once(COMMAND))
+        .chain(args)
+        .chain(std::iter::once(after))
+        .filter(|p| !p.is_empty())
+        .collect();
+    Some(parts.join(" "))
+}
+
+/// Rewrites the write target's Steam options with one `%command%` ([`single_command`]) through
+/// [`set_raw`]. Options that already hold at most one are left alone
+/// ([`ApplyOutcome::AlreadyPresent`]).
+pub fn fix_command(
+    ctx: &LaunchContext<'_>,
+    state: &mut AppState,
+    game: &Game,
+) -> Result<ApplyReport, LaunchError> {
+    let view = current(ctx, game)?;
+    let raw = view.raw.ok_or(LaunchError::NoOptionsString)?;
+    let options = view.command_fix.unwrap_or(raw);
+    set_raw(ctx, state, game, &options)
 }
 
 /// The launch settings of the game's write target as they are now.
@@ -1786,6 +1882,14 @@ impl Service {
     ) -> Result<ApplyReport, LaunchError> {
         let game = self.launch_game_of(id)?;
         let report = self.with_launch(|ctx, state| set_raw(ctx, state, &game, options))?;
+        self.save()?;
+        Ok(report)
+    }
+
+    /// [`fix_command`] on a game of the last scan; saves the state.
+    pub fn fix_launch_command(&mut self, id: &GameId) -> Result<ApplyReport, LaunchError> {
+        let game = self.launch_game_of(id)?;
+        let report = self.with_launch(|ctx, state| fix_command(ctx, state, &game))?;
         self.save()?;
         Ok(report)
     }

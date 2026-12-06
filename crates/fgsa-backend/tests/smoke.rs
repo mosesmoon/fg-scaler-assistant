@@ -64,6 +64,7 @@ fn samples(out_dir: &str) -> BTreeMap<&'static str, Value> {
             json!({ "id": GAME, "change": change, "task_id": "smoke" }),
         ),
         ("launch.migrate_target", json!({ "id": GAME, "old": GAME })),
+        ("launch.fix_command", game.clone()),
         ("steam.shutdown", task.clone()),
         ("steam.start", none.clone()),
         ("mako.status", none.clone()),

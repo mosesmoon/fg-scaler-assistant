@@ -113,4 +113,9 @@ compat: CompatInfo | null,
 /**
  * This tool manages MAKO for the game.
  */
-mako_managed: boolean, };
+mako_managed: boolean, 
+/**
+ * The write target's Steam options name `%command%` more than once
+ * (`crate::launch_apply::single_command` has a fix; `launch.fix_command` writes it).
+ */
+launch_command_repeated: boolean, };

@@ -64,6 +64,7 @@ export default {
   "details.launchKind.shortcut_launch_options": "Steam shortcut launch options",
   "details.launchKind.heroic_config": "Heroic's game settings",
   "details.launchKind.lutris_config": "Lutris' game settings",
+  "details.launchFixedText": "After the fix",
   "details.launchEmpty": "(empty)",
   "details.launchMakoWrapper": "MAKO wrapper",
   "details.launchOverrides": "DLL overrides",

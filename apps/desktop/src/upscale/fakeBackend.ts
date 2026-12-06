@@ -459,6 +459,13 @@ export function createFakeUpscale(context: Pick<DevFixtureContext, "transport" |
 
   // The methods other areas own: only for the harness and the tests of this panel.
   const support: Handlers = {
+    "launch.fix_command": ({ id }) => ({
+      target: id,
+      launch: "steam_launch_options",
+      outcome: "added",
+      route: "file",
+      options: "~/.local/bin/mako-launch %command%",
+    }),
     "scaler.info": ({ id }) => {
       const state = stateOf(id);
       const isHelix = state.backend?.startsWith("helixsr:scaler") ?? false;

@@ -79,6 +79,8 @@ export const LOG_KEYS = [
   "log.launch.apply.ok",
   "log.launch.close_steam_and_retry.failed",
   "log.launch.close_steam_and_retry.ok",
+  "log.launch.fix_command.failed",
+  "log.launch.fix_command.ok",
   "log.launch.migrate_target.failed",
   "log.launch.migrate_target.ok",
   "log.lossless.configure.failed",

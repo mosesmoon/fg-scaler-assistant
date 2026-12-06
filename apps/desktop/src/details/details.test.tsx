@@ -649,3 +649,36 @@ describe("languages", () => {
     expect(missing).not.toHaveBeenCalled();
   });
 });
+
+describe("repeated %command%", () => {
+  it("shows the problem and the fixed text, and the fix calls launch.fix_command", async () => {
+    const transport = transportFor();
+    const doubled = 'WINEDLLOVERRIDES="xinput1_4=n,b" %command% ~/.local/bin/mako-launch %command%';
+    const fixed = 'WINEDLLOVERRIDES="xinput1_4=n,b" ~/.local/bin/mako-launch %command%';
+    let current = doubled;
+    handle(transport, "launch.view", () => ({
+      has_mako_wrapper: true,
+      dll_overrides: { xinput1_4: "n,b" },
+      raw: current,
+      command_fix: current === doubled ? fixed : null,
+    }));
+    handle(transport, "launch.fix_command", ({ id }) => {
+      current = fixed;
+      transport.emit({ type: "game_changed", id });
+      return { target: id, launch: "steam_launch_options", outcome: "added", route: "file", options: fixed };
+    });
+    renderPanel(DetailsPanel, gameOf(plainGame.id), { transport });
+    const block = await screen.findByTestId("details-command-fix");
+    expect(within(block).getByText(/more than once/)).toBeInTheDocument();
+    expect(within(block).getByText(fixed)).toBeInTheDocument();
+    await user().click(within(block).getByRole("button", { name: "Fix launch options" }));
+    await waitFor(() => expect(paramsOf(transport, "launch.fix_command")).toEqual([{ id: plainGame.id }]));
+    await waitFor(() => expect(has("details-command-fix")).toBe(false));
+  });
+
+  it("shows nothing for options with a single %command%", async () => {
+    renderPanel(DetailsPanel, gameOf(plainGame.id));
+    expect(await screen.findByText(/WINEDLLOVERRIDES/)).toBeInTheDocument();
+    expect(has("details-command-fix")).toBe(false);
+  });
+});

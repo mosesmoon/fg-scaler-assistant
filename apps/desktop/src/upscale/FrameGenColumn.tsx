@@ -5,6 +5,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Banner, Button, ConceptPanel, ExplainBox, Icon, Segmented, Slider, Switch, Tag, type api } from "@fgsa/ui";
+import { useChangeFlow } from "../changeFlow";
 import { useClient } from "../client";
 import { useRpc, type RpcState } from "../hooks";
 import { useMessages, type MessageFunction } from "../messages";
@@ -236,6 +237,7 @@ export function FrameGenColumn({ game, options, onChanged, onOpenUpdates, onOpen
   const [error, setError] = useState<{ text: string; retry: () => void } | null>(null);
   const [notes, setNotes] = useState<string[]>([]);
   const [combo, setCombo] = useState<ComboWarning | null | undefined>(undefined);
+  const flow = useChangeFlow(game.display_title);
 
   const slot = game.frame_generation.kind;
   // The card's own state wins again once the games page has fetched the game after a change.
@@ -287,6 +289,22 @@ export function FrameGenColumn({ game, options, onChanged, onOpenUpdates, onOpen
       await options.refetch();
     } catch (failure) {
       setError({ text: errorText(failure), retry: () => void disable() });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function fixCommand() {
+    setBusy(true);
+    setError(null);
+    try {
+      const outcome = await flow.guard(() => client.call("launch.fix_command", { id: game.id }));
+      if (outcome.status === "done") {
+        setNotes([msg("status.commandFixed")]);
+        onChanged();
+      }
+    } catch (failure) {
+      setError({ text: errorText(failure), retry: () => void fixCommand() });
     } finally {
       setBusy(false);
     }
@@ -371,6 +389,14 @@ export function FrameGenColumn({ game, options, onChanged, onOpenUpdates, onOpen
             </Button>
           </div>
         ) : null}
+        {game.launch_command_repeated ? (
+          <div className="upscale-action" data-testid="upscale-command-fix">
+            <p>{msg("status.commandRepeated")}</p>
+            <Button size="sm" variant="install" loading={busy} disabled={busy} onClick={() => void fixCommand()}>
+              {msg("action.fixLaunchCommand")}
+            </Button>
+          </div>
+        ) : null}
         {slot === "profile_only" && !on ? (
           <div className="upscale-action" data-testid="upscale-reenable">
             <p>{msg("status.profileOnly")}</p>
@@ -415,6 +441,7 @@ export function FrameGenColumn({ game, options, onChanged, onOpenUpdates, onOpen
 
         <ExplainBox icon="info">{msg("concept.both")}</ExplainBox>
       </div>
+      {flow.dialog}
     </ConceptPanel>
   );
 }

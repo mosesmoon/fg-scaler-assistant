@@ -97,6 +97,13 @@ const fixture: DevFixture = ({ transport, games }) => {
     };
   };
 
+  /** Options another tool appended a second `%command%` to (`launch_command_repeated`). */
+  const repeated = (game: Game): api.ResultOf<"launch.view"> => ({
+    has_mako_wrapper: game.mako_managed,
+    dll_overrides: { xinput1_4: "n,b" },
+    raw: `WINEDLLOVERRIDES="xinput1_4=n,b" %command% ~/.local/bin/mako-launch %command%`,
+    command_fix: `WINEDLLOVERRIDES="xinput1_4=n,b" ~/.local/bin/mako-launch %command%`,
+  });
   /** The launch settings of one source of a game, as `launch.view` answers for a write target. */
   const launchOf = (game: Game, badge: Game["badges"][number]): api.ResultOf<"launch.view"> => {
     const writes = badge.write_target;
@@ -104,9 +111,10 @@ const fixture: DevFixture = ({ transport, games }) => {
     if (badge.kind === "steam" || badge.kind === "shortcut") {
       const wrapper = writes && game.mako_managed ? "mako-launch " : "";
       const opti = writes && proxy ? `WINEDLLOVERRIDES="${proxy}=n,b" ` : "";
-      return { has_mako_wrapper: writes && game.mako_managed, dll_overrides: {}, raw: wrapper || opti ? `${opti}${wrapper}%command%` : "%command% -windowed" };
+      if (writes && game.launch_command_repeated) return repeated(game);
+      return { has_mako_wrapper: writes && game.mako_managed, dll_overrides: {}, raw: wrapper || opti ? `${opti}${wrapper}%command%` : "%command% -windowed", command_fix: null };
     }
-    return { has_mako_wrapper: writes && game.mako_managed, dll_overrides: writes && proxy ? { [proxy]: "n,b" } : {}, raw: null };
+    return { has_mako_wrapper: writes && game.mako_managed, dll_overrides: writes && proxy ? { [proxy]: "n,b" } : {}, raw: null, command_fix: null };
   };
   const slug = (title: string) => title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
@@ -146,15 +154,27 @@ const fixture: DevFixture = ({ transport, games }) => {
       const kind = game.write_target?.launch;
       if (!kind) throw api.makeRpcError("no_write_target", {});
       if (kind === "steam_launch_options" || kind === "shortcut_launch_options") {
+        if (game.launch_command_repeated) return repeated(game);
         const wrapper = game.mako_managed ? "mako-launch " : "";
         const opti = game.upscaling.kind === "opti_scaler" ? `WINEDLLOVERRIDES="${game.upscaling.proxy_dll.replace(/\.dll$/, "")}=n,b" ` : "";
-        return { has_mako_wrapper: game.mako_managed, dll_overrides: {}, raw: game.mako_managed || opti ? `${opti}${wrapper}%command%` : "%command% -windowed" };
+        return { has_mako_wrapper: game.mako_managed, dll_overrides: {}, raw: game.mako_managed || opti ? `${opti}${wrapper}%command%` : "%command% -windowed", command_fix: null };
       }
       return {
         has_mako_wrapper: game.mako_managed,
         dll_overrides: game.upscaling.kind === "opti_scaler" ? { [game.upscaling.proxy_dll.replace(/\.dll$/, "")]: "n,b" } : {},
         raw: null,
+        command_fix: null,
       };
+    },
+
+    "launch.fix_command": ({ id }) => {
+      const game = find(id);
+      const target = game.write_target;
+      if (!target) throw api.makeRpcError("no_write_target", {});
+      const fixed = game.launch_command_repeated ? repeated(game).command_fix : null;
+      game.launch_command_repeated = false;
+      transport.emit({ type: "game_changed", id });
+      return { target: target.source, launch: target.launch, outcome: fixed ? "added" : "already_present", route: fixed ? "file" : null, options: fixed };
     },
 
     "games.change_write_target": ({ id, target }) => {

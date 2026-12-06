@@ -63,6 +63,7 @@ export function extraGames(): Game[] {
       upscaling: { kind: "helix_sr", install: "scaler" },
       status: { kind: "update_available", reason: "newer_component" },
       mako_managed: true,
+      launch_command_repeated: true,
     }),
     fixtureGame("lutris:21", "Aurora Frontier", {
       badges: [{ kind: "lutris", source: "lutris:21", write_target: true, flatpak: false }],

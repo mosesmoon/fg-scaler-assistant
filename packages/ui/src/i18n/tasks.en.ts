@@ -78,6 +78,8 @@ export const enTasks = {
   "log.launch.apply.failed": "Writing the launch options failed",
   "log.launch.close_steam_and_retry.ok": "Steam closed and the launch options written",
   "log.launch.close_steam_and_retry.failed": "Closing Steam and writing the launch options failed",
+  "log.launch.fix_command.ok": "Launch options rewritten with a single %command%",
+  "log.launch.fix_command.failed": "Rewriting the launch options with a single %command% failed",
   "log.launch.migrate_target.ok": "Launch options moved to the new entry",
   "log.launch.migrate_target.failed": "Moving the launch options to the new entry failed",
   "log.lossless.configure.ok": "Lossless Scaling set up",

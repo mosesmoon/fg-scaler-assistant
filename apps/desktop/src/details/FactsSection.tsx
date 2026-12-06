@@ -1,6 +1,9 @@
 // The facts of the game as a key/value list, and the current launch options.
 
 import { api, Button, KeyValueList, LauncherBadge, Panel, type KeyValueRow } from "@fgsa/ui";
+import { useState } from "react";
+import { useChangeFlow } from "../changeFlow";
+import { useClient } from "../client";
 import { useRpc } from "../hooks";
 import { useMessages, type MessageFunction } from "../messages";
 import { openPath } from "../platform";
@@ -188,6 +191,7 @@ export function LaunchSection({ game }: { game: GameDto }) {
       ) : (
         <>
           <KeyValueList rows={rows} />
+          {view.data?.command_fix ? <CommandFix game={game} fixed={view.data.command_fix} /> : null}
           {merged ? <SourcesList sources={details.sources} /> : null}
           {target.launch === "heroic_config" || target.launch === "lutris_config" ? (
             <p className="fgsa-det-help">{msg("details.launchEntriesOnly")}</p>
@@ -195,5 +199,41 @@ export function LaunchSection({ game }: { game: GameDto }) {
         </>
       )}
     </Panel>
+  );
+}
+
+/** Steam options naming `%command%` more than once: the problem, the fixed text and the fix. */
+function CommandFix({ game, fixed }: { game: GameDto; fixed: string }) {
+  const msg = useMessages();
+  const client = useClient();
+  const errorText = useDetailsError();
+  const flow = useChangeFlow(game.display_title);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function fix() {
+    setBusy(true);
+    setError(null);
+    try {
+      await flow.guard(() => client.call("launch.fix_command", { id: game.id }));
+    } catch (failure) {
+      setError(errorText(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div data-testid="details-command-fix">
+      <Note tone="warn">{msg("status.commandRepeated")}</Note>
+      <KeyValueList rows={[{ key: msg("details.launchFixedText"), value: fixed, mono: true, copy: true }]} />
+      {error ? <Note tone="error">{error}</Note> : null}
+      <Actions>
+        <Button icon="wrench" size="sm" variant="install" loading={busy} onClick={() => void fix()}>
+          {msg("action.fixLaunchCommand")}
+        </Button>
+      </Actions>
+      {flow.dialog}
+    </div>
   );
 }

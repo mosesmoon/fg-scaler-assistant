@@ -756,6 +756,9 @@ pub struct GameDto {
     pub compat: Option<CompatInfo>,
     /// This tool manages MAKO for the game.
     pub mako_managed: bool,
+    /// The write target's Steam options name `%command%` more than once
+    /// (`crate::launch_apply::single_command` has a fix; `launch.fix_command` writes it).
+    pub launch_command_repeated: bool,
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1524,6 +1527,11 @@ pub fn game_dto(
             notes_key: c.notes_key.clone(),
         }),
         mako_managed: record.is_some_and(|r| r.mako.is_some()),
+        launch_command_repeated: snapshots
+            .iter()
+            .filter(|(source, _)| source.write_target)
+            .filter_map(|(_, snap)| snap.options.as_deref())
+            .any(|options| crate::launch_apply::single_command(options).is_some()),
     }
 }
 

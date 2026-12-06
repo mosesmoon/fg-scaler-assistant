@@ -15,4 +15,8 @@ dll_overrides: { [key in string]: string },
 /**
  * The raw launch options (Steam apps and shortcuts only).
  */
-raw: string | null, };
+raw: string | null, 
+/**
+ * The raw options rewritten with one `%command%`, when they name it more than once.
+ */
+command_fix: string | null, };

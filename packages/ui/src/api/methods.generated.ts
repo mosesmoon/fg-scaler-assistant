@@ -161,6 +161,8 @@ export interface Methods {
   "launch.check_writable": { params: GameRef; result: null };
   /** Adds or removes the MAKO wrapper or a WINEDLLOVERRIDES entry in a game's launch settings. */
   "launch.apply": { params: LaunchApplyParams; result: ApplyReport };
+  /** Rewrites a game's Steam launch options that name %command% more than once with a single %command%. */
+  "launch.fix_command": { params: GameRef; result: ApplyReport };
   /** Closes Steam (waits up to 90 seconds), applies the change and starts Steam again. */
   "launch.close_steam_and_retry": { params: LaunchRetryParams; result: ApplyReport };
   /** Moves this tool's launch fragments after the write target changed. */
@@ -325,6 +327,7 @@ export const methodInfo: { readonly [M in MethodName]: MethodInfo } = {
   "launch.view": { mutates: false, longRunning: false },
   "launch.check_writable": { mutates: false, longRunning: false },
   "launch.apply": { mutates: true, longRunning: false },
+  "launch.fix_command": { mutates: true, longRunning: false },
   "launch.close_steam_and_retry": { mutates: true, longRunning: true },
   "launch.migrate_target": { mutates: true, longRunning: false },
   "steam.shutdown": { mutates: true, longRunning: true },

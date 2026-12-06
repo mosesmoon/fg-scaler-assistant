@@ -5,7 +5,7 @@
 import { ButtonItem, DropdownItem, PanelSection, PanelSectionRow, ToggleField } from "@decky/ui";
 import { LiveStatus, StatusPill } from "@fgsa/ui";
 import { useMemo, useState } from "react";
-import { chooseUpscaler, disableMako, enableMako, fixGame, removeUpscaler } from "../flows/actions";
+import { chooseUpscaler, disableMako, enableMako, fixGame, fixLaunchCommand, removeUpscaler } from "../flows/actions";
 import { openAlert } from "../ui/dialogs";
 import { GAME_EVENTS, useRpc } from "../hooks/useRpc";
 import { useMakoSettings } from "../hooks/useMakoSettings";
@@ -204,6 +204,16 @@ function GameView({ game, games, goToMako, onChanged }: { game: GameDto; games: 
         <TaskProgressRow kind="game" />
         {step ? <Note>{msg(step)}</Note> : null}
         <Attention game={game} disabled={working || running} reason={runningReason} onFix={(method) => void run(async () => { await fixGame(game, method); after(); })} />
+        {game.launch_command_repeated ? (
+          <>
+            <Note tone="warn">{msg("status.commandRepeated")}</Note>
+            <PanelSectionRow>
+              <ButtonItem layout="below" disabled={working} onClick={() => void run(async () => { await fixLaunchCommand(game); after(); })}>
+                {msg("action.fixLaunchCommand")}
+              </ButtonItem>
+            </PanelSectionRow>
+          </>
+        ) : null}
         {status.kind === "working" ? (
           <PanelSectionRow>
             <StatusPill status="working" operation={msg(`work.${status.operation}`)} percent={status.progress ?? undefined} />

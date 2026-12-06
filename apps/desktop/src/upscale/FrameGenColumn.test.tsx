@@ -118,6 +118,27 @@ describe("the MAKO switch", () => {
   });
 });
 
+describe("repeated %command%", () => {
+  it("warns when the launch options hold %command% twice and fixes them", async () => {
+    const user = userEvent.setup();
+    const state = setup(testGame({ launch_command_repeated: true }));
+    renderPanel(state);
+    const block = await screen.findByTestId("upscale-command-fix");
+    expect(block).toHaveTextContent("more than once");
+    await user.click(within(block).getByRole("button", { name: "Fix launch options" }));
+    await waitFor(() => expect(state.called("launch.fix_command")).toHaveLength(1));
+    expect(state.called("launch.fix_command")[0]?.params).toEqual({ id: state.game.id });
+    expect(await screen.findByText("Launch options fixed: they now contain a single %command%")).toBeInTheDocument();
+    expect(state.onChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows nothing when the options are fine", async () => {
+    renderPanel(setup());
+    await mako();
+    expect(screen.queryByTestId("upscale-command-fix")).toBeNull();
+  });
+});
+
 describe("the quick settings", () => {
   it("locks the LSFG models with the reason when Lossless Scaling is not found", async () => {
     const state = setup(testGame({ frame_generation: makoSlot }));

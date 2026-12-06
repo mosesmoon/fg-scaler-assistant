@@ -64,6 +64,7 @@ export default {
   "details.launchKind.shortcut_launch_options": "Steam 捷徑的啟動選項",
   "details.launchKind.heroic_config": "Heroic 的遊戲設定",
   "details.launchKind.lutris_config": "Lutris 的遊戲設定",
+  "details.launchFixedText": "修正後",
   "details.launchEmpty": "（空白）",
   "details.launchMakoWrapper": "MAKO 包裝",
   "details.launchOverrides": "DLL 覆寫",

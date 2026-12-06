@@ -590,6 +590,8 @@ wire! {
         pub dll_overrides: BTreeMap<String, String>,
         /// The raw launch options (Steam apps and shortcuts only).
         pub raw: Option<String>,
+        /// The raw options rewritten with one `%command%`, when they name it more than once.
+        pub command_fix: Option<String>,
     }
 }
 
@@ -599,6 +601,7 @@ impl From<LaunchView> for LaunchViewDto {
             has_mako_wrapper: view.has_mako_wrapper,
             dll_overrides: view.dll_overrides,
             raw: view.raw,
+            command_fix: view.command_fix,
         }
     }
 }

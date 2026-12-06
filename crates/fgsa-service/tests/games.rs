@@ -913,6 +913,7 @@ fn card(id: &str, title: &str) -> GameDto {
         optiscaler_name: None,
         compat: None,
         mako_managed: false,
+        launch_command_repeated: false,
     }
 }
 
