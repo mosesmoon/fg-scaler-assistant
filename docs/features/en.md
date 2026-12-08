@@ -7,7 +7,7 @@ FG-Scaler Assistant sets up two different things for each game and keeps them ap
 - **Frame generation** inserts generated frames between real ones for a smoother picture. It runs outside the game as a Vulkan layer (MAKO) and does not change the game folder. In the app it is purple.
 - **Upscaling** renders the game at a lower resolution and enlarges it with a better technique (FSR 4.1, FSR 3, HelixSR). It places files in the game folder, all of which can be undone. In the app it is blue.
 
-This guide replaces the feature guides of MAKO Assistant and Scaler Assistant. It describes what the app does now; things that have not been tried on real hardware are marked **Unverified** or **Experimental**, as in the app. This is a pre-release; the state of each part is in the [verification checklist](../verification-checklist.zh-TW.md) (Traditional Chinese).
+This guide replaces the feature guides of MAKO Assistant and Scaler Assistant. It describes what the app does now; things that have not been tried on real hardware are marked **Unverified** or **Experimental**, as in the app. The state of each part is in the [verification checklist](../verification-checklist.zh-TW.md) (Traditional Chinese).
 
 ## First launch
 
