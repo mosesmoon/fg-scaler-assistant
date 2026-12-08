@@ -2,7 +2,7 @@
 
 English · [台灣正體中文](README.zh-TW.md)
 
-![The games page: every game from Steam, Heroic and Lutris with its frame generation and upscaling choice](docs/design/implemented/final/games-list-en-dark.png)
+![The games page: every game from Steam, Heroic and Lutris with its frame generation and upscaling choice](docs/screenshots/en/01-games.png)
 
 ## What it is
 
@@ -17,6 +17,16 @@ Linux gamers who run Windows games through Proton or Wine, on a desktop or on a 
 ## Status
 
 **Version 2.0.0 is the first release under this name; it continues the version numbers of MAKO Assistant (1.x), which it replaces.** The features described here are built and covered by automated tests on test data, but large parts have not been tried on real hardware or in a real Decky Loader: installing MAKO Renderer through its own installer, HelixSR through its real bridge, HelixSR 3.4 frame generation, Valve's Steam Deck build, AMD FSR 4.1.2 Lite, ANR FG, the game-start notice, the Decky plugin and the packages. The app marks these as **Unverified** or **Experimental**. What still has to be checked on real hardware is listed in [docs/verification-checklist.zh-TW.md](docs/verification-checklist.zh-TW.md) (Traditional Chinese).
+
+## Screenshots
+
+Version 2.0.0, dark theme. The games and paths shown are invented sample data.
+
+| | | |
+|---|---|---|
+| ![A game's frame generation and upscaling columns, with the fix for a repeated `%command%`](docs/screenshots/en/02-frame-generation-and-upscaling.png)<br>A game's frame generation and upscaling columns, with the fix for a repeated `%command%` | ![The notice shown before a lossy FSR 4.1 build is used](docs/screenshots/en/03-fsr4-warning.png)<br>The notice shown before a lossy FSR 4.1 build is used | ![A game's MAKO settings: frame generation, adaptive mode, shaders](docs/screenshots/en/04-mako-settings.png)<br>A game's MAKO settings: frame generation, adaptive mode, shaders |
+| ![A game's Details tab: paths, launch options and HelixSR settings](docs/screenshots/en/05-details.png)<br>A game's Details tab: paths, launch options and HelixSR settings | ![Taking over an install made by another tool](docs/screenshots/en/06-take-over.png)<br>Taking over an install made by another tool | ![Components and updates](docs/screenshots/en/07-updates.png)<br>Components and updates |
+| ![Tools: Flatpak apps, Steam Remote Play, diagnostics, clean-up](docs/screenshots/en/08-tools.png)<br>Tools: Flatpak apps, Steam Remote Play, diagnostics, clean-up | ![Settings: language, theme, FSR 4.1 build, launchers](docs/screenshots/en/09-settings.png)<br>Settings: language, theme, FSR 4.1 build, launchers | ![The first-run guide](docs/screenshots/en/10-first-run.png)<br>The first-run guide |
 
 ## Features
 

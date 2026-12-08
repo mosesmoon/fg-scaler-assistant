@@ -462,3 +462,15 @@ G1（UI/UX 設計審核）：**已核准（2026-11-30）**。使用者回覆「�
 - 使用者決定以 `v2.0.0` 發布：儲存庫既有的 Release 是舊 Python 版 MAKO 助手的 1.0.1 到 1.3.0，版本號延續下去。
 - 版本號位置：`Cargo.toml`（workspace 與各 crate 的 path 相依）、三個 `package.json`、`tauri.conf.json`、AppStream metainfo；README 兩種語言改寫「狀態」與「安裝」段落（仍保留未在實機驗證的項目清單）。
 - AUR：`packaging/aur/` 的 `pkgver` 與檢查碼要等 Release 上線後用 `update.sh 2.0.0` 更新；推送到 AUR 由使用者執行。
+
+## Upstream versions 排程（2026-12-08）
+
+- 現象：每日排程把更新推到 `upstream-update` 分支後，在 `gh pr create` 失敗（儲存庫不允許 Actions 建立 pull request）。
+- 修正：`.github/workflows/upstream.yml` 在這種拒絕時改為開啟或更新 issue「Upstream versions (unverified)」，附上 compare 連結；其他錯誤仍然失敗。儲存庫的安全設定沒有更動。
+- 驗證：手動觸發一次成功，開出 issue #1（`fsr4-dll: dll-2026-11-05 -> dll-2026-11-22`，未合併、未驗證）。
+
+## README 截圖（2026-12-09）
+
+- `docs/screenshots/{en,zh-TW}/` 各 10 張（1280×800、深色、2.0.0）：遊戲頁、補幀與升頻、FSR 4.1 有損版提醒、MAKO 設定、詳細資訊、接手管理、元件與更新、工具、設定、首次設定。
+- 來源是桌面版開發預覽的示範資料（`npm run dev -w fgsa-desktop`，虛構的遊戲與路徑），以無頭 Chromium 擷取；不是實機畫面。
+- 兩份 README 的首圖改用新的遊戲頁，並在「狀態」之後加上截圖段落。`docs/design/implemented/` 的舊圖保留為設計紀錄，功能指南仍引用其中兩張。

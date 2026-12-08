@@ -2,7 +2,7 @@
 
 [English](README.md) · 台灣正體中文
 
-![遊戲頁：Steam、Heroic、Lutris 的所有遊戲，各自顯示補幀與升頻的選擇](docs/design/implemented/final/games-list-zh-dark.png)
+![遊戲頁：Steam、Heroic、Lutris 的所有遊戲，各自顯示補幀與升頻的選擇](docs/screenshots/zh-TW/01-games.png)
 
 ## 這是什麼
 
@@ -17,6 +17,16 @@ FG-Scaler 助手（FG-Scaler Assistant）是一套 Linux 桌面應用程式，�
 ## 目前狀態
 
 **2.0.0 是以這個名稱發布的第一個版本，版本號延續它所取代的 MAKO 助手（1.x）。** 這裡介紹的功能都已實作，並以測試資料做過自動化測試，但有很大一部分還沒在真實硬體或真實的 Decky Loader 上試過：透過 MAKO 自己的安裝程式安裝 MAKO Renderer、透過真實 bridge 安裝 HelixSR、HelixSR 3.4 補幀、Valve 的 Steam Deck 版、AMD FSR 4.1.2 Lite、ANR FG、遊戲啟動提示、Decky 外掛與各種安裝包。程式裡把這些標示為**未驗證**或**實驗性**。還需要在實機上逐項確認的事項，列在[實機驗證清單](docs/verification-checklist.zh-TW.md)。
+
+## 畫面截圖
+
+2.0.0 版，深色主題。畫面中的遊戲與路徑都是虛構的示範資料。
+
+| | | |
+|---|---|---|
+| ![遊戲的補幀與升頻兩欄，含重複 `%command%` 的修正](docs/screenshots/zh-TW/02-frame-generation-and-upscaling.png)<br>遊戲的補幀與升頻兩欄，含重複 `%command%` 的修正 | ![使用有損的 FSR 4.1 版本前的提醒](docs/screenshots/zh-TW/03-fsr4-warning.png)<br>使用有損的 FSR 4.1 版本前的提醒 | ![遊戲的 MAKO 設定：補幀、自適應、著色器](docs/screenshots/zh-TW/04-mako-settings.png)<br>遊戲的 MAKO 設定：補幀、自適應、著色器 |
+| ![遊戲的詳細資訊分頁：路徑、啟動選項與 HelixSR 設定](docs/screenshots/zh-TW/05-details.png)<br>遊戲的詳細資訊分頁：路徑、啟動選項與 HelixSR 設定 | ![接手管理其他工具的安裝](docs/screenshots/zh-TW/06-take-over.png)<br>接手管理其他工具的安裝 | ![元件與更新](docs/screenshots/zh-TW/07-updates.png)<br>元件與更新 |
+| ![工具：Flatpak 應用程式、Steam Remote Play、診斷、清理](docs/screenshots/zh-TW/08-tools.png)<br>工具：Flatpak 應用程式、Steam Remote Play、診斷、清理 | ![設定：語言、主題、FSR 4.1 版本、啟動器](docs/screenshots/zh-TW/09-settings.png)<br>設定：語言、主題、FSR 4.1 版本、啟動器 | ![首次設定](docs/screenshots/zh-TW/10-first-run.png)<br>首次設定 |
 
 ## 功能
 
@@ -191,7 +201,7 @@ HelixSR 是閉源的免費軟體：只會下載到你的電腦並在本機建置
 ## 已知限制
 
 - 有很大一部分還沒在真實硬體上驗證：見「目前狀態」與驗證清單。
-- 尚未做的功能：手動選擇遊戲執行檔、自訂著色器、拖曳排序著色器（改用上移與下移按鈕）、取消下載。首次設定精靈不含 HelixSR，Decky 外掛建置 HelixSR 時只用預設選項。
+- 尚未做的功能：手動選擇遊戲執行檔、自訂著色器、拖曳排序著色器（改用上移與下移按鈕）、取消下載。首次設定不含 HelixSR，Decky 外掛建置 HelixSR 時只用預設選項。
 - MAKO 可以和 HelixSR 3.4 補幀或 ANR FG 同時開啟；程式允許並提出警告，因為畫面可能變差。
 - 遊戲啟動提示需要 X11 或 XWayland。在遊戲模式（Gamescope）下，改由 Decky 外掛顯示通知。以原生 Wayland 獨佔全螢幕執行的遊戲，可能蓋住提示。
 - 在 Wayland 桌面上，程式會自動以 XWayland 重新啟動，提示才能放在遊戲上方；在分數縮放下，視窗可能稍微模糊。設定 `FGSA_NATIVE_WAYLAND=1` 可以關閉這個行為，提示也會隨之停用。
