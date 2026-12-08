@@ -1,7 +1,7 @@
 {
   "name": "@fgsa/ui",
   "private": true,
-  "version": "0.1.0",
+  "version": "2.0.0",
   "type": "module",
   "description": "Shared React UI for FG-Scaler Assistant: tokens, theme, components and i18n (zh-TW, en).",
   "sideEffects": [

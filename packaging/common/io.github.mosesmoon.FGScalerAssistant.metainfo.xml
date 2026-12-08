@@ -29,10 +29,10 @@
     <control>keyboard</control>
   </supports>
   <releases>
-    <release version="0.1.0" date="2026-11-30">
+    <release version="2.0.0" date="2026-12-08">
       <description>
-        <p>First release.</p>
-        <p xml:lang="zh-TW">第一個版本。</p>
+        <p>First release of FG-Scaler Assistant. It replaces MAKO Assistant (1.x) and Scaler Assistant.</p>
+        <p xml:lang="zh-TW">FG-Scaler Assistant 的第一個版本，取代 MAKO 助手（1.x）與 Scaler Assistant。</p>
       </description>
     </release>
   </releases>

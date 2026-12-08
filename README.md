@@ -16,7 +16,7 @@ Linux gamers who run Windows games through Proton or Wine, on a desktop or on a 
 
 ## Status
 
-**Pre-release, under development (version 0.1.0). No release has been published yet.** The features described here are built and covered by automated tests on test data, but large parts have not been tried on real hardware or in a real Decky Loader: installing MAKO Renderer through its own installer, HelixSR through its real bridge, HelixSR 3.4 frame generation, Valve's Steam Deck build, AMD FSR 4.1.2 Lite, ANR FG, the game-start notice, the Decky plugin and the packages. The app marks these as **Unverified** or **Experimental**. What must be checked before a release is listed in [docs/verification-checklist.zh-TW.md](docs/verification-checklist.zh-TW.md) (Traditional Chinese).
+**Version 2.0.0 is the first release under this name; it continues the version numbers of MAKO Assistant (1.x), which it replaces.** The features described here are built and covered by automated tests on test data, but large parts have not been tried on real hardware or in a real Decky Loader: installing MAKO Renderer through its own installer, HelixSR through its real bridge, HelixSR 3.4 frame generation, Valve's Steam Deck build, AMD FSR 4.1.2 Lite, ANR FG, the game-start notice, the Decky plugin and the packages. The app marks these as **Unverified** or **Experimental**. What still has to be checked on real hardware is listed in [docs/verification-checklist.zh-TW.md](docs/verification-checklist.zh-TW.md) (Traditional Chinese).
 
 ## Features
 
@@ -54,14 +54,14 @@ The same program in the Quick Access menu of Game Mode: the current game, MAKO o
 
 ## Install
 
-There is no published release yet, so there is nothing to download from the GitHub Releases page for this program: the releases that exist there (1.0.1 to 1.3.0) belong to the old Python "MAKO Assistant", whose code now lives on the `legacy-python` branch. Until a release is published, build the packages yourself (see "Build from source"). The file names below are the ones the packaging scripts produce; `<version>` is the version in `Cargo.toml`.
+Download the packages from the [GitHub Releases page](https://github.com/mosesmoon/fg-scaler-assistant/releases). Releases 1.0.1 to 1.3.0 there belong to the old Python "MAKO Assistant", whose code now lives on the `legacy-python` branch. You can also build the packages yourself (see "Build from source"). `<version>` in the file names below is the release version, for example `2.0.0`.
 
 | Package | File | Notes |
 |---|---|---|
 | AppImage | `FG-Scaler_Assistant-<version>-x86_64.AppImage` | Needs FUSE 2, or run it with `--appimage-extract-and-run` |
 | Single-file installer | `FG-Scaler_Assistant-<version>-x86_64.bin` | No root, no FUSE; installs into `~/.local` |
 | Flatpak | `FG-Scaler_Assistant-<version>-x86_64.flatpak` | Runtime from Flathub; almost no sandbox, see below |
-| AUR | `fg-scaler-assistant-bin` | Not installable yet: it downloads a release tarball that does not exist |
+| AUR | `fg-scaler-assistant-bin` | Not on the AUR yet; the recipe is in `packaging/aur/` |
 | Decky plugin | `FG-Scaler-Assistant-Decky-<version>.zip` | For Steam Deck Game Mode |
 
 The `.AppImage` and `.bin` builds come with a `.sha256` file.
@@ -93,7 +93,7 @@ flatpak run io.github.mosesmoon.FGScalerAssistant
 
 The app edits Steam's and MAKO's files and watches host processes, so the Flatpak has broad file access and runs host commands through `flatpak-spawn --host`; there is no real isolation. Game folders outside the usual places need `flatpak override --user --filesystem=PATH io.github.mosesmoon.FGScalerAssistant`.
 
-**AUR** (once a release exists)
+**AUR** (once the package is on the AUR)
 
 ```bash
 yay -S fg-scaler-assistant-bin

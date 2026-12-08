@@ -1,7 +1,7 @@
 {
   "name": "fgsa-decky",
   "private": true,
-  "version": "0.1.0",
+  "version": "2.0.0",
   "type": "module",
   "description": "FG-Scaler Assistant for Decky Loader: the Quick Access panel and the Python adapter that runs fgsa-backend.",
   "license": "GPL-3.0-or-later",

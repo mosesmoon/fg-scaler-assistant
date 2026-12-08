@@ -16,7 +16,7 @@ FG-Scaler 助手（FG-Scaler Assistant）是一套 Linux 桌面應用程式，�
 
 ## 目前狀態
 
-**預先發布階段，開發中（版本 0.1.0）。尚未發布任何版本。** 這裡介紹的功能都已實作，並以測試資料做過自動化測試，但有很大一部分還沒在真實硬體或真實的 Decky Loader 上試過：透過 MAKO 自己的安裝程式安裝 MAKO Renderer、透過真實 bridge 安裝 HelixSR、HelixSR 3.4 補幀、Valve 的 Steam Deck 版、AMD FSR 4.1.2 Lite、ANR FG、遊戲啟動提示、Decky 外掛與各種安裝包。程式裡把這些標示為**未驗證**或**實驗性**。發布前必須逐項確認的事項，列在[實機驗證清單](docs/verification-checklist.zh-TW.md)。
+**2.0.0 是以這個名稱發布的第一個版本，版本號延續它所取代的 MAKO 助手（1.x）。** 這裡介紹的功能都已實作，並以測試資料做過自動化測試，但有很大一部分還沒在真實硬體或真實的 Decky Loader 上試過：透過 MAKO 自己的安裝程式安裝 MAKO Renderer、透過真實 bridge 安裝 HelixSR、HelixSR 3.4 補幀、Valve 的 Steam Deck 版、AMD FSR 4.1.2 Lite、ANR FG、遊戲啟動提示、Decky 外掛與各種安裝包。程式裡把這些標示為**未驗證**或**實驗性**。還需要在實機上逐項確認的事項，列在[實機驗證清單](docs/verification-checklist.zh-TW.md)。
 
 ## 功能
 
@@ -54,14 +54,14 @@ Steam（含非 Steam 捷徑）、Heroic（Epic、GOG、Amazon、側載）與 Lut
 
 ## 安裝
 
-目前**尚未發布任何版本**，所以 GitHub 的 Releases 頁面上沒有這個程式可以下載：那裡現有的版本（1.0.1 到 1.3.0）屬於舊的 Python 版「MAKO 助手」，它的程式碼已移到 `legacy-python` 分支。在正式發布之前，請自己建置安裝包（見「從原始碼建置」）。下表的檔名是打包腳本實際產生的；`<version>` 是 `Cargo.toml` 裡的版本號。
+安裝包請到 [GitHub Releases 頁面](https://github.com/mosesmoon/fg-scaler-assistant/releases)下載。那裡的 1.0.1 到 1.3.0 屬於舊的 Python 版「MAKO 助手」，它的程式碼已移到 `legacy-python` 分支。你也可以自己建置安裝包（見「從原始碼建置」）。下表檔名裡的 `<version>` 是發布的版本號，例如 `2.0.0`。
 
 | 安裝包 | 檔名 | 備註 |
 |---|---|---|
 | AppImage | `FG-Scaler_Assistant-<version>-x86_64.AppImage` | 需要 FUSE 2，或加上 `--appimage-extract-and-run` 執行 |
 | 單一安裝檔 | `FG-Scaler_Assistant-<version>-x86_64.bin` | 不需 root、不需 FUSE；安裝到 `~/.local` |
 | Flatpak | `FG-Scaler_Assistant-<version>-x86_64.flatpak` | 執行環境從 Flathub 下載；幾乎沒有沙盒，見下方 |
-| AUR | `fg-scaler-assistant-bin` | 目前還不能安裝：它要下載的發布壓縮檔尚不存在 |
+| AUR | `fg-scaler-assistant-bin` | 尚未上架 AUR；配方在 `packaging/aur/` |
 | Decky 外掛 | `FG-Scaler-Assistant-Decky-<version>.zip` | 給 Steam Deck 遊戲模式 |
 
 `.AppImage` 與 `.bin` 建置後都附帶 `.sha256` 檔。
@@ -93,7 +93,7 @@ flatpak run io.github.mosesmoon.FGScalerAssistant
 
 本程式要修改 Steam 與 MAKO 的檔案，並偵測主機上執行中的程式，所以 Flatpak 版有很廣的檔案權限，並透過 `flatpak-spawn --host` 在主機上執行指令，實際上沒有沙盒隔離。放在常見位置以外的遊戲資料夾，需要執行 `flatpak override --user --filesystem=PATH io.github.mosesmoon.FGScalerAssistant`。
 
-**AUR**（等發布之後）
+**AUR**（等套件上架 AUR 之後）
 
 ```bash
 yay -S fg-scaler-assistant-bin

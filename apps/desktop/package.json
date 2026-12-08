@@ -1,7 +1,7 @@
 {
   "name": "fgsa-desktop",
   "private": true,
-  "version": "0.1.0",
+  "version": "2.0.0",
   "type": "module",
   "description": "FG-Scaler Assistant desktop app: the Tauri 2 shell and its React frontend.",
   "scripts": {

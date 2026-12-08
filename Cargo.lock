@@ -1045,7 +1045,7 @@ dependencies = [
 
 [[package]]
 name = "fgsa-backend"
-version = "0.1.0"
+version = "2.0.0"
 dependencies = [
  "fgsa-core",
  "fgsa-launchers",
@@ -1064,7 +1064,7 @@ dependencies = [
 
 [[package]]
 name = "fgsa-core"
-version = "0.1.0"
+version = "2.0.0"
 dependencies = [
  "hex",
  "log",
@@ -1080,7 +1080,7 @@ dependencies = [
 
 [[package]]
 name = "fgsa-desktop"
-version = "0.1.0"
+version = "2.0.0"
 dependencies = [
  "fgsa-backend",
  "fgsa-core",
@@ -1097,7 +1097,7 @@ dependencies = [
 
 [[package]]
 name = "fgsa-launchers"
-version = "0.1.0"
+version = "2.0.0"
 dependencies = [
  "fgsa-core",
  "fgsa-testkit",
@@ -1112,7 +1112,7 @@ dependencies = [
 
 [[package]]
 name = "fgsa-mako"
-version = "0.1.0"
+version = "2.0.0"
 dependencies = [
  "fgsa-core",
  "fgsa-testkit",
@@ -1132,7 +1132,7 @@ dependencies = [
 
 [[package]]
 name = "fgsa-scaler"
-version = "0.1.0"
+version = "2.0.0"
 dependencies = [
  "fgsa-core",
  "fgsa-testkit",
@@ -1151,7 +1151,7 @@ dependencies = [
 
 [[package]]
 name = "fgsa-service"
-version = "0.1.0"
+version = "2.0.0"
 dependencies = [
  "fgsa-core",
  "fgsa-launchers",
@@ -1173,7 +1173,7 @@ dependencies = [
 
 [[package]]
 name = "fgsa-steam"
-version = "0.1.0"
+version = "2.0.0"
 dependencies = [
  "fgsa-core",
  "fgsa-testkit",
@@ -1188,7 +1188,7 @@ dependencies = [
 
 [[package]]
 name = "fgsa-testkit"
-version = "0.1.0"
+version = "2.0.0"
 dependencies = [
  "hex",
  "log",
@@ -1202,7 +1202,7 @@ dependencies = [
 
 [[package]]
 name = "fgsa-updater"
-version = "0.1.0"
+version = "2.0.0"
 dependencies = [
  "fgsa-core",
  "flate2",
@@ -5437,7 +5437,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.1.0"
+version = "2.0.0"
 dependencies = [
  "fgsa-updater",
  "hex",

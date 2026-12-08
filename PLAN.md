@@ -456,3 +456,9 @@ G1（UI/UX 設計審核）：**已核准（2026-11-30）**。使用者回覆「�
 - 介面：桌面版詳細資料「啟動選項」區塊顯示警告、修正後的文字與「修正啟動選項」按鈕（走 `useChangeFlow`，Steam 必須關閉時會詢問）；遊戲頁 MAKO 欄位也有同樣的警告與按鈕；Decky 遊戲頁顯示警告與按鈕。沿用既有的警告／動作樣式，沒有新版面。
 - 實機（唯讀）：整個遊戲庫只有空之軌跡被標記，建議的修正為 `WINEDLLOVERRIDES="xinput1_4=n,b" ~/.local/bin/mako-launch %command%`。實際寫入未代為執行。
 - 測試：Rust 1372、桌面 567、Decky 163、UI 161、Decky Python 全數通過。
+
+## 發布 2.0.0（2026-12-08）
+
+- 使用者決定以 `v2.0.0` 發布：儲存庫既有的 Release 是舊 Python 版 MAKO 助手的 1.0.1 到 1.3.0，版本號延續下去。
+- 版本號位置：`Cargo.toml`（workspace 與各 crate 的 path 相依）、三個 `package.json`、`tauri.conf.json`、AppStream metainfo；README 兩種語言改寫「狀態」與「安裝」段落（仍保留未在實機驗證的項目清單）。
+- AUR：`packaging/aur/` 的 `pkgver` 與檢查碼要等 Release 上線後用 `update.sh 2.0.0` 更新；推送到 AUR 由使用者執行。
