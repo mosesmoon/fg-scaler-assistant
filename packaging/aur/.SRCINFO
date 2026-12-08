@@ -1,6 +1,6 @@
 pkgbase = fg-scaler-assistant-bin
 	pkgdesc = Frame generation and upscaling in one place (MAKO, OptiScaler, FSR 4, HelixSR)
-	pkgver = 0.1.0
+	pkgver = 2.0.0
 	pkgrel = 1
 	url = https://github.com/mosesmoon/fg-scaler-assistant
 	arch = x86_64
@@ -16,7 +16,7 @@ pkgbase = fg-scaler-assistant-bin
 	optdepends = mako-renderer-bin: MAKO Renderer frame generation, installed as a system package
 	provides = fg-scaler-assistant
 	conflicts = fg-scaler-assistant
-	source = fg-scaler-assistant-0.1.0-x86_64.tar.gz::https://github.com/mosesmoon/fg-scaler-assistant/releases/download/v0.1.0/fg-scaler-assistant-0.1.0-x86_64.tar.gz
-	sha256sums = PLACEHOLDER_RUN_UPDATE_SH
+	source = fg-scaler-assistant-2.0.0-x86_64.tar.gz::https://github.com/mosesmoon/fg-scaler-assistant/releases/download/v2.0.0/fg-scaler-assistant-2.0.0-x86_64.tar.gz
+	sha256sums = 3050806a53fdfec26b10578879f4262349938e5a43ee3b46916dc1bb2ac6615d
 
 pkgname = fg-scaler-assistant-bin

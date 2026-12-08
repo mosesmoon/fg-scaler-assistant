@@ -3,7 +3,7 @@
 # to set pkgver and the release checksum; do not edit sha256sums by hand.
 
 pkgname=fg-scaler-assistant-bin
-pkgver=0.1.0
+pkgver=2.0.0
 pkgrel=1
 pkgdesc='Frame generation and upscaling in one place (MAKO, OptiScaler, FSR 4, HelixSR)'
 arch=('x86_64')
@@ -26,7 +26,7 @@ provides=('fg-scaler-assistant')
 conflicts=('fg-scaler-assistant')
 source=("fg-scaler-assistant-${pkgver}-x86_64.tar.gz::${url}/releases/download/v${pkgver}/fg-scaler-assistant-${pkgver}-x86_64.tar.gz")
 # PLACEHOLDER: replaced by packaging/aur/update.sh with the published .sha256 of the release tarball.
-sha256sums=('PLACEHOLDER_RUN_UPDATE_SH')
+sha256sums=('3050806a53fdfec26b10578879f4262349938e5a43ee3b46916dc1bb2ac6615d')
 
 package() {
   local appid='io.github.mosesmoon.FGScalerAssistant'
