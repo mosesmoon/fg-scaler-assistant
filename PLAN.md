@@ -474,3 +474,4 @@ G1（UI/UX 設計審核）：**已核准（2026-11-30）**。使用者回覆「�
 - `docs/screenshots/{en,zh-TW}/` 各 10 張（1280×800、深色、2.0.0）：遊戲頁、補幀與升頻、FSR 4.1 有損版提醒、MAKO 設定、詳細資訊、接手管理、元件與更新、工具、設定、首次設定。
 - 來源是桌面版開發預覽的示範資料（`npm run dev -w fgsa-desktop`，虛構的遊戲與路徑），以無頭 Chromium 擷取；不是實機畫面。
 - 兩份 README 的首圖改用新的遊戲頁，並在「狀態」之後加上截圖段落。`docs/design/implemented/` 的舊圖保留為設計紀錄，功能指南仍引用其中兩張。
+- 另加 Decky 面板兩張（`11-decky-upscaling`、`12-decky-frame-generation`，兩種語言）：以外掛的 `Panel` 搭配仿 Steam 控制項的暫時預覽頁算出，不是遊戲模式實機畫面，README 有註明。預覽頁未放進儲存庫。

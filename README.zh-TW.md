@@ -28,6 +28,13 @@ FG-Scaler 助手（FG-Scaler Assistant）是一套 Linux 桌面應用程式，�
 | ![遊戲的詳細資訊分頁：路徑、啟動選項與 HelixSR 設定](docs/screenshots/zh-TW/05-details.png)<br>遊戲的詳細資訊分頁：路徑、啟動選項與 HelixSR 設定 | ![接手管理其他工具的安裝](docs/screenshots/zh-TW/06-take-over.png)<br>接手管理其他工具的安裝 | ![元件與更新](docs/screenshots/zh-TW/07-updates.png)<br>元件與更新 |
 | ![工具：Flatpak 應用程式、Steam Remote Play、診斷、清理](docs/screenshots/zh-TW/08-tools.png)<br>工具：Flatpak 應用程式、Steam Remote Play、診斷、清理 | ![設定：語言、主題、FSR 4.1 版本、啟動器](docs/screenshots/zh-TW/09-settings.png)<br>設定：語言、主題、FSR 4.1 版本、啟動器 | ![首次設定](docs/screenshots/zh-TW/10-first-run.png)<br>首次設定 |
 
+Decky 外掛的面板：「遊戲」頁的升頻選擇，以及「MAKO」頁的補幀設定。這兩張是用外掛本身的程式碼搭配仿 Steam 的控制項算出來的，不是在遊戲模式裡擷取的，實際面板會是 Steam 自己的外觀。
+
+<p>
+  <img src="docs/screenshots/zh-TW/11-decky-upscaling.png" alt="Decky 面板的遊戲頁：MAKO 開關，以及遊戲的升頻方式與版本" width="300">
+  <img src="docs/screenshots/zh-TW/12-decky-frame-generation.png" alt="Decky 面板的 MAKO 頁：遊戲的補幀設定" width="300">
+</p>
+
 ## 功能
 
 完整說明請看[功能介紹](docs/features/zh-TW.md)。

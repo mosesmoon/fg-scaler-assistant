@@ -28,6 +28,13 @@ Version 2.0.0, dark theme. The games and paths shown are invented sample data.
 | ![A game's Details tab: paths, launch options and HelixSR settings](docs/screenshots/en/05-details.png)<br>A game's Details tab: paths, launch options and HelixSR settings | ![Taking over an install made by another tool](docs/screenshots/en/06-take-over.png)<br>Taking over an install made by another tool | ![Components and updates](docs/screenshots/en/07-updates.png)<br>Components and updates |
 | ![Tools: Flatpak apps, Steam Remote Play, diagnostics, clean-up](docs/screenshots/en/08-tools.png)<br>Tools: Flatpak apps, Steam Remote Play, diagnostics, clean-up | ![Settings: language, theme, FSR 4.1 build, launchers](docs/screenshots/en/09-settings.png)<br>Settings: language, theme, FSR 4.1 build, launchers | ![The first-run guide](docs/screenshots/en/10-first-run.png)<br>The first-run guide |
 
+The Decky plugin's panel: the game's upscaling choice on the Games page, and its frame generation settings on the MAKO page. These two are rendered from the plugin's own code with stand-ins for Steam's controls, not captured in Game Mode, so the real panel uses Steam's look.
+
+<p>
+  <img src="docs/screenshots/en/11-decky-upscaling.png" alt="Decky panel, Games page: MAKO switch and the upscaling method and build of the game" width="300">
+  <img src="docs/screenshots/en/12-decky-frame-generation.png" alt="Decky panel, MAKO page: frame generation settings of the game" width="300">
+</p>
+
 ## Features
 
 The full guide is in [docs/features/en.md](docs/features/en.md).
